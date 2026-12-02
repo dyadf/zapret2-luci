@@ -107,7 +107,8 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
 
 
 if __name__ == "__main__":
-    CTX = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    CTX = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    CTX.options |= ssl.OP_NO_SSLv2 | ssl.OP_NO_SSLv3 | ssl.OP_NO_TLSv1 | ssl.OP_NO_TLSv1_1
     CTX.minimum_version = ssl.TLSVersion.TLSv1_2
     CTX.load_cert_chain(sys.argv[1], sys.argv[2])
     def sni(sock, name, ctx):
