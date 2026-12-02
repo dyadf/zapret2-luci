@@ -227,6 +227,7 @@ fetch_set()
 	usign -V -q -m "$SU_WORK/sha256sums" -x "$SU_WORK/sha256sums.sig" -p "$SU_PUB" 2>/dev/null ||
 		{ [ -s "$SU_PUB2" ] && usign -V -q -m "$SU_WORK/sha256sums" -x "$SU_WORK/sha256sums.sig" -p "$SU_PUB2" 2>/dev/null; } ||
 		{ say "ERROR: the list of checksums is not signed with the key of this plugin"; return 35; }
+	say "the signature of the release is valid"
 	for n in $SU_PKGS; do
 		a=$( asset_name "$n" "$ver" )
 		line=$( grep -F "$a|" "$SU_WORK/assets" | head -n 1 )

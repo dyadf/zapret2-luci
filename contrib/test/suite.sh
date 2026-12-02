@@ -3125,7 +3125,7 @@ su_as ok run > /tmp/su11.log 2>&1; rc11=$?
 tail -n 2 /tmp/su11.log | cut -c1-170 | sed 's/^/    /'
 check "selfupdate by hand: the next release is installed (also one the nightly run leaves alone), the previous one is remembered, one cron line, nothing left in /tmp" "[ $rc11 = 0 ] && [ \"\$(su_inst)\" = $SUN ] && [ \"\$(su_line prev)\" = 'prev|$SUC' ] && [ -z \"\$(su_line skip)\" ] && [ \$(grep -c zapret2-luci-selfupdate /etc/crontabs/root) = 1 ] && [ ! -e /tmp/zapret2.d/su/work ] && [ ! -e /tmp/zapret2.d/su/run ] && [ -x $LUCI/autotune.sh ] && [ -f /www/luci-static/resources/view/zapret2/service.js ]"
 su_as ok run > /tmp/su12.log 2>&1; rc12=$?
-check "selfupdate: nothing to do when the latest release is installed" "[ $rc12 = 0 ] && grep -q 'is installed already' /tmp/su12.log && $SU status | grep -qE '^last\|0\|[0-9]+\|$SUN\|$SUN\|same\$'"
+check "selfupdate: nothing to do when the latest release is installed" "[ $rc12 = 0 ] && grep -q 'the signature of the release is valid' /tmp/su11.log && grep -q 'is installed already' /tmp/su12.log && $SU status | grep -qE '^last\|0\|[0-9]+\|$SUN\|$SUN\|same\$'"
 su_as ok run v$SUC > /tmp/su13.log 2>&1; rc13=$?; SI=$(su_inst); su_as ok auto; rc14=$?
 check "selfupdate: the way back by hand to the previous release; the nightly run then leaves alone the release that was left" "[ $rc13 = 0 ] && [ '$SI' = $SUC ] && [ \"\$(su_line skip)\" = 'skip|$SUN' ] && [ -z \"\$(su_line prev)\" ] && [ $rc14 = 0 ] && [ \"\$(su_inst)\" = $SUC ]"
 check "selfupdate: a bad release name is refused" "! $SU start 'v1;reboot' && ! $SU run latest2 && ! $SU run v1.0-r1x"
@@ -3151,6 +3151,8 @@ ZG=$( ls /tmp/zapret2.d/old.one /tmp/zapret2.d/old.two /tmp/zapret2-fastfail.sta
 rm -f /tmp/zapret2.d/old.one /tmp/zapret2.d/old.two
 echo "    the directory of the scratch files: $ZM; moved from the old names $ZG, left behind $ZO"
 check "the scratch files of the scripts live in a directory of root that others cannot write to; files under the old names are moved into it at an install, the ones nfqws2 itself writes stay" "[ '$ZM' = drwxr-xr-x0 ] && [ $ZG = 3 ] && [ $ZO = 0 ]"
+mkdir -p /tmp/zapret2.d/selfupd /tmp/zapret2-selfupd; : > /tmp/zapret2.d/selfupd/big.apk; : > /tmp/zapret2.d/selfupdate.res; ( . $LUCI/comfunc.sh; tmp_migrate )
+check "an install clears what the update of older builds left in the scratch directory" "[ ! -e /tmp/zapret2.d/selfupd ] && [ ! -e /tmp/zapret2-selfupd ] && [ ! -e /tmp/zapret2.d/selfupdate.res ]"
 check "the move of old scratch files takes only plain files of root (no link, no file of another user) and happens once" "[ $ZX = 0 ] && [ $ZY = 0 ]"
 ZE1=$( env -u Z2_ENV LITE_DIR=/tmp/zm-lite sh -c '. /usr/libexec/zapret2-luci/comfunc.sh; echo "[$LITE_DIR]"' )
 ZE2=$( LITE_DIR=/tmp/zm-lite sh -c '. /usr/libexec/zapret2-luci/comfunc.sh; echo "[$LITE_DIR]"' )

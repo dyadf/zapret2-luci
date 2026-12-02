@@ -55,6 +55,7 @@ ZTMP=/tmp/zapret2.d
 tmp_migrate()
 {
 	local f n p
+	rm -rf $ZTMP/selfupd $ZTMP/selfupd.run $ZTMP/selfupdate.log $ZTMP/selfupdate.chk $ZTMP/selfupdate.res $ZTMP/selfupdate.pid $ZTMP/selfupdate.start.pid /tmp/zapret2-selfupd /tmp/zapret2-selfupd.run
 	[ -f $ZTMP/.moved ] && return 0
 	p=
 	[ ! -L /tmp/zapret2-c6.pid ] && [ "$( ls -ln /tmp/zapret2-c6.pid 2>/dev/null | awk '{ print $3 }' )" = 0 ] && p=$( cat /tmp/zapret2-c6.pid 2>/dev/null )
@@ -65,7 +66,7 @@ tmp_migrate()
 		[ -f "$f" ] || [ -d "$f" ] || continue
 		[ "$( ls -ldn "$f" | awk '{ print $3 }' )" = 0 ] || continue
 		n=${f#/tmp/zapret2?}
-		case "$n" in fastfail.syn|fastfail.stat|fastfail.dev|fastfail.win|fastfail.ab|fastfail.wsab|fastfail.ws|pkill.stat|su|un) continue ;; esac
+		case "$n" in fastfail.syn|fastfail.stat|fastfail.dev|fastfail.win|fastfail.ab|fastfail.wsab|fastfail.ws|pkill.stat|su|un|selfupd*) continue ;; esac
 		[ -e "$ZTMP/$n" ] || mv "$f" "$ZTMP/$n" 2>/dev/null
 	done
 	: > $ZTMP/.moved

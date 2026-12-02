@@ -2154,6 +2154,7 @@ do_tick()
 	if [ $(( now - h )) -ge 3600 ]; then
 		ws=; [ -s $FF_WSAB ] && ws="; window scaling: $( cat $FF_WSAB )"
 		zap_log "minute step: $runs runs in the last hour, the longest $slow s; cache: $( tick_note cache ); watcher: $( tick_note watcher )$ws$( pm_note )"
+		at_running || find /tmp/zapret2.d -maxdepth 1 -name 'bclist.*' -mmin +120 -exec rm -f {} + 2>/dev/null
 		runs=0; slow=0; h=$now
 	fi
 	echo "$runs $slow $h" > $TICK.hour
