@@ -1,0 +1,66 @@
+{
+	"admin/services/zapret2/lite": {
+		"title": "Lite mode",
+		"order": 5,
+		"action": {
+			"type": "view",
+			"path": "zapret2/strategy"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-zapret2-tools"
+			],
+			"fs": {
+				"/usr/libexec/zapret2-luci/autotune.sh": "executable"
+			}
+		}
+	},
+	"admin/services/zapret2/tools": {
+		"title": "Strategy tools",
+		"order": 40,
+		"action": {
+			"type": "view",
+			"path": "zapret2/strategy"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-zapret2-tools"
+			],
+			"fs": {
+				"/usr/libexec/zapret2-luci/autotune.sh": "executable"
+			}
+		}
+	},
+	"admin/services/zapret2/youtube": {
+		"title": "YouTube",
+		"order": 50,
+		"action": {
+			"type": "view",
+			"path": "zapret2/strategy"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-zapret2-tools"
+			],
+			"fs": {
+				"/usr/libexec/zapret2-luci/autotune.sh": "executable"
+			}
+		}
+	},
+	"admin/services/zapret2/diagnost": {
+		"title": "Diagnostics",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "zapret2/strategy"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-zapret2-tools"
+			],
+			"fs": {
+				"/usr/libexec/zapret2-luci/autotune.sh": "executable"
+			}
+		}
+	}
+}

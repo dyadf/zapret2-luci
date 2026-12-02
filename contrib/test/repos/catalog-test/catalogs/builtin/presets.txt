@@ -1,0 +1,11 @@
+# blob declarations of the source, the way full presets carry them
+--blob=tls_google:@bin/tls_clienthello_www_google_com.bin
+--blob=quic_google:@bin/quic_initial_www_google_com.bin
+--blob=tls_max:@bin/tls_clienthello_max_ru.bin
+--blob=hex_00:0x00
+--blob=tls_lost:@bin/lost.bin
+--blob=tls_big:@bin/big.bin
+
+[full_preset]
+name = a full config, never imported
+--lua-desync=fake:blob=tls_google:tcp_md5

@@ -1,0 +1,222 @@
+'use strict';
+'require baseclass';
+'require fs';
+'require ui';
+'require view.zapret2.tools as tools';
+'require view.zapret2.diagnost as diag';
+
+const NAMES = {
+    tls:    () => _('General TLS profile'),
+    google: () => _('Google profile'),
+    quic:   () => _('QUIC profile'),
+    voice:  () => _('Discord voice'),
+    vtls:   () => _('Discord voice gateway'),
+};
+
+const STAGES = {
+    service: () => _('checking that zapret2 runs'),
+    health:  () => _('checking the router'),
+    update:  () => _('updating the strategy catalogs'),
+    select:  () => _('measuring the strategies on the sites'),
+    youtube: () => _('YouTube: everything automatic'),
+    apply:   () => _('applying the best strategies'),
+    verify:  () => _('checking the sites with the new strategies'),
+    done:    () => _('done'),
+    failed:  () => _('failed'),
+    aborted: () => _('stopped'),
+};
+
+const NL = String.fromCharCode(10);
+
+return baseclass.extend({
+    viewDef: function()
+    {
+        return {
+            POLL: new tools.POLLER({ }),
+
+            load: function()
+            {
+                return tools.baseLoad(this, (data) => {
+                    return L.resolveDefault(fs.exec(tools.litePath, [ 'status' ]), null).then(res => {
+                        data.lite = (res && res.stdout) || '';
+                        return data;
+                    });
+                });
+            },
+
+            clear: function(el) { while (el.firstChild) el.removeChild(el.firstChild); },
+
+            show: function(txt)
+            {
+                let raw = (txt || '').split(NL).filter(l => l);
+                let lines = raw.filter(l => l[0] != '@').map(l => l.split('|'));
+                let get = k => lines.find(f => f[0] == k) || [ ];
+                let running = get('run')[1] == 'running';
+                let st = get('stage');
+                this.running = running;
+                this.btn_start.disabled = running;
+                this.btn_abort.disabled = !running;
+                let when = st[2] ? new Date(+st[2] * 1000).toLocaleString() : '';
+                let name = STAGES[st[1]] ? STAGES[st[1]]() : '';
+                let detail = (st[1] == 'select' && st[3]) ? ' (' + st[3] + ')' : '';
+                this.stateLine.textContent = running ? _('Running: %s').format(name + detail)
+                    : st[1] ? _('%s: %s').format(when, name) : _('Not run yet.');
+                this.stateLine.style.color = (st[1] == 'failed') ? '#c00' : '';
+
+                let lm = get('lite'), off = lm[1] == 'off', changed = off ? (lm[3] || '').split(',').filter(x => x) : [ ];
+                this.clear(this.modeBox);
+                if (off)
+                    this.modeBox.appendChild(E('div', { 'style': 'font-weight: bold; color: #c60' },
+                        _('Lite mode is off since %s: changed outside it - %s. "Set up the bypass" switches it on again.').format(new Date(+lm[2] * 1000).toLocaleString(),
+                            changed.map(x => NAMES[x] ? NAMES[x]() : x == 'youtube' ? _('the YouTube switches') : x).join(', '))));
+                else if (lm[1] == 'on')
+                    this.modeBox.appendChild(E('div', { 'style': 'color: #2ea256' }, _('Lite mode is on.')));
+
+                this.clear(this.healthBox);
+                raw.filter(l => l[0] == '@').map(l => l.substring(1).split('|')).forEach(f => {
+                    let fix = diag.fixLabel(f[2]);
+                    this.healthBox.appendChild(E('div', { 'style': 'padding: .3em 0; font-weight: bold; color: ' + (f[0] == 'crit' ? '#c00' : '#c60') }, [
+                        diag.healthText(f), ' ',
+                        fix ? E('button', { 'class': tools.BTN.positive, 'click': ui.createHandlerFn(this, () => this.fix(f[2])) }, fix) : '',
+                    ]));
+                });
+
+                this.clear(this.verifyBox);
+                let v = get('verify');
+                if (v.length) {
+                    let bad = (v[4] || '').split(',').filter(d => /^[A-Za-z0-9.-]+$/.test(d));
+                    this.verifyBox.appendChild(E('div', { 'style': 'font-weight: bold; color: ' + (bad.length ? '#c60' : '#2ea256') },
+                        bad.length ? _('Checked %s: %d of %d sites open. Not opening: %s').format(new Date(+v[1] * 1000).toLocaleTimeString(), +v[2], +v[3], bad.join(', '))
+                                   : _('Checked %s: all %d sites open.').format(new Date(+v[1] * 1000).toLocaleTimeString(), +v[3])));
+                }
+                if (get('service')[1] == 'stopped' && !running)
+                    this.verifyBox.appendChild(E('div', { 'style': 'color:#c00; font-weight: bold;' }, _('zapret2 is not running: the setup starts it.')));
+
+                let profs = lines.filter(f => f[0] == 'profile');
+                let any = profs.some(f => +f[3] > 0);
+                this.clear(this.resBox);
+                if (any) {
+                    this.resBox.appendChild(tools.fold(_('What is in use'), [ E('table', { 'class': 'table' }, [
+                        E('tr', { 'class': 'tr table-titles' }, [ E('th', { 'class': 'th' }, _('Profile')), E('th', { 'class': 'th' }, _('In use')), E('th', { 'class': 'th' }, _('Strategy')) ])
+                    ].concat(profs.map(f => E('tr', { 'class': 'tr' }, [
+                        E('td', { 'class': 'td' }, NAMES[f[1]] ? NAMES[f[1]]() : f[1]),
+                        E('td', { 'class': 'td' }, changed.includes(f[1]) ? _('changed outside Lite mode') : +f[3] > 0 ? _('%d of %d that opened the sites').format(+f[2], +f[3]) : _('nothing opened its sites: left as it was')),
+                        E('td', { 'class': 'td', 'style': 'font-family: monospace; font-size: .85em; word-break: break-all;' }, f.slice(4).join('|')),
+                    ])))) ], false, this._open = this._open || { }, 'res'));
+                }
+                let left = k => profs.some(f => k.includes(f[1]) && +f[3] > 0 && +f[2] < +f[3]);
+                let has = k => profs.some(f => k.includes(f[1]));
+                [ [ this.btn_yt, [ 'google', 'quic' ] ], [ this.btn_sites, [ 'tls' ] ], [ this.btn_dc, [ 'voice', 'vtls' ] ] ].forEach(x => {
+                    x[0].disabled = running || off || !left(x[1]);
+                    x[0].title = off ? _('Lite mode is off: run the setup again.') : left(x[1]) ? '' : _('No other strategy was measured for it: run the setup again.');
+                    x[0].style.display = has(x[1]) ? '' : 'none';
+                });
+                this.btn_back.disabled = running || !get('rollback').length;
+                this.btn_add.disabled = running;
+                this.moreBox.style.display = any ? '' : 'none';
+                let sites = (get('sites')[1] || '').split(',').filter(d => d);
+                this.sitesLine.textContent = sites.length ? _('Added: %s').format(sites.join(', ')) : '';
+            },
+
+            refresh: function()
+            {
+                return L.resolveDefault(fs.exec(tools.litePath, [ 'status' ]), null).then(res => {
+                    this.show((res && res.stdout) || '');
+                    if (tools.shown(this.logArea)) return this.fillLog();
+                });
+            },
+
+            fillLog: function()
+            {
+                return L.resolveDefault(fs.exec(tools.litePath, [ 'log' ]), null).then(res => {
+                    this.logArea.value = (res && res.stdout) || '';
+                    this.logArea.scrollTop = this.logArea.scrollHeight;
+                });
+            },
+
+            poll: function()
+            {
+                this.ticks = (this.ticks || 0) + 1;
+                return this.refresh().then(() => { if (!this.running && this.ticks > 8) this.POLL.stop(); });
+            },
+
+            act: function(args, question)
+            {
+                if (question && !confirm(question)) return;
+                return L.resolveDefault(fs.exec(tools.litePath, args), null).then(res => {
+                    let out = ((res && (res.stdout || res.stderr)) || '').trim();
+                    if (!res || res.code != 0) ui.addNotification(null, E('p', { }, out || _('The router did not answer.')));
+                    this.ticks = 0;
+                    this.POLL.start(500);
+                    return this.refresh();
+                });
+            },
+
+            fix: function(id)
+            {
+                return L.resolveDefault(fs.exec(tools.diagPath, [ 'fix', id ]), null).then(res => {
+                    let out = ((res && (res.stdout || res.stderr)) || '').trim();
+                    if (out) ui.addNotification(null, E('p', { }, out));
+                    return this.act([ 'start' ]);
+                });
+            },
+
+            render: function(data)
+            {
+                if (!data) return;
+                let mk = (label, cls, fn) => { let b = E('button', { 'class': cls }, label); b.onclick = ui.createHandlerFn(this, fn); return b; };
+                let q = _('The next strategy of the last run is put in for it and zapret2 restarts. Go on?');
+                this.btn_start = mk(_('Set up the bypass'), tools.BTN.positive, () => this.act([ 'start' ],
+                    _('zapret2 is started if it is not running, the router is checked, the catalogs are updated, the strategies are measured on the sites (several minutes; the network keeps working), then the best ones are applied and zapret2 restarts once. Go on?')));
+                this.btn_abort = mk(_('Abort'), tools.BTN.negative, () => this.act([ 'abort' ]));
+                this.btn_yt = mk(_('YouTube'), tools.BTN.action, () => this.act([ 'next', 'youtube' ], q));
+                this.btn_sites = mk(_('Other sites'), tools.BTN.action, () => this.act([ 'next', 'sites' ], q));
+                this.btn_dc = mk(_('Discord calls'), tools.BTN.action, () => this.act([ 'next', 'discord' ], q));
+                this.btn_back = mk(_('Roll back'), tools.BTN.negative, () => this.act([ 'rollback' ], _('Return to the config that was in use before the last change? zapret2 restarts with it.')));
+                this.siteInput = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'placeholder': 'example.com', 'style': 'max-width: 18em;' });
+                this.btn_add = mk(_('Add and check'), tools.BTN.action, () => {
+                    let v = (this.siteInput.value || '').trim();
+                    if (!v) return;
+                    this.siteInput.value = '';
+                    return this.act([ 'add', v ], _('The site is added to the ones the strategies are measured on and the general profile is measured again (several minutes). Go on?'));
+                });
+                this.stateLine = E('span', { 'style': 'font-weight: bold;' }, '');
+                this.modeBox = E('div', { 'style': 'margin-top: .4em;' });
+                this.healthBox = E('div', { });
+                this.verifyBox = E('div', { 'style': 'margin-top: .6em;' });
+                this.resBox = E('div', { 'style': 'margin-top: .6em;' });
+                this.sitesLine = E('span', { 'style': 'color:#888' }, '');
+                this.moreBox = E('div', { }, [
+                    E('h3', { }, [ _('Something does not work'), ' ',
+                        tools.tip(_('Say what: the next strategy that opened the sites in the last run is put in for that part only, without measuring again. When none is left, run the setup again. Roll back returns the config that was in use before the last change.')) ]),
+                    tools.btnRow(this.btn_yt, this.btn_sites, this.btn_dc, this.btn_back),
+                    E('div', { 'style': 'margin-top: .8em;' }, [ tools.btnRow(E('span', { }, _('A site of mine does not open:')), this.siteInput, this.btn_add, this.sitesLine) ]),
+                ]);
+                this.logArea = E('textarea', { 'readonly': true, 'rows': 16, 'wrap': 'off', 'style': 'width:100% !important; font-family: monospace;' });
+                let logFold = tools.fold(_('Log'), [ this.logArea ], false, this._open = this._open || { }, 'log');
+                tools.onShow(this.logArea, () => this.fillLog());
+                this.show(data.lite);
+                this.POLL.init(L.bind(this.poll, this), 3000, this.btn_start);
+                if (this.running) this.POLL.start(500);
+                return E([
+                    E('h2', { 'class': 'fade-in' }, tools.AppName + ' - ' + _('Lite mode')),
+                    E('div', { 'class': 'cbi-section fade-in' }, [
+                        E('p', { 'class': 'cbi-section-descr' }, [ _('One click sets the bypass up.'), ' ',
+                            tools.tip(_('zapret2 is started, the router is checked for what keeps the bypass from working, the strategy catalogs are updated, every strategy is measured on the sites of the profiles (the list of the Selection tab of Strategy tools, or the built-in one; Discord calls where the router can check them), the best strategy of each profile is applied and the sites are checked once more. A profile nothing opened gets a second, longer run. Podkop is not touched. The pages of Strategy tools do the same step by step with every setting in view.') + ' ' + _('Lite mode stays on while what it set up is in use: the strategies of its profiles and the automatic YouTube switches. A change of any of them on the other pages switches it off; its buttons below then wait for a new setup.')) ]),
+                        tools.btnRow(this.btn_start, this.btn_abort, this.stateLine),
+                        this.modeBox,
+                        this.healthBox,
+                        this.verifyBox,
+                        this.resBox,
+                    ]),
+                    E('div', { 'class': 'cbi-section fade-in' }, [ this.moreBox ]),
+                    E('div', { 'class': 'cbi-section fade-in' }, [ logFold ]),
+                ]);
+            },
+
+            handleSave     : null,
+            handleSaveApply: null,
+            handleReset    : null,
+        };
+    },
+});

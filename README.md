@@ -1,0 +1,96 @@
+# luci-app-zapret2
+
+**English** | [Русский](README.ru.md)
+
+[![release](https://img.shields.io/github/v/release/dyadf/zapret2-luci)](https://github.com/dyadf/zapret2-luci/releases/latest)
+[![checks](https://github.com/dyadf/zapret2-luci/actions/workflows/checks.yml/badge.svg)](https://github.com/dyadf/zapret2-luci/actions/workflows/checks.yml)
+[![license](https://img.shields.io/github/license/dyadf/zapret2-luci)](LICENSE)
+
+LuCI web interface for [zapret2](https://github.com/bol-van/zapret2) on OpenWrt: service control, settings and
+automatic selection of DPI bypass strategies.
+
+Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
+
+## Features
+
+- **Service** - start, stop, autostart, updating zapret2 from its GitHub releases, saving and rolling back the config.
+  The plugin updates itself from the releases of this repository: every night by itself (can be switched off) or
+  with a button.
+- **Settings** - zapret2 parameters and a strategy editor checked by nfqws2. A config is validated before it is
+  written; the one it replaces goes to the history and comes back with one button.
+- **Strategy selection** - Autotune, strategy catalogs from open sources, Blockcheck. Profiles: general TLS,
+  Google/YouTube, QUIC, Discord voice (UDP) and the Discord voice gateway (TLS on ports 2053-8443).
+- **YouTube** - the provider's cache, quick end of cut handshakes with a small window.
+- **Devices** - exclude a device from the bypass or give it a strategy of its own.
+- **Diagnostics** - sites, DNS, TCP 16-20, YouTube.
+- **External host lists** on a schedule.
+
+The interface is in English and Russian and follows the language of LuCI.
+
+## Packages
+
+| Package | Contents |
+|---|---|
+| `luci-app-zapret2` | everything in one: the interface, the strategy tools and a zapret2 release inside |
+| `luci-app-zapret2-lite` | the interface without the strategy tools, for weak routers |
+| `luci-app-zapret2-tools` | the strategy tools for Lite |
+
+Install either `luci-app-zapret2`, or Lite together with Tools.
+
+## Installation
+
+The packages are in [Releases](../../releases). Copy the file to the router and install it.
+
+OpenWrt 25.12 (apk):
+
+```bash
+apk add --allow-untrusted luci-app-zapret2-<version>.apk
+```
+
+OpenWrt 23.05 and 24.10 (opkg):
+
+```bash
+opkg install luci-app-zapret2_<version>_all.ipk
+```
+
+Reload the page without its cache afterwards (Ctrl+F5).
+
+Later releases install themselves at night. The switch and the buttons Check / Install / Roll back are on the
+Service page, row "Plugin update"; from a shell: `/usr/libexec/zapret2-luci/selfupdate.sh off`.
+
+## Requirements
+
+- OpenWrt 23.05, 24.10 or 25.12 with nftables.
+- `kmod-nft-queue` (installed as a dependency), `curl`, `unzip`, `jshn`.
+- YouTube cache switch, counting every video server by name: `dnsmasq-full` (`nftset` is needed); without it only the
+  servers the YouTube check found are counted.
+- YouTube cache over IPv6 (the provider's cache hands the player to Google by itself, no stall after a pause): IPv6
+  from the provider on WAN and the ucode socket module (OpenWrt 24.10+); without them the cache is refused as before.
+- Discord voice: the ucode socket module. For 24.10 and 25.12 it ships inside the package and installs without
+  internet; 23.05 has no such check.
+
+## Building and testing
+
+- `.ipk`: `python3 contrib/build-ipk.py`
+- `.apk`: `contrib/build-sdk.sh` (OpenWrt SDK)
+- Build and every check on OpenWrt 25.12 and 23.05: `contrib/test/build-and-test.sh`
+
+Details are in [docs/TECHNICAL.md](docs/TECHNICAL.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE). The packages also carry work of other projects under their own licenses (MIT, ISC,
+0BSD): zapret2, zapret-openwrt, OpenWrt's ucode socket module, XZ Embedded, and the strategy catalogs of z2k,
+nfqws2-keenetic, blockcheckw and youtubediscord/zapret. Each one, with its copyright notice and license text, is
+listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); the packages install that file under `/usr/share/doc/`.
+
+## Disclaimer
+
+This software is provided "as is", without warranty of any kind (see the license). It changes how the router
+handles network traffic: a wrong setting can make sites or the whole connection unavailable; the Service page can
+roll the configuration back. The strategy tools contact third-party servers from the router to measure them: the
+sites of your lists, YouTube video servers, Discord voice servers, CDNs and the hosts of the TCP 16-20 test. It
+works only by changing packets of connections (DPI circumvention); it is not a VPN or a proxy and does not hide
+traffic. Laws on circumventing network filtering differ between countries: you are responsible for using it where
+and how it is allowed. Service names (Discord, YouTube, Google, Cloudflare, OpenWrt, GL.iNet and others) are
+trademarks of their owners; this project is not affiliated with or endorsed by any of them.

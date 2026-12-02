@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/dyadf/zapret2-luci/security/advisories/new
+    about: Report a vulnerability privately, not as an issue.
+  - name: zapret2 itself
+    url: https://github.com/bol-van/zapret2
+    about: Questions about nfqws2, its options and strategies belong to the upstream project.

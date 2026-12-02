@@ -1,0 +1,4 @@
+[ "$ACTION" = ifup ] && [ -x /usr/libexec/zapret2-luci/devices.sh ] &&
+	/usr/libexec/zapret2-luci/devices.sh apply >/dev/null 2>&1
+[ "$ACTION" = ifup ] && { [ -s /etc/zapret2-luci/skipcache.modes ] || [ -s /etc/zapret2-luci/skipcache.nets ]; } && [ -x /usr/libexec/zapret2-luci/diag.sh ] &&
+	/usr/libexec/zapret2-luci/diag.sh skipcache apply >/dev/null 2>&1

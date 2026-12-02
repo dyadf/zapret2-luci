@@ -1,0 +1,40 @@
+name: Bug report
+description: Something in the plugin does not work as described
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Plugin version
+      description: Service page, row "Plugin update" (for example 1.0.20261014-r168)
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: OpenWrt version and router
+      placeholder: OpenWrt 25.12.5, GL-MT6000
+    validations:
+      required: true
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      options:
+        - luci-app-zapret2 (Full)
+        - luci-app-zapret2-lite + luci-app-zapret2-tools
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you did, what you expected, what you got. Remove addresses and names you do not want to publish.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The lines of `logread | grep -i zapret` around the problem, or the log shown on the page.
+      render: text

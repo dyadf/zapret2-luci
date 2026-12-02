@@ -1,0 +1,1 @@
+{"version": 1, "presets": {"a": {"name": "A", "strategies": ["--payload=tls_client_hello --lua-desync=multisplit:pos=11,midsld", "--payload=tls_client_hello --lua-desync=multidisorder:pos=11,midsld"]}, "b": {"proto": "quic", "cmd": "nfqws2 --qnum=1 --filter-udp=443 --payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=15"}}}

@@ -1,0 +1,5 @@
+[direct_good]
+--lua-desync=fakedsplit:pos=midsld:tcp_md5:repeats=3
+
+[direct_bad]
+--lua-desync=tls_aggressive

@@ -1,0 +1,42 @@
+{
+ "asn": 64500,
+ "provider": "EXAMPLE-AS a made-up provider",
+ "items": [
+  {
+   "id": "a1",
+   "proto": "tls",
+   "steps": [
+    "--lua-desync=multisplit:pos=3,midsld"
+   ]
+  },
+  {
+   "id": "a2",
+   "proto": "tls",
+   "steps": [
+    "--lua-desync=fake:blob=no_such_blob:repeats=2",
+    "--lua-desync=multidisorder:pos=midsld"
+   ]
+  },
+  {
+   "id": "a3",
+   "proto": "quic",
+   "steps": [
+    "--lua-desync=fake:blob=fake_default_quic:repeats=14"
+   ]
+  },
+  {
+   "id": "a4",
+   "proto": "tls",
+   "steps": [
+    "--lua-desync=multisplit:pos=1; reboot"
+   ]
+  },
+  {
+   "id": "a5",
+   "proto": "http",
+   "steps": [
+    "--lua-desync=http_hostcase"
+   ]
+  }
+ ]
+}

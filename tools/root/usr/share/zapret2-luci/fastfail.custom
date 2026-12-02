@@ -1,0 +1,71 @@
+FF_NETS_FILE=/etc/zapret2-luci/fastfail.nets
+FF_LUA=/etc/zapret2-luci/lua/fastfail.lua
+FF_T="${FF_T:-1500}"
+FF_WIN_FILE=/etc/zapret2-luci/fastfail.win
+FF_WINON_FILE=/etc/zapret2-luci/fastfail.winon
+FF_WS_FILE=/etc/zapret2-luci/fastfail.ws
+FF_SYNON_FILE=/etc/zapret2-luci/fastfail.synon
+
+ff_nets() { grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?$' $FF_NETS_FILE 2>/dev/null | tr '\n' ',' | sed 's/,$//'; }
+
+ff_syn_arg()
+{
+	local n
+	[ -f $FF_SYNON_FILE ] || return 0
+	n=$( ff_nets ); [ -n "$n" ] || return 0
+	echo ":syn=${FF_SYN_MS:-350}:synnets=$n"
+}
+
+ff_win_arg()
+{
+	local n
+	[ -f $FF_WINON_FILE ] || return 0
+	n=$( ff_nets ); [ -n "$n" ] || return 0
+	case "$( cut -d' ' -f1 $FF_WIN_FILE 2>/dev/null )" in
+		off) ;;
+		on) echo ":win=2:wv=on:winnets=$n$( ff_ws_arg )" ;;
+		*) echo ":win=2:ab=40:winnets=$n" ;;
+	esac
+}
+
+ff_offload()
+{
+	case "$FLOWOFFLOAD" in software|hardware) return 0 ;; esac
+	[ "$( uci -q get firewall.@defaults[0].flow_offloading )" = 1 ]
+}
+
+ff_ws_arg()
+{
+	ff_offload && return 0
+	case "$( cut -d' ' -f1 $FF_WS_FILE 2>/dev/null )" in
+		off) ;;
+		on) echo ":ws=on" ;;
+		*) echo ":ws=1:wsn=10" ;;
+	esac
+}
+
+alloc_dnum DNUM_LUCI_FF
+alloc_qnum QNUM_LUCI_FF
+
+zapret_custom_daemons()
+{
+	local opt="--qnum=$QNUM_LUCI_FF --reasm-disable --lua-init=@$FF_LUA --filter-tcp=443 --in-range=a --out-range=a --payload=all --lua-desync=ff_watch:t=$FF_T$( ff_win_arg )$( ff_syn_arg )"
+	do_nfqws $1 $DNUM_LUCI_FF "$opt"
+}
+
+zapret_custom_firewall_nft_flush()
+{
+	nft_del_chain luci_ff 2>/dev/null
+	nft delete table inet zapret2_luci_ffdev 2>/dev/null
+}
+
+zapret_custom_firewall_nft()
+{
+	nft_del_chain luci_ff 2>/dev/null
+	nft_add_chain luci_ff "type filter hook forward priority filter;"
+	nft_add_rule luci_ff tcp sport 443 ct mark and 0x00400000 != 0 ct reply packets 1-12 queue num $QNUM_LUCI_FF bypass
+	nft_add_rule luci_ff tcp dport 443 ct mark and 0x00400000 != 0 ct original packets 1-6 queue num $QNUM_LUCI_FF bypass
+	case "$( ff_win_arg )" in *:ws=*) nft_add_rule luci_ff tcp dport 443 ct mark and 0x00400000 != 0 ip daddr "{ $( ff_nets ) }" ct original packets gt 6 queue num $QNUM_LUCI_FF bypass ;; esac
+	/usr/libexec/zapret2-luci/diag.sh fastfail devapply >/dev/null 2>&1
+	return 0
+}

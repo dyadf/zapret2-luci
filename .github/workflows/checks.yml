@@ -1,0 +1,43 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Shell syntax
+        run: |
+          rc=0
+          for f in $(git ls-files 'root/**/*.sh' 'tools/root/**/*.sh'); do sh -n "$f" || rc=1; done
+          for f in $(git ls-files 'contrib/**/*.sh' 'contrib/*.sh'); do bash -n "$f" || rc=1; done
+          exit $rc
+      - name: JavaScript syntax
+        run: |
+          rc=0
+          for f in $(git ls-files 'htdocs/**/*.js' 'tools/htdocs/**/*.js' 'contrib/**/*.js'); do node --check "$f" || rc=1; done
+          exit $rc
+      - name: Python syntax
+        run: python3 -m py_compile $(git ls-files '*.py')
+      - name: Page checks
+        run: |
+          rc=0
+          for t in contrib/test/dev/*.js; do node "$t" > /tmp/t.log 2>&1 || { echo "FAIL $t: $(tail -n 1 /tmp/t.log)"; rc=1; }; done
+          exit $rc
+      - name: Translation
+        run: python3 contrib/i18n-extract.py check | tail -n 1 | grep -q ' 0 missing, 0 with'
+      - name: Licence copies
+        run: |
+          for d in root/usr/share/doc/luci-app-zapret2 tools/root/usr/share/doc/luci-app-zapret2-tools; do
+            cmp LICENSE "$d/LICENSE" && cmp THIRD_PARTY_NOTICES.md "$d/THIRD_PARTY_NOTICES.md"
+          done

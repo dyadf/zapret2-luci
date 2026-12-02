@@ -1,0 +1,2844 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ru\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Unable to get log files"
+msgstr "Не удалось получить файлы журналов"
+
+msgid "The debug log is off. Switch it on on the Service page (Maintenance → Turn debug log on), reproduce the problem, then come back here."
+msgstr "Отладочный журнал выключен. Включите его на странице «Служба» («Обслуживание» → «Включить отладочный журнал»), повторите проблему и вернитесь сюда."
+
+msgid "No log yet: nfqws2 writes it after its next start."
+msgstr "Журнала пока нет: nfqws2 начнёт его писать после следующего запуска."
+
+msgid "... %d earlier lines are not shown here, \"Download log\" saves the whole file ..."
+msgstr "... предыдущие %d строк здесь не показаны, «Скачать журнал» сохраняет файл целиком ..."
+
+msgid "Unable to execute or read contents"
+msgstr "Не удалось выполнить или прочитать содержимое"
+
+msgid "Log Viewer"
+msgstr "Просмотр журналов"
+
+msgid "Service"
+msgstr "Служба"
+
+msgid "Scroll to tail"
+msgstr "В конец"
+
+msgid "Scroll to head"
+msgstr "В начало"
+
+msgid "The last %d lines; \"Download log\" saves the whole file."
+msgstr "Последние %d строк; «Скачать журнал» сохраняет файл целиком."
+
+msgid "Unable to read the contents"
+msgstr "Не удалось прочитать содержимое"
+
+msgid "Unable to read the service info"
+msgstr "Не удалось прочитать сведения о службе"
+
+msgid "Unable to read process list"
+msgstr "Не удалось прочитать список процессов"
+
+msgid "Error"
+msgstr "Ошибка"
+
+msgid "Turn debug log off"
+msgstr "Выключить отладочный журнал"
+
+msgid "Turn debug log on"
+msgstr "Включить отладочный журнал"
+
+msgid "You have unapplied changes"
+msgstr "Есть неприменённые изменения"
+
+msgid "Cannot read what is installed"
+msgstr "Не удалось определить, что установлено"
+
+msgid "Remove zapret2"
+msgstr "Удаление zapret2"
+
+msgid "Removing... The zapret2 pages disappear from the menu; the log is %s."
+msgstr "Удаление... Страницы zapret2 исчезнут из меню; журнал: %s."
+
+msgid "This will be removed:"
+msgstr "Будет удалено:"
+
+msgid "Also remove the settings, the config history and the downloaded catalogs"
+msgstr "Удалить также настройки, историю конфигов и скачанные каталоги"
+
+msgid "Cancel"
+msgstr "Отмена"
+
+msgid "Remove"
+msgstr "Удалить"
+
+msgid "Restore all base settings"
+msgstr "Восстановить все основные настройки"
+
+msgid "Restore ipset configs"
+msgstr "Восстановить списки ipset"
+
+msgid "Set AutoHostList mode"
+msgstr "Включить режим AutoHostList"
+
+msgid "Erase AutoHostList (ipset)"
+msgstr "Очистить AutoHostList (ipset)"
+
+msgid "Use custom.d scripts"
+msgstr "Использовать скрипты custom.d"
+
+msgid "do not change"
+msgstr "не менять"
+
+msgid "NFQWS2_OPT strategy: "
+msgstr "Стратегия NFQWS2_OPT:"
+
+msgid "Reset settings"
+msgstr "Сбросить настройки"
+
+msgid "Reset settings to default"
+msgstr "Сброс настроек к значениям по умолчанию"
+
+msgid "Start"
+msgstr "Запустить"
+
+msgid "Restart"
+msgstr "Перезапустить"
+
+msgid "Stop"
+msgstr "Остановить"
+
+msgid "Service daemons control"
+msgstr "Управление службой"
+
+msgid "Enable"
+msgstr "Включить"
+
+msgid "Disable"
+msgstr "Выключить"
+
+msgid "Service autorun control"
+msgstr "Автозапуск службы"
+
+msgid "Upgrade…"
+msgstr "Обновить…"
+
+msgid "Auto update log"
+msgstr "Журнал автообновления"
+
+msgid "zapret2 update"
+msgstr "Обновление zapret2"
+
+msgid "zapret2 itself, from the releases of github.com/bol-van/zapret2. On: the router looks for a newer release every night and installs it by itself. Off: only the button here."
+msgstr "Сам zapret2, из выпусков github.com/bol-van/zapret2. Вкл: роутер каждую ночь ищет новый выпуск и ставит его сам. Выкл: только кнопкой здесь."
+
+msgid "Unable to run safe-apply.sh"
+msgstr "Не удалось запустить safe-apply.sh"
+
+msgid "Roll back"
+msgstr "Откатить"
+
+msgid "Nothing saved yet"
+msgstr "Пока ничего не сохранено"
+
+msgid "Return to the config saved %s? zapret2 restarts with it."
+msgstr "Вернуть конфиг, сохранённый %s? zapret2 перезапустится с ним."
+
+msgid "Previous config"
+msgstr "Предыдущий конфиг"
+
+msgid "(%d steps back available)"
+msgstr "(доступно шагов назад: %d)"
+
+msgid "none yet"
+msgstr "пока нет"
+
+msgid "Restore \"%s\"? zapret2 restarts with it; the config in use can be rolled back."
+msgstr "Восстановить «%s»? zapret2 перезапустится с ним; текущий конфиг можно будет вернуть откатом."
+
+msgid "Restore"
+msgstr "Восстановить"
+
+msgid "Delete the saved config \"%s\"?"
+msgstr "Удалить сохранённый конфиг «%s»?"
+
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "name, e.g. before autotune"
+msgstr "название, например: до автоподбора"
+
+msgid "Save the current config"
+msgstr "Сохранить текущий конфиг"
+
+msgid "5 configs are saved, delete one first"
+msgstr "Сохранено 5 конфигов, сначала удалите один"
+
+msgid "The name: 1-40 letters, digits, spaces and _.,:+-()"
+msgstr "Название: 1-40 букв, цифр, пробелов и знаков _.,:+-()"
+
+msgid "Saved configs"
+msgstr "Сохранённые конфиги"
+
+msgid "Every apply that changes the settings keeps the config it replaced (Previous config). Up to 5 configs can be kept by name: %d of 5 used."
+msgstr "Каждое применение, меняющее настройки, сохраняет заменённый конфиг (Предыдущий конфиг). До 5 конфигов можно хранить под именем: занято %d из 5."
+
+msgid "Debug log"
+msgstr "Отладочный журнал"
+
+msgid "Starts every nfqws2 with --debug (restart). Read it on the Log Viewer page. Leave it off for normal use."
+msgstr "Запускает каждый nfqws2 с --debug (с перезапуском). Журнал - на странице «Просмотр журналов». В обычной работе держите выключенным."
+
+msgid "Remove…"
+msgstr "Удалить…"
+
+msgid "Stops zapret2 and removes it together with this application. Nothing else on the router is changed."
+msgstr "Останавливает zapret2 и удаляет его вместе с этим приложением. Больше на роутере ничего не меняется."
+
+msgid "unknown version"
+msgstr "версия неизвестна"
+
+msgid "Details"
+msgstr "Подробнее"
+
+msgid "Maintenance"
+msgstr "Обслуживание"
+
+msgid "Settings"
+msgstr "Настройки"
+
+msgid "A mark like 0x40000000"
+msgstr "Метка вида 0x40000000"
+
+msgid "Ports and ranges, e.g. 80,443,50000-50099"
+msgstr "Порты и диапазоны, например 80,443,50000-50099"
+
+msgid "Five cron fields, e.g. 30 3 * * *"
+msgstr "Пять полей cron, например 30 3 * * *"
+
+msgid "Help"
+msgstr "Справка"
+
+msgid "Main settings"
+msgstr "Основные настройки"
+
+msgid "FWTYPE"
+msgstr "FWTYPE"
+
+msgid "POSTNAT"
+msgstr "POSTNAT"
+
+msgid "FLOWOFFLOAD"
+msgstr "FLOWOFFLOAD"
+
+msgid "INIT_APPLY_FW"
+msgstr "INIT_APPLY_FW"
+
+msgid "DISABLE_IPV4"
+msgstr "DISABLE_IPV4"
+
+msgid "DISABLE_IPV6"
+msgstr "DISABLE_IPV6"
+
+msgid "Names taken from the Podkop settings: %d."
+msgstr "Имён из настроек Podkop: %d."
+
+msgid "Connections stopped since zapret2 started: %d (QUIC: %d)."
+msgstr "Остановлено соединений с запуска zapret2: %d (QUIC: %d)."
+
+msgid "Most often: %s."
+msgstr "Чаще всего: %s."
+
+msgid "sing-box is not running: these names do not open at all until Podkop is back."
+msgstr "sing-box не запущен: эти имена не открываются совсем, пока Podkop не вернётся."
+
+msgid "Lists that could not be read: %d (they are tried again every day)."
+msgstr "Не удалось прочитать списков: %d (повтор каждый день)."
+
+msgid "Podkop kill switch"
+msgstr "Kill switch для Podkop"
+
+msgid "The names Podkop sends through its proxy must never leave the router any other way. A device that reaches such a name at its real address (its own DNS in the browser, an address remembered from before, Podkop stopped) has the connection ended at the first packet that carries the name: a reset to the device, nothing goes out - neither directly nor through the zapret2 bypass. HTTPS and QUIC on port 443, by the name in the request; plain HTTP, requests with a hidden name (ECH) and devices excluded from zapret2 are not covered. The connections of the proxy itself and of the router are left alone."
+msgstr "Имена, которые Podkop отправляет через прокси, не должны уходить с роутера никаким другим путём. Если устройство обращается к такому имени по настоящему адресу (свой DNS в браузере, адрес, запомненный раньше, Podkop остановлен), соединение обрывается на первом же пакете с именем: устройству уходит сброс, наружу не идёт ничего - ни напрямую, ни через обход zapret2. HTTPS и QUIC на порту 443, по имени в запросе; обычный HTTP, запросы со скрытым именем (ECH) и устройства, исключённые из zapret2, не охвачены. Соединения самого прокси и роутера не затрагиваются."
+
+msgid "Restart Podkop when its settings change"
+msgstr "Перезапускать Podkop при смене его настроек"
+
+msgid "After a change saved on the pages of Podkop it is restarted by itself a few seconds later, so that the new settings work at once; the list of the kill switch is rebuilt as well."
+msgstr "После изменения, сохранённого на страницах Podkop, он сам перезапускается через несколько секунд, чтобы новые настройки заработали сразу; список kill switch тоже пересобирается."
+
+msgid "WS_USER"
+msgstr "WS_USER"
+
+msgid "A user name of the router, e.g. nobody"
+msgstr "Имя пользователя на роутере, например nobody"
+
+msgid "DAEMON_LOG_ENABLE"
+msgstr "DAEMON_LOG_ENABLE"
+
+msgid "Per-daemon debug logs. Requires a zapret2 build with daemon log support."
+msgstr "Отдельные отладочные журналы демонов. Нужна сборка zapret2 с поддержкой журналов демонов."
+
+msgid "DAEMON_LOG_SIZE_MAX"
+msgstr "DAEMON_LOG_SIZE_MAX"
+
+msgid "Please select maximum log size"
+msgstr "Выберите максимальный размер журнала"
+
+msgid "NFQWS2 options"
+msgstr "Параметры NFQWS2"
+
+msgid "Edit"
+msgstr "Изменить"
+
+msgid "Manual"
+msgstr "Руководство"
+
+msgid "NFQWS2_ENABLE"
+msgstr "NFQWS2_ENABLE"
+
+msgid "Automatic"
+msgstr "Автоматически"
+
+msgid "By hand"
+msgstr "Вручную"
+
+msgid "Automatic: 0x40000000; another free bit when a firewall table or a routing rule of other software on the router already uses that one."
+msgstr "Автоматически: 0x40000000; другой свободный бит, если этот уже использует таблица файрвола или правило маршрутизации другого ПО на роутере."
+
+msgid "A mark like 0x10000000, optionally /mask"
+msgstr "Метка вида 0x10000000, можно с /маской"
+
+msgid "On every apply NFQWS2_PORTS_TCP / NFQWS2_PORTS_UDP are set to the ports the profiles of NFQWS2_OPT filter on (--filter-tcp= / --filter-udp=): a profile on a port that is not intercepted never sees a packet, an intercepted port no profile uses only costs CPU. A protocol whose profile has no port filter is left as it is."
+msgstr "При каждом применении NFQWS2_PORTS_TCP / NFQWS2_PORTS_UDP выставляются по портам, на которых фильтруют профили NFQWS2_OPT (--filter-tcp= / --filter-udp=): профиль на неперехватываемом порту не увидит ни одного пакета, а перехватываемый порт без профиля только грузит процессор. Протокол, у профиля которого нет фильтра портов, остаётся как есть."
+
+msgid "How many first packets of a connection nfqws2 gets. Automatic: 20 out / 3 in for TCP and 5 / 3 for UDP, more when a profile of NFQWS2_OPT names a later packet (--out-range / --in-range up to 200) and 10 incoming for TCP when the automatic host list or an --in-range needs the answers."
+msgstr "Сколько первых пакетов соединения получает nfqws2. Автоматически: 20 исходящих / 3 входящих для TCP и 5 / 3 для UDP; больше, если профиль в NFQWS2_OPT называет более поздний пакет (--out-range / --in-range до 200), и 10 входящих для TCP, когда ответы нужны автоматическому списку хостов или --in-range."
+
+msgid "The ports where nfqws2 gets every packet of a connection (NFQWS2_PORTS_*_KEEPALIVE) follow as well: only the ports of a profile that acts past the first packets - HTTP requests (every request of a keep-alive connection carries its Host) or an --out-range that reaches past the limit. None = 0: every packet costs CPU."
+msgstr "Порты, где nfqws2 получает каждый пакет соединения (NFQWS2_PORTS_*_KEEPALIVE), тоже берутся из профилей: только порты профиля, который действует дальше первых пакетов, - HTTP-запросы (каждый запрос keep-alive соединения несёт свой Host) или --out-range дальше лимита. Нет таких = 0: каждый пакет стоит процессора."
+
+msgid "One option per line is fine. \"Insert...\" adds templates; \"Check\" runs nfqws2 with these options without touching traffic."
+msgstr "Можно по одной опции в строке. «Вставить...» добавляет шаблоны; «Проверить» запускает nfqws2 с этими опциями, не трогая трафик."
+
+msgid "AutoHostList"
+msgstr "AutoHostList"
+
+msgid "Use AutoHostList mode"
+msgstr "Использовать режим AutoHostList"
+
+msgid "INCOMING_MAXSEQ"
+msgstr "INCOMING_MAXSEQ"
+
+msgid "RETRANS_MAXSEQ"
+msgstr "RETRANS_MAXSEQ"
+
+msgid "RETRANS_RESET"
+msgstr "RETRANS_RESET"
+
+msgid "RETRANS_THRESHOLD"
+msgstr "RETRANS_THRESHOLD"
+
+msgid "FAIL_THRESHOLD"
+msgstr "FAIL_THRESHOLD"
+
+msgid "FAIL_TIME"
+msgstr "FAIL_TIME"
+
+msgid "UDP_IN"
+msgstr "UDP_IN"
+
+msgid "UDP_OUT"
+msgstr "UDP_OUT"
+
+msgid "Auto host list entries"
+msgstr "Записи автосписка хостов"
+
+msgid "Auto host list"
+msgstr "Автосписок хостов"
+
+msgid "DEBUGLOG"
+msgstr "DEBUGLOG"
+
+msgid "Auto host debug list entries"
+msgstr "Записи отладочного автосписка"
+
+msgid "Auto host debug list"
+msgstr "Отладочный автосписок"
+
+msgid "Host lists"
+msgstr "Списки хостов"
+
+msgid "Google hostname entries"
+msgstr "Хосты Google"
+
+msgid "One hostname per line.<br />Examples:"
+msgstr "По одному имени хоста в строке.<br />Примеры:"
+
+msgid "User hostname entries <HOSTLIST>"
+msgstr "Пользовательские хосты <HOSTLIST>"
+
+msgid "User entries"
+msgstr "Пользовательские записи"
+
+msgid "One hostname per line; subdomains are included (<code>^domain</code> = that name only). zapret2 1.0.7+: <code>!domain</code> takes a domain out of this list (e.g. <code>com</code> and <code>!vk.com</code>).<br />Examples:"
+msgstr "По одному имени в строке; поддомены включаются (<code>^domain</code> = только это имя). zapret2 1.0.7+: <code>!domain</code> исключает домен из этого списка (например <code>com</code> и <code>!vk.com</code>).<br />Примеры:"
+
+msgid "User excluded hostname entries"
+msgstr "Исключённые пользователем хосты"
+
+msgid "User excluded entries"
+msgstr "Исключённые записи"
+
+msgid "Excluded IP entries"
+msgstr "Исключённые IP"
+
+msgid "Excluded IP filter"
+msgstr "Фильтр исключённых IP"
+
+msgid "One IP address or subnet per line (no regular expressions).<br />Examples:"
+msgstr "Один IP-адрес или подсеть на строку (без регулярных выражений).<br />Примеры:"
+
+msgid "User IP entries"
+msgstr "Пользовательские IP"
+
+msgid "User IP filter"
+msgstr "Пользовательский фильтр IP"
+
+msgid "User excluded IP entries"
+msgstr "Исключённые пользователем IP"
+
+msgid "User excluded IP filter"
+msgstr "Пользовательский фильтр исключённых IP"
+
+msgid "Custom file #%d"
+msgstr "Свой файл №%d"
+
+msgid "External host lists"
+msgstr "Внешние списки хостов"
+
+msgid "The lists below are downloaded, cleaned up and merged into one hostlist: %s. Plain domains, hosts files (0.0.0.0 domain), AdGuard/adblock rules (||domain^), wildcards and URLs are understood; IPs, comments and broken lines are dropped, subdomains of listed domains are folded. A source that fails keeps its previous entries. nfqws2 picks up a changed file by itself."
+msgstr "Списки ниже скачиваются, очищаются и сливаются в один hostlist: %s. Понимаются простые домены, файлы hosts (0.0.0.0 domain), правила AdGuard/adblock (||domain^), маски и URL; IP-адреса, комментарии и битые строки отбрасываются, поддомены перечисленных доменов сворачиваются. Источник, который не скачался, сохраняет прежние записи. nfqws2 сам подхватывает изменённый файл."
+
+msgid "Use it in a profile of NFQWS2_OPT with"
+msgstr "Используйте его в профиле NFQWS2_OPT через"
+
+msgid "List URLs"
+msgstr "Адреса списков"
+
+msgid "Expecting an http:// or https:// URL without spaces or quotes"
+msgstr "Нужен URL http:// или https:// без пробелов и кавычек"
+
+msgid "Update automatically"
+msgstr "Обновлять автоматически"
+
+msgid "Schedule"
+msgstr "Расписание"
+
+msgid "Every day at 04:00"
+msgstr "Каждый день в 04:00"
+
+msgid "Every 6 hours"
+msgstr "Каждые 6 часов"
+
+msgid "Every 12 hours"
+msgstr "Каждые 12 часов"
+
+msgid "Every Monday at 04:00"
+msgstr "По понедельникам в 04:00"
+
+msgid "Custom cron expression"
+msgstr "Своё выражение cron"
+
+msgid "State"
+msgstr "Состояние"
+
+msgid "unknown"
+msgstr "неизвестно"
+
+msgid "%s entries in the file"
+msgstr "записей в файле: %s"
+
+msgid "last update %s"
+msgstr "последнее обновление %s"
+
+msgid "%s domains"
+msgstr "доменов: %s"
+
+msgid "Update now"
+msgstr "Обновить сейчас"
+
+msgid "Save & Apply the URLs first"
+msgstr "Сначала нажмите «Сохранить и применить» для адресов"
+
+msgid "Close"
+msgstr "Закрыть"
+
+msgid "Some sources failed, see above."
+msgstr "Часть источников не скачалась, см. выше."
+
+msgid "Merged list"
+msgstr "Объединённый список"
+
+msgid "Show"
+msgstr "Показать"
+
+msgid "Merged external host list"
+msgstr "Объединённый внешний список хостов"
+
+msgid "%d entries"
+msgstr "записей: %d"
+
+msgid "the first 2000 are shown"
+msgstr "показаны первые 2000"
+
+msgid "Dismiss"
+msgstr "Закрыть"
+
+msgid "Devices"
+msgstr "Устройства"
+
+msgid "An IPv4/IPv6 address or subnet, or a MAC address (aa:bb:cc:dd:ee:ff)"
+msgstr "Адрес или подсеть IPv4/IPv6 либо MAC-адрес (aa:bb:cc:dd:ee:ff)"
+
+msgid "private MAC"
+msgstr "частный MAC"
+
+msgid "no name"
+msgstr "без имени"
+
+msgid "not on the network now"
+msgstr "сейчас не в сети"
+
+msgid "Pick the device from the list: it shows the name, the addresses and the MAC address the router sees, and the MAC is what is kept - it covers both the IPv4 and every IPv6 address of the device, whatever address it gets. Phones use a private MAC address for each Wi-Fi network: pick them from this list, not from the address their settings show. An IP address or a subnet (192.168.1.64/28) can be typed as well."
+msgstr "Выберите устройство из списка: в нём имя, адреса и MAC-адрес, которые видит роутер. Сохраняется MAC - он охватывает и IPv4, и все IPv6-адреса устройства, какой бы адрес оно ни получило. Телефоны используют для каждой сети Wi-Fi свой частный MAC-адрес: выбирайте их из этого списка, а не по адресу из настроек телефона. Можно ввести и IP-адрес или подсеть (192.168.1.64/28)."
+
+msgid "Mode of each device"
+msgstr "Режим каждого устройства"
+
+msgid "Google profile"
+msgstr "Профиль Google"
+
+msgid "General TLS profile"
+msgstr "Общий профиль TLS"
+
+msgid "QUIC profile"
+msgstr "Профиль QUIC"
+
+msgid "Autotune"
+msgstr "Автоподбор"
+
+msgid "Strategy catalogs"
+msgstr "Каталоги стратегий"
+
+msgid "%d ms"
+msgstr "%d мс"
+
+msgid "its own strategy"
+msgstr "своя стратегия"
+
+msgid "without bypass"
+msgstr "без обхода"
+
+msgid "like the others"
+msgstr "как все"
+
+msgid "Every profile like the others: nothing of its own."
+msgstr "Все профили как у всех: своего ничего нет."
+
+msgid "changed by hand"
+msgstr "изменена вручную"
+
+msgid "Insert..."
+msgstr "Вставить..."
+
+msgid "A strategy of a device is nfqws2 actions only: --payload=, --lua-desync=, --in-range=, --out-range=, at least one --lua-desync. The filters are those of the general TLS profile."
+msgstr "Стратегия устройства - это только действия nfqws2: --payload=, --lua-desync=, --in-range=, --out-range=, хотя бы один --lua-desync. Фильтры берутся из общего профиля TLS."
+
+msgid "Pick a strategy for at least one profile, or the mode \"like the others\"."
+msgstr "Выберите стратегию хотя бы для одного профиля или режим «как все»."
+
+msgid "Check"
+msgstr "Проверить"
+
+msgid "Pick a strategy or type one."
+msgstr "Выберите стратегию или впишите свою."
+
+msgid "Checking with nfqws2..."
+msgstr "Проверка через nfqws2..."
+
+msgid "Runs nfqws2 with these options without touching traffic"
+msgstr "Запускает nfqws2 с этими опциями, не трогая трафик"
+
+msgid "What the device gets"
+msgstr "Что получит устройство"
+
+msgid "Apply"
+msgstr "Применить"
+
+msgid "A running zapret2 restarts with the new profiles of the devices (a few seconds without bypass for everybody). Go on?"
+msgstr "Работающий zapret2 перезапустится с новыми профилями устройств (несколько секунд без обхода для всех). Продолжить?"
+
+msgid "The router did not answer."
+msgstr "Роутер не ответил."
+
+msgid "Set up"
+msgstr "Настроить"
+
+msgid "another address..."
+msgstr "другой адрес..."
+
+msgid "Pick a device or type its address."
+msgstr "Выберите устройство или впишите его адрес."
+
+msgid "Applied at once; up to 4 different strategies."
+msgstr "Применяется сразу; до 4 разных стратегий."
+
+msgid "Without bypass: zapret2 does not touch the device (a TV box or a console the bypass breaks, a computer with its own VPN). Its own strategy: for a device that needs another strategy than the rest (a smart TV, a phone) - a strategy can be set for the Google, the general TLS and the QUIC profile, each one optional: its connections to the same sites as everybody else's get it instead of the general one; a profile left like the others stays as it is. The router marks the device's packets (one mark per strategy, so 4 different strategies at most; any number of devices can share one) and puts a profile per strategy into the config zapret2 reads - NFQWS2_OPT on this page does not show these profiles. A new strategy is checked by nfqws2 first: one it refuses leaves everything as it was."
+msgstr "Без обхода: zapret2 не трогает устройство (ТВ-приставка или консоль, которым обход мешает, компьютер со своим VPN). Своя стратегия: для устройства, которому нужна другая стратегия, чем остальным (смарт-ТВ, телефон) - стратегию можно задать для профиля Google, общего TLS и QUIC, каждый по желанию: его соединения к тем же сайтам, что и у всех, получают её вместо общей; профиль, оставленный «как у всех», не меняется. Роутер метит пакеты устройства (своя метка на каждую стратегию, поэтому не больше 4 разных стратегий; одну стратегию может использовать сколько угодно устройств) и добавляет по профилю на стратегию в конфиг, который читает zapret2, - NFQWS2_OPT на этой странице эти профили не показывает. Новую стратегию сначала проверяет nfqws2: если он её отвергает, всё остаётся как было."
+
+msgid "The rules are a firewall table of their own (inet zapret2_luci_dev): the firmware and zapret2 are not changed, so it works the same on stock OpenWrt and on GL.iNet firmware. With flow offloading the first packets of a connection are still seen, which is what the rules need."
+msgstr "Правила — отдельная таблица файрвола (inet zapret2_luci_dev): прошивка и zapret2 не меняются, поэтому на обычном OpenWrt и на прошивке GL.iNet работает одинаково. При flow offloading первые пакеты соединения всё равно видны, а правилам нужны именно они."
+
+msgid "Leave a device alone for a while"
+msgstr "Не трогать устройство какое-то время"
+
+msgid "%d minutes"
+msgstr "%d минут"
+
+msgid "%d min left"
+msgstr "осталось %d мин"
+
+msgid "Handle again now"
+msgstr "Вернуть сейчас"
+
+msgid "Leave alone"
+msgstr "Не трогать"
+
+msgid "The router reported no devices"
+msgstr "Роутер не сообщил ни одного устройства"
+
+msgid "Taken back by itself after that time."
+msgstr "Возвращается само по истечении времени."
+
+msgid "zapret2 does not touch the device for that time and takes it back by itself - to see whether a problem on that device comes from the bypass, without switching zapret2 off for everybody. Applied at once, nothing is saved to the settings."
+msgstr "zapret2 не трогает устройство это время и сам берёт его обратно - чтобы проверить, идёт ли проблема на этом устройстве от обхода, не выключая zapret2 для всех. Применяется сразу, в настройки ничего не сохраняется."
+
+msgid "Voice and video calls (STUN)"
+msgstr "Голосовые и видеозвонки (STUN)"
+
+msgid "Telegram, WhatsApp, Discord, Google Meet calls: the STUN packets every such call starts with, on any port."
+msgstr "Звонки Telegram, WhatsApp, Discord, Google Meet: пакеты STUN, с которых начинается любой такой звонок, на любом порту."
+
+msgid "Discord voice channels"
+msgstr "Голосовые каналы Discord"
+
+msgid "The first packet of a Discord voice connection (UDP 50000-50099, 19294-19344)."
+msgstr "Первый пакет голосового соединения Discord (UDP 50000-50099, 19294-19344)."
+
+msgid "QUIC on any port"
+msgstr "QUIC на любом порту"
+
+msgid "Games and applications that use QUIC on other ports than 443."
+msgstr "Игры и приложения, использующие QUIC не на порту 443."
+
+msgid "WireGuard handshakes"
+msgstr "Рукопожатия WireGuard"
+
+msgid "WireGuard and WARP connections on any port: the handshake packet the provider recognises them by."
+msgstr "Соединения WireGuard и WARP на любом порту: пакет рукопожатия, по которому их узнаёт провайдер."
+
+msgid "Voice and games"
+msgstr "Голос и игры"
+
+msgid "Applying, the service restarts..."
+msgstr "Применяю, служба перезапускается..."
+
+msgid "enabled, edited locally"
+msgstr "включён, изменён локально"
+
+msgid "enabled"
+msgstr "включён"
+
+msgid "How these switches work"
+msgstr "Как работают эти переключатели"
+
+msgid "Each switch is a custom.d script of zapret2 with its own nfqws2 that takes only those packets, whatever port they use; the general profiles are not changed. Enabling one switches \"Use custom.d scripts\" on and restarts the service. A call that still fails is usually blocked by IP address, which no strategy changes."
+msgstr "Каждый переключатель — скрипт custom.d из zapret2 со своим nfqws2, который берёт только эти пакеты на любом порту; общие профили не меняются. Включение активирует «Использовать скрипты custom.d» и перезапускает службу. Если звонок всё равно не проходит, обычно он заблокирован по IP-адресу — стратегия этого не изменит."
+
+msgid "This copy was edited. Remove it anyway?"
+msgstr "Эта копия была изменена. Всё равно удалить?"
+
+msgid "Upstream examples"
+msgstr "Примеры из zapret2"
+
+msgid "%d enabled"
+msgstr "включено: %d"
+
+msgid "Enabling copies the example from init.d/custom.d.examples.linux into custom.d; it takes effect after a restart of the service with \"Use custom.d scripts\" switched on. Most examples read their options from the config file (see their text)."
+msgstr "Включение копирует пример из init.d/custom.d.examples.linux в custom.d; он заработает после перезапуска службы при включённом «Использовать скрипты custom.d». Большинство примеров читают свои опции из файла конфигурации (см. их текст)."
+
+msgid "custom.d script #%d"
+msgstr "Скрипт custom.d №%d"
+
+msgid "Example"
+msgstr "Пример"
+
+msgid "Auto"
+msgstr "Авто"
+
+msgid "On"
+msgstr "Вкл"
+
+msgid "Off"
+msgstr "Выкл"
+
+msgid "There is no log to download yet."
+msgstr "Журнала для скачивания пока нет."
+
+msgid "Download log"
+msgstr "Скачать журнал"
+
+msgid "Running"
+msgstr "Работает"
+
+msgid "Starting"
+msgstr "Запускается"
+
+msgid "Stopped"
+msgstr "Остановлена"
+
+msgid "Disabled"
+msgstr "Отключена"
+
+msgid "Updating"
+msgstr "Обновляется"
+
+msgid "Failed to get %s service info: %s"
+msgstr "Не удалось получить сведения о службе %s: %s"
+
+msgid "Command failed"
+msgstr "Команда завершилась с ошибкой"
+
+msgid "Failed to get %s init status: %s"
+msgstr "Не удалось получить состояние автозапуска %s: %s"
+
+msgid "Unable to enumerate installed packages."
+msgstr "Не удалось получить список установленных пакетов."
+
+msgid "Failed to get strat list: %s"
+msgstr "Не удалось получить список стратегий: %s"
+
+msgid "Service action failed \"%s %s\": %s"
+msgstr "Действие со службой не выполнено «%s %s»: %s"
+
+msgid "Unable to run restore-def-cfg.sh script."
+msgstr "Не удалось запустить скрипт restore-def-cfg.sh."
+
+msgid "Unable to run service action"
+msgstr "Не удалось выполнить действие со службой"
+
+msgid "The new settings were NOT applied, the service keeps running with the previous ones."
+msgstr "Новые настройки НЕ применены, служба продолжает работать с прежними."
+
+msgid "Checking..."
+msgstr "Проверка..."
+
+msgid "Keep the new settings"
+msgstr "Оставить новые настройки"
+
+msgid "Roll back now"
+msgstr "Откатить сейчас"
+
+msgid "The new settings are active. They will be rolled back automatically in %d s unless you keep them."
+msgstr "Новые настройки действуют. Они откатятся автоматически через %d с, если их не оставить."
+
+msgid "No apply is pending."
+msgstr "Нет применения, ожидающего подтверждения."
+
+msgid "The new settings are kept."
+msgstr "Новые настройки оставлены."
+
+msgid "Rolling back..."
+msgstr "Откат..."
+
+msgid "The previous settings are restored. Reload the page to see them."
+msgstr "Прежние настройки восстановлены. Перезагрузите страницу, чтобы их увидеть."
+
+msgid "Confirm the new settings"
+msgstr "Подтвердите новые настройки"
+
+msgid "Check that the sites you need open now (in another tab). If the connection breaks or you do nothing, the router returns to the previous settings by itself."
+msgstr "Проверьте (в другой вкладке), что нужные сайты открываются. Если связь пропадёт или вы ничего не сделаете, роутер сам вернёт прежние настройки."
+
+msgid "Name"
+msgstr "Имя"
+
+msgid "Filters"
+msgstr "Фильтры"
+
+msgid "Actions"
+msgstr "Действия"
+
+msgid "(no filter: every flow)"
+msgstr "(без фильтра: любой поток)"
+
+msgid "(no actions)"
+msgstr "(без действий)"
+
+msgid "Profiles"
+msgstr "Профили"
+
+msgid "Save"
+msgstr "Сохранить"
+
+msgid "Unable to save the contents"
+msgstr "Не удалось сохранить содержимое"
+
+msgid "text cannot contain quotes, backticks or $"
+msgstr "текст не может содержать кавычки, обратные апострофы и $"
+
+msgid "nfqws2 rejected these options (see the check output). Save anyway?"
+msgstr "nfqws2 отклонил эти опции (см. вывод проверки). Всё равно сохранить?"
+
+msgid "Replace the actions of the %s profile with:"
+msgstr "Заменить действия профиля %s на:"
+
+msgid "The service restarts with it. The config in use now is kept: \"Roll back the config\" on the Service page returns to it."
+msgstr "Служба перезапустится с ними. Текущий конфиг сохраняется: «Откатить конфиг» на странице «Служба» вернёт его."
+
+msgid "Applying"
+msgstr "Применение"
+
+msgid "Checking with nfqws2 and applying..."
+msgstr "Проверка через nfqws2 и применение..."
+
+msgid "Applied."
+msgstr "Применено."
+
+msgid "Unknown"
+msgstr "Неизвестно"
+
+msgid "Enabled"
+msgstr "Включён"
+
+msgid "not installed"
+msgstr "не установлен"
+
+msgid "(upstream release)"
+msgstr "(релиз upstream)"
+
+msgid "Service daemons status"
+msgstr "Состояние службы"
+
+msgid "Service autorun status"
+msgstr "Автозапуск службы"
+
+msgid "zapret2 version"
+msgstr "Версия zapret2"
+
+msgid "available"
+msgstr "доступна"
+
+msgid "(Upgrade… button below)"
+msgstr "(кнопка «Обновить…» ниже)"
+
+msgid "up to date"
+msgstr "актуальная"
+
+msgid "Latest upstream release"
+msgstr "Последний релиз upstream"
+
+msgid "checking..."
+msgstr "проверка..."
+
+msgid "Pending apply"
+msgstr "Ожидает применения"
+
+msgid "waiting for confirmation"
+msgstr "ждёт подтверждения"
+
+msgid "After the config change"
+msgstr "После смены конфигурации"
+
+msgid "%s: these opened before it and do not open now: %s. \"Roll back the config\" below returns the previous one."
+msgstr "%s: до неё открывались, а теперь не открываются: %s. «Откатить конфигурацию» ниже вернёт прежнюю."
+
+msgid "%s: all %s sites that opened before it still open"
+msgstr "%s: все %s сайтов, открывавшихся до неё, открываются"
+
+msgid "%s: %s sites opened before it, checking them again"
+msgstr "%s: до неё открывалось сайтов: %s, проверяю их снова"
+
+msgid "Scheduled check"
+msgstr "Проверка по расписанию"
+
+msgid "%s: %s of %s sites open, not opening: %s"
+msgstr "%s: открывается %s из %s сайтов, не открываются: %s"
+
+msgid "%s: all %s sites open"
+msgstr "%s: открываются все сайты (%s)"
+
+msgid "CPU architecture"
+msgstr "Архитектура процессора"
+
+msgid "nfqws2 binary"
+msgstr "Бинарник nfqws2"
+
+msgid "nfqws2 processes"
+msgstr "Процессы nfqws2"
+
+msgid "up"
+msgstr "работает"
+
+msgid "Saved for rollback"
+msgstr "Сохранено для отката"
+
+msgid "LuCI application"
+msgstr "Приложение LuCI"
+
+msgid "UDP, %s (the encrypted DNS already running on this router: %s)"
+msgstr "UDP, %s (шифрованный DNS, который уже работает на этом роутере: %s)"
+
+msgid "DoH or DoT (providers replace the answers of plain DNS from an outside server)"
+msgstr "DoH или DoT (ответы обычного DNS от внешнего сервера провайдеры подменяют)"
+
+msgid "%s: correct, it answers"
+msgstr "%s: указан верно, отвечает"
+
+msgid "%s: encrypted, not checked from here"
+msgstr "%s: шифрованный, отсюда не проверяется"
+
+msgid "%s: no answer"
+msgstr "%s: не отвечает"
+
+msgid "Set: %s"
+msgstr "Укажите: %s"
+
+msgid "%s: plain DNS from an outside server, providers replace its answers"
+msgstr "%s: обычный DNS внешнего сервера, его ответы провайдеры подменяют"
+
+msgid "Not set in Podkop. Set: %s"
+msgstr "В Podkop не указан. Укажите: %s"
+
+msgid "DNS for Podkop"
+msgstr "DNS для Podkop"
+
+msgid "Contents have been saved."
+msgstr "Содержимое сохранено."
+
+msgid "Loading"
+msgstr "Загрузка"
+
+msgid "Roll back to %s"
+msgstr "Откатить до %s"
+
+msgid "Checking for updates..."
+msgstr "Проверка обновлений..."
+
+msgid "Install updates..."
+msgstr "Установка обновлений..."
+
+msgid "Restore zapret2 %s saved before the last update? Config, lists and custom.d stay as they are."
+msgstr "Восстановить zapret2 %s, сохранённый перед последним обновлением? Конфиг, списки и custom.d останутся как есть."
+
+msgid "Please reload this WEB-page (press F5)"
+msgstr "Перезагрузите эту страницу (F5)"
+
+msgid "Reinstall"
+msgstr "Переустановить"
+
+msgid "Install"
+msgstr "Установить"
+
+msgid "Exclude PreReleases"
+msgstr "Без предварительных версий"
+
+msgid "Forced reinstall packages"
+msgstr "Принудительная переустановка"
+
+msgid "Check for upgrades and installation"
+msgstr "Проверка обновлений и установка"
+
+msgid "zapret2 is updated from its upstream releases: "
+msgstr "zapret2 обновляется из релизов upstream:"
+
+msgid "The openwrt-embedded tarball of the release is unpacked over /opt/zapret2. Your config, host lists and custom.d scripts are kept, and this LuCI application is never replaced."
+msgstr "Архив openwrt-embedded из релиза распаковывается поверх /opt/zapret2. Ваш конфиг, списки хостов и скрипты custom.d сохраняются, а это приложение LuCI не заменяется."
+
+msgid "\"Check\" shows the upstream changelog since the installed version. Before installing, the current version is saved and can be restored with \"Roll back\"."
+msgstr "«Проверить» показывает список изменений upstream после установленной версии. Перед установкой текущая версия сохраняется, её можно вернуть кнопкой «Откатить»."
+
+msgid "installed %s"
+msgstr "установлен %s"
+
+msgid "the package is not installed"
+msgstr "пакет не установлен"
+
+msgid "available: %s"
+msgstr "доступен %s"
+
+msgid "the latest release, checked %s"
+msgstr "это последний выпуск, проверено %s"
+
+msgid "the release list is not available (%s)"
+msgstr "список выпусков недоступен (%s)"
+
+msgid "not installed by itself: %s (taken back before)"
+msgstr "сам не ставится: %s (уже был возвращён назад)"
+
+msgid "%s did not work after its install: %s was put back."
+msgstr "%s не заработал после установки: возвращён %s."
+
+msgid "%s did not work after its install and %s could not be put back: install a package by hand."
+msgstr "%s не заработал после установки, а вернуть %s не удалось: установите пакет вручную."
+
+msgid "Not now: a strategy selection or Blockcheck is running."
+msgstr "Не сейчас: идёт подбор стратегий или Blockcheck."
+
+msgid "%s was not installed: see the log."
+msgstr "%s не установлен: смотрите журнал."
+
+msgid "Install %s"
+msgstr "Установить %s"
+
+msgid "Nothing newer is known: press Check."
+msgstr "Более нового выпуска не известно: нажмите «Проверить»."
+
+msgid "Log"
+msgstr "Журнал"
+
+msgid "installing…"
+msgstr "устанавливается…"
+
+msgid "by itself every night at %s"
+msgstr "само, каждую ночь в %s"
+
+msgid "by itself every night"
+msgstr "само, каждую ночь"
+
+msgid "by hand only"
+msgstr "только вручную"
+
+msgid "Unable to run selfupdate.sh"
+msgstr "Не удалось запустить selfupdate.sh"
+
+msgid "The plugin is now %s. The page reloads."
+msgstr "Плагин обновлён до %s. Страница перезагрузится."
+
+msgid "Return to %s? The settings stay; the nightly update will not install %s again."
+msgstr "Вернуться к %s? Настройки останутся; ночное обновление больше не поставит %s само."
+
+msgid "Plugin update log"
+msgstr "Журнал обновления плагина"
+
+msgid "No update has run yet."
+msgstr "Обновление ещё не запускалось."
+
+msgid "by itself, on its schedule"
+msgstr "само, по расписанию"
+
+msgid "Plugin update"
+msgstr "Обновление плагина"
+
+msgid "This LuCI application is updated from the releases of github.com/dyadf/zapret2-luci. zapret2 itself is not touched or restarted and the settings stay. On: the router looks for a newer release every night and installs it by itself; a release that does not work after its install is taken back and is not installed by itself again. Off: only the buttons here."
+msgstr "Это приложение LuCI обновляется из выпусков github.com/dyadf/zapret2-luci. Сам zapret2 не трогается и не перезапускается, настройки остаются. Вкл: роутер каждую ночь ищет новый выпуск и ставит его сам; выпуск, который не заработал после установки, возвращается назад и сам больше не ставится. Выкл: только кнопками здесь."
+
+msgid "The scheduled auto update has not run yet."
+msgstr "Автообновление по расписанию ещё не запускалось."
+
+msgid "Every TLS site without its own profile. Use domains that are blocked without zapret2 (blockcheck2 scans the first one)."
+msgstr "Все сайты TLS без собственного профиля. Указывайте домены, которые без zapret2 заблокированы (blockcheck2 сканирует первый)."
+
+msgid "Hosts of zapret-hosts-google.txt (YouTube). The domains must be in that list, otherwise the profile is not used."
+msgstr "Хосты из zapret-hosts-google.txt (YouTube). Домены должны быть в этом списке, иначе профиль не используется."
+
+msgid "HTTP/3."
+msgstr "HTTP/3."
+
+msgid "Discord voice"
+msgstr "Голос Discord"
+
+msgid "Voice calls in Discord: the first packet of a call (IP Discovery) goes to the voice servers Discord names as the nearest; an answer means the call can connect. A strategy found here goes into a voice profile (UDP 19294-19344, 50000-50100), made in front of the others when NFQWS2_OPT has none."
+msgstr "Голосовые звонки Discord: первый пакет звонка (IP Discovery) уходит на голосовые серверы, которые Discord называет ближайшими; ответ значит, что звонок соединится. Найденная стратегия ставится в голосовой профиль (UDP 19294-19344, 50000-50100); если его в NFQWS2_OPT нет, он создаётся перед остальными."
+
+msgid "Discord voice, TLS"
+msgstr "Голос Discord, TLS"
+
+msgid "The control connection of a Discord call: a WebSocket over TLS to *.discord.media on the ports 2053, 2083, 2087, 2096 and 8443 of the same voice servers. The check does what the Discord client does: TLS under a voice gateway name, the WebSocket upgrade, and the first message of the gateway (Hello). A strategy found here goes into the TLS profile of those ports (discord_tls of the preset), made in front of the others when NFQWS2_OPT has none."
+msgstr "Управляющее соединение звонка Discord: WebSocket поверх TLS к *.discord.media на портах 2053, 2083, 2087, 2096 и 8443 тех же голосовых серверов. Проверка повторяет клиент Discord: TLS с именем голосового шлюза, WebSocket-upgrade и первое сообщение шлюза (Hello). Найденная стратегия ставится в TLS-профиль этих портов (discord_tls из пресета); если его в NFQWS2_OPT нет, он создаётся перед остальными."
+
+msgid "How to get honest DNS answers depends on the provider:"
+msgstr "Как получить честные ответы DNS, зависит от провайдера:"
+
+msgid "it replaces the answers of its own DNS server only: any public server helps, even plain 8.8.8.8;"
+msgstr "он подменяет ответы только своего DNS-сервера: поможет любой публичный сервер, даже обычный 8.8.8.8;"
+
+msgid "it replaces answers on port 53 whatever the server: only encrypted DNS helps - DoH (port 443) or DoT (port 853);"
+msgstr "он подменяет ответы на порту 53 для любого сервера: поможет только шифрованный DNS - DoH (порт 443) или DoT (порт 853);"
+
+msgid "it also blocks DoT or the known DoH servers: take one that answers from this router, or DoH by address (https://1.1.1.1/dns-query, https://8.8.8.8/resolve) - it sends no server name;"
+msgstr "он блокирует ещё и DoT или известные DoH-серверы: возьмите тот, что отвечает с этого роутера, или DoH по адресу (https://1.1.1.1/dns-query, https://8.8.8.8/resolve) - в нём не передаётся имя сервера;"
+
+msgid "all encrypted DNS is blocked: let zapret2 open the DoH server (its name in a profile), or use DNSCrypt."
+msgstr "заблокирован весь шифрованный DNS: пусть DoH-сервер открывает сам zapret2 (его имя в профиле), или используйте DNSCrypt."
+
+msgid "Devices with their own secure DNS (a browser setting, Android Private DNS) do not use the router DNS, but the checks on the router do."
+msgstr "Устройства со своим защищённым DNS (настройка браузера, «Частный DNS» Android) не используют DNS роутера, а проверки на роутере - используют."
+
+msgid "GL.iNet panel: Network → DNS → Encrypted DNS (DNS over HTTPS or TLS)."
+msgstr "Панель GL.iNet: Network → DNS → Encrypted DNS (DNS over HTTPS или TLS)."
+
+msgid "OpenWrt: the package luci-app-https-dns-proxy (DoH) points dnsmasq at itself; stubby for DoT."
+msgstr "OpenWrt: пакет luci-app-https-dns-proxy (DoH) сам направляет dnsmasq на себя; для DoT - stubby."
+
+msgid "DoH answers from this router: %s."
+msgstr "С этого роутера отвечает DoH: %s."
+
+msgid "No DoH server answered from this router."
+msgstr "С этого роутера не ответил ни один DoH-сервер."
+
+msgid "DoT (port 853) gets through to: %s."
+msgstr "DoT (порт 853) проходит до: %s."
+
+msgid "DoT (port 853) gets through to none of the tried servers."
+msgstr "DoT (порт 853) не проходит ни до одного из проверенных серверов."
+
+msgid "Plain DNS (port 53) is replaced even on the way to 8.8.8.8: another plain server does not help."
+msgstr "Обычный DNS (порт 53) подменяется даже по пути к 8.8.8.8: другой обычный сервер не поможет."
+
+msgid "Plain DNS to 8.8.8.8 answers right: the provider replaces only the answers of its own server."
+msgstr "Обычный DNS к 8.8.8.8 отвечает верно: провайдер подменяет только ответы своего сервера."
+
+msgid "%s: the router gives %s, the encrypted resolvers %s"
+msgstr "%s: роутер даёт %s, шифрованные резолверы - %s"
+
+msgid "no address"
+msgstr "нет адреса"
+
+msgid "measured at %s"
+msgstr "измерено по адресам %s"
+
+msgid "An encrypted DNS service runs on the router (%s), but the router does not give its answers: dnsmasq still asks another server."
+msgstr "На роутере работает шифрованный DNS (%s), но роутер отдаёт не его ответы: dnsmasq по-прежнему спрашивает другой сервер."
+
+msgid "Domains: %s. The provider replaces DNS answers: every probe of these domains went to a wrong address, so no strategy can open them and their numbers here are not real."
+msgstr "Домены: %s. Провайдер подменяет ответы DNS: каждая проверка этих доменов шла на неверный адрес, поэтому ни одна стратегия не может их открыть, а их цифры здесь ненастоящие."
+
+msgid "Domains: %s. The provider replaces DNS answers. They were measured at the addresses the encrypted resolvers give, so their numbers are real - but the devices reach them only after the router resolves through an encrypted server."
+msgstr "Домены: %s. Провайдер подменяет ответы DNS. Они измерены по адресам, которые дают шифрованные резолверы, поэтому их цифры настоящие - но устройства попадут на них только после того, как роутер начнёт резолвить через шифрованный сервер."
+
+msgid "%s open without any strategy at the right address: only DNS keeps them closed."
+msgstr "%s открываются без всякой стратегии по правильному адресу: их закрывает только DNS."
+
+msgid "Even at the right addresses no strategy opened any blocked domain: most likely the sites are blocked by address - zapret2 cannot help there, a VPN or a proxy can."
+msgstr "Даже по правильным адресам ни одна стратегия не открыла ни одного заблокированного домена: скорее всего, сайты заблокированы по адресу - здесь zapret2 не поможет, поможет VPN или прокси."
+
+msgid "The router DNS gives wrong addresses"
+msgstr "DNS роутера даёт неверные адреса"
+
+msgid "No strategy opened any blocked domain: the router DNS gives wrong addresses"
+msgstr "Ни одна стратегия не открыла ни одного заблокированного домена: DNS роутера даёт неверные адреса"
+
+msgid "No strategy opened any blocked domain, not even at the right addresses"
+msgstr "Ни одна стратегия не открыла ни одного заблокированного домена, даже по правильным адресам"
+
+msgid "First make the router resolve through an encrypted server, then run the selection again."
+msgstr "Сначала настройте на роутере шифрованный DNS, затем запустите подбор снова."
+
+msgid "Make the router resolve through an encrypted server: until then these domains do not open on the devices, whatever the strategy."
+msgstr "Настройте на роутере резолв через шифрованный сервер: до этого эти домены не откроются на устройствах, какой бы ни была стратегия."
+
+msgid "DNS was not checked in this run: if the provider replaces DNS answers, every strategy fails like this - check DNS first (Diagnostics, DNS check)."
+msgstr "В этом прогоне DNS не проверялся: если провайдер подменяет ответы DNS, все стратегии проваливаются именно так - сначала проверьте DNS (Диагностика, Проверка DNS)."
+
+msgid "The router could not compare its DNS answers for %s with an encrypted resolver: check DNS first (Diagnostics, DNS check) - if the provider replaces them, every strategy fails like this."
+msgstr "Роутер не смог сравнить свои ответы DNS для %s с шифрованным резолвером: сначала проверьте DNS (Диагностика, Проверка DNS) - если провайдер их подменяет, все стратегии проваливаются именно так."
+
+msgid "DNS is not the cause: the router answers like the encrypted resolvers. Most likely the sites are blocked by address - zapret2 cannot help there, a VPN or a proxy can."
+msgstr "DNS ни при чём: роутер отвечает так же, как шифрованные резолверы. Скорее всего, сайты заблокированы по адресу - здесь zapret2 не поможет, поможет VPN или прокси."
+
+msgid "No strategy opened any blocked domain of this profile."
+msgstr "Ни одна стратегия не открыла ни одного заблокированного домена этого профиля."
+
+msgid "How many of the best strategies of this profile are checked again alone at the end, with at least 3 full page loads per domain, until that many work every time (the strategy in use is always checked too). More = a surer choice and a longer run: about a minute per TLS strategy."
+msgstr "Сколько лучших стратегий этого профиля в конце проверяется ещё раз поодиночке, не меньше 3 полных загрузок страницы на домен, пока столько не сработает каждый раз (стратегия в работе проверяется всегда). Больше = надёжнее выбор и дольше прогон: около минуты на TLS-стратегию."
+
+msgid "Downloading curl with HTTP/3..."
+msgstr "Скачивание curl с HTTP/3..."
+
+msgid "The curl of the router has no HTTP/3 (OpenWrt builds it without): QUIC strategies cannot be measured."
+msgstr "curl роутера не умеет HTTP/3 (OpenWrt собирает его без этого): стратегии QUIC измерить нельзя."
+
+msgid "There is no ready-made curl with HTTP/3 for this CPU."
+msgstr "Для этого процессора нет готового curl с HTTP/3."
+
+msgid "The last download failed: %s"
+msgstr "Последнее скачивание не удалось: %s"
+
+msgid "stunnel/static-curl for %s from GitHub (about 4 MB, unpacked about 10 MB), checked against the SHA-256 GitHub publishes; used only by these checks. The curl of the router stays as it is. Nothing is downloaded until this button is pressed."
+msgstr "stunnel/static-curl для %s с GitHub (около 4 МБ, в распакованном виде около 10 МБ), сверяется с SHA-256, который публикует GitHub; используется только этими проверками. curl роутера остаётся как есть. Ничего не скачивается, пока не нажата эта кнопка."
+
+msgid "Download curl with HTTP/3"
+msgstr "Скачать curl с HTTP/3"
+
+msgid "HTTP/3"
+msgstr "HTTP/3"
+
+msgid "Profile %s (%s)"
+msgstr "Профиль %s (%s)"
+
+msgid "Your own profile, number %s in NFQWS2_OPT: %s. Enter domains this profile serves (its hostlist or filters must match them, otherwise the profile is not used)."
+msgstr "Ваш профиль, номер %s в NFQWS2_OPT: %s. Введите домены, которые обслуживает этот профиль (его hostlist или фильтры должны им соответствовать, иначе профиль не используется)."
+
+msgid "quick"
+msgstr "быстро"
+
+msgid "standard"
+msgstr "стандартно"
+
+msgid "all"
+msgstr "все"
+
+msgid "%s per TLS profile, %s QUIC"
+msgstr "%s на профиль TLS, %s QUIC"
+
+msgid "Skipped, nothing left that a strategy could open (filtered by address or unreachable): %s."
+msgstr "Пропущено: не осталось ничего, что стратегия могла бы открыть (фильтруется по адресу или недоступно): %s."
+
+msgid "No results yet."
+msgstr "Результатов пока нет."
+
+msgid "in use"
+msgstr "используется"
+
+msgid "Worse since the strategy applied at %s (%s)."
+msgstr "Стало хуже после стратегии, применённой в %s (%s)."
+
+msgid "Connections to its blocked domains that opened: %d of %d right before the change, %d of %d at the last check."
+msgstr "Открылось соединений с её заблокированными доменами: %d из %d прямо перед сменой, %d из %d при последней проверке."
+
+msgid "Put back the config that was in use before the last change? zapret2 restarts with it."
+msgstr "Вернуть конфигурацию, которая работала до последнего изменения? zapret2 перезапустится с ней."
+
+msgid "Roll back the config"
+msgstr "Откатить конфигурацию"
+
+msgid "Keep it"
+msgstr "Оставить"
+
+msgid "The strategy applied at %s (%s) holds: %d of %d connections to its blocked domains opened before the change, %d of %d an hour later."
+msgstr "Стратегия, применённая в %s (%s), держится: до смены открылось %d из %d соединений с её заблокированными доменами, через час - %d из %d."
+
+msgid "Watching the strategy applied at %s (%s): %d of %d connections to its blocked domains opened before the change; checked again 2, 15 and 60 minutes after it (last check: %d of %d)."
+msgstr "Наблюдение за стратегией, применённой в %s (%s): до смены открылось %d из %d соединений с её заблокированными доменами; повторные проверки через 2, 15 и 60 минут (последняя: %d из %d)."
+
+msgid "Checked before the run without zapret2 (isolated, the network kept its zapret2): the domains filtered by address were taken out, the ones blocked by name are what the run selected for (the control, a site nobody blocks, opened %d of %d times that way)."
+msgstr "Перед запуском проверено без zapret2 (изолированно, сеть продолжала работать через zapret2): домены, фильтруемые по адресу, исключены, а заблокированные по имени - то, под что шёл подбор (контрольный сайт, который никто не блокирует, открылся так %d раз из %d)."
+
+msgid "The check before the run without zapret2 does not work on this router (%s, a site nobody blocks, did not open that way): nothing was taken out of the run."
+msgstr "Проверка без zapret2 перед запуском на этом роутере не работает (%s, сайт, который никто не блокирует, так не открылся): из подбора ничего не исключено."
+
+msgid "The provider's YouTube cache was not measured: zapret2 is not running."
+msgstr "Кэш YouTube провайдера не замерялся: zapret2 не работает."
+
+msgid "The provider's YouTube cache was not measured: YouTube names no cache of the provider for this address."
+msgstr "Кэш YouTube провайдера не замерялся: YouTube не называет для этого адреса кэш провайдера."
+
+msgid "YouTube before the run, from the router: on the same videos at the same time the provider's cache answered %d of %d requests within 5 s, Google's servers %d of %d (the devices: Diagnostics)."
+msgstr "YouTube перед запуском, с роутера: на одних и тех же видео в одно и то же время кэш провайдера ответил за 5 с на %d из %d запросов, серверы Google - на %d из %d (по устройствам: Diagnostics)."
+
+msgid "The run was aborted: %s of %s queued candidates were measured, the ranking covers only them."
+msgstr "Запуск прерван: измерено %s из %s кандидатов в очереди, рейтинг охватывает только их."
+
+msgid "The run goes on: the ranking so far, updated after every measuring."
+msgstr "Запуск идёт: рейтинг на данный момент, обновляется после каждого измерения."
+
+msgid "The run was aborted while blockcheck2 was scanning. These strategies passed its test on the first domain; they were not measured on the other domains."
+msgstr "Запуск прерван, пока сканировал blockcheck2. Эти стратегии прошли его тест на первом домене; на остальных доменах они не измерялись."
+
+msgid "found by blockcheck2: %d"
+msgstr "найдено blockcheck2: %d"
+
+msgid "Strategy"
+msgstr "Стратегия"
+
+msgid "Sites"
+msgstr "Сайты"
+
+msgid "Attempts"
+msgstr "Попытки"
+
+msgid "Avg time"
+msgstr "Ср. время"
+
+msgid "A ClientHello like the one Chrome sends (two packets, post-quantum key share) goes to every domain: how many answered. curl on the router sends a small one, so a strategy can open a site for curl and fail in a browser."
+msgstr "На каждый домен отправляется ClientHello как у Chrome (два пакета, постквантовый обмен ключами): сколько доменов ответило. curl роутера шлёт маленький, поэтому стратегия может открывать сайт для curl и не работать в браузере."
+
+msgid "Like a browser"
+msgstr "Как браузер"
+
+msgid "What a video player does: several connections opened at the same moment (all must open), then connections kept for a while with requests going (none may break in the middle). Shown as: opened at once / kept without a break."
+msgstr "То, что делает видеоплеер: несколько соединений открываются одновременно (открыться должны все), затем соединения удерживаются некоторое время и по ним идут запросы (ни одно не должно оборваться посередине). Показано так: открылось разом / удержалось без обрыва."
+
+msgid "Like a player"
+msgstr "Как плеер"
+
+msgid "Attempts that opened on the servers filtered by address (see the list above the table), out of all attempts on them. The other columns mix these servers with the ones that open easily."
+msgstr "Попытки, открывшиеся на серверах, которые фильтруются по адресу (их список над таблицей), из всех попыток на них. В остальных колонках эти серверы смешаны с теми, что открываются легко."
+
+msgid "Hard servers"
+msgstr "Трудные серверы"
+
+msgid "TCP 16-20"
+msgstr "TCP 16-20"
+
+msgid "Source"
+msgstr "Источник"
+
+msgid "was in use during the run"
+msgstr "использовалась во время запуска"
+
+msgid "Careful with this profile: the numbers below come from single test connections, and a YouTube player behaves differently - it opens many connections to video servers that keep changing. A strategy that scores higher here can still make videos fail (\"An error occurred\") where the one in use does not. Change it only if YouTube really misbehaves, watch for an hour afterwards, and go back with \"Roll back\" on the Service page if it got worse."
+msgstr "Осторожно с этим профилем: цифры ниже получены одиночными тестовыми соединениями, а плеер YouTube ведёт себя иначе — открывает много соединений с видеосерверами, которые постоянно меняются. Стратегия с более высоким результатом здесь всё равно может давать сбои видео (\"An error occurred\") там, где используемая их не даёт. Меняйте её, только если YouTube действительно работает плохо, понаблюдайте после этого час и вернитесь кнопкой «Roll back» на странице «Служба», если стало хуже."
+
+msgid "Strategies with ip_autottl are listed last here and never recommended: Google servers answer with a changing TTL, so the fake packet sometimes reaches the server and that connection dies - the test connections rarely show it, a player does."
+msgstr "Стратегии с ip_autottl здесь стоят в конце списка и никогда не рекомендуются: серверы Google отвечают с меняющимся TTL, поэтому фейковый пакет иногда долетает до сервера и такое соединение обрывается - тестовые соединения это показывают редко, а плеер замечает."
+
+msgid "The filter of the provider changed while the run went on: the same strategy opened %d of %d attempts when it was checked and %d of %d at the very end. The ranking mixes two different states - do not change anything on it, run again later."
+msgstr "Фильтр провайдера изменился, пока шёл подбор: одна и та же стратегия открыла %d из %d попыток при своей проверке и %d из %d в самом конце. В рейтинге смешаны два разных состояния - ничего по нему не меняйте, запустите подбор позже."
+
+msgid "A run takes minutes to hours. The filter lets through more at one time and less at another, and after many failed connections - a run makes them - it can punish the address for a while. Strategies measured early and late then met different filters."
+msgstr "Подбор идёт от минут до часов. Фильтр в одно время пропускает больше, в другое меньше, а после многих неудачных соединений - подбор их и делает - может на время наказать адрес. Стратегии, измеренные в начале и в конце, тогда встретили разные фильтры."
+
+msgid "Without bypass: %s of %s attempts opened."
+msgstr "Без обхода: открылось %s из %s попыток."
+
+msgid "open anyway: %s"
+msgstr "открыты и так: %s"
+
+msgid "Open without zapret2, not counted: %s"
+msgstr "Открываются без zapret2, не учитываются: %s"
+
+msgid "filtered by address: %s"
+msgstr "фильтруются по адресу: %s"
+
+msgid "Filtered by address, not by name (no answer without bypass even under a name nobody blocks): %s. Such servers open only now and then with any strategy: they are not among the sites a strategy has to open, the \"Hard servers\" column counts them apart."
+msgstr "Фильтруются по адресу, а не по имени (без обхода не отвечают даже под именем, которое никто не блокирует): %s. Такие серверы открываются лишь время от времени при любой стратегии: в число сайтов, которые стратегия должна открыть, они не входят, их отдельно считает колонка «Трудные серверы»."
+
+msgid "opened by nothing: %s"
+msgstr "не открываются ничем: %s"
+
+msgid "Opened by no strategy, not counted in the sites (most likely blocked by IP address: zapret cannot help, a VPN can): %s"
+msgstr "Не открылись ни одной стратегией и не учитываются в сайтах (скорее всего, заблокированы по IP-адресу: zapret не поможет, поможет VPN): %s"
+
+msgid "through a proxy: %s"
+msgstr "через прокси: %s"
+
+msgid "The router resolves these domains to fake addresses of a proxy (Podkop/sing-box): their traffic goes through the proxy, not zapret2, and the probes of the router may not get through: %s"
+msgstr "Роутер получает для этих доменов поддельные адреса прокси (Podkop/sing-box): их трафик идёт через прокси, а не через zapret2, и проверки с роутера могут не проходить: %s"
+
+msgid "other DNS answer: %s"
+msgstr "другой ответ DNS: %s"
+
+msgid "The router DNS gives other addresses than the encrypted resolvers (often just another node of a CDN, sometimes a replaced answer):"
+msgstr "DNS роутера даёт другие адреса, чем шифрованные резолверы (часто это просто другой узел CDN, иногда - подменённый ответ):"
+
+msgid "taken out, filtered by address: %s"
+msgstr "исключено, фильтруется по адресу: %s"
+
+msgid "Checked before the run without zapret2: these stay silent under any name, also under one nobody blocks - the provider filters the address. No strategy opens them for sure and every failed attempt makes the filter punish the address, so the run neither counts nor probes them: %s"
+msgstr "Проверено перед запуском без zapret2: они молчат под любым именем, и под тем, которое никто не блокирует, - провайдер фильтрует адрес. Ни одна стратегия не откроет их надёжно, а каждая неудачная попытка заставляет фильтр наказывать адрес, поэтому подбор их не считает и не проверяет: %s"
+
+msgid "taken out, through a proxy: %s"
+msgstr "исключено, через прокси: %s"
+
+msgid "Checked before the run: the router DNS gives an address of a proxy on the router (198.18.0.0/15, for example Podkop) - their traffic does not go through zapret2, so the run leaves them out: %s"
+msgstr "Проверено перед запуском: DNS роутера даёт адрес прокси на роутере (198.18.0.0/15, например Podkop) - их трафик идёт не через zapret2, поэтому подбор их не берёт: %s"
+
+msgid "blocked by name: %s"
+msgstr "заблокировано по имени: %s"
+
+msgid "Checked before the run without zapret2: they do not open under their own name while the same address answers a name nobody blocks - the provider blocks the name, and that is what a strategy can open: %s"
+msgstr "Проверено перед запуском без zapret2: под своим именем они не открываются, а тот же адрес отвечает на имя, которое никто не блокирует, - провайдер блокирует имя, и именно его стратегия может открыть: %s"
+
+msgid "YouTube video servers added: %s"
+msgstr "добавлены видеосерверы YouTube: %s"
+
+msgid "The video servers YouTube names for this address, checked before the run and added to it (blocked by name, or the provider's cache): %s"
+msgstr "Видеосерверы, которые YouTube выдаёт этому адресу, проверены перед запуском и добавлены в подбор (заблокированы по имени или это кэш провайдера): %s"
+
+msgid "YouTube video servers filtered by address: %s"
+msgstr "видеосерверы YouTube фильтруются по адресу: %s"
+
+msgid "Video servers YouTube names for this address that stay silent without zapret2 under any name: the provider filters their address. They are not probed: %s"
+msgstr "Видеосерверы, которые YouTube выдаёт этому адресу, но которые без zapret2 молчат под любым именем: провайдер фильтрует их адрес. Они не проверяются: %s"
+
+msgid "No domain of this profile is left that a strategy could open (all are filtered by address or unreachable): the profile was skipped."
+msgstr "В этом профиле не осталось домена, который стратегия могла бы открыть (все фильтруются по адресу или недоступны): профиль пропущен."
+
+msgid "provider's video servers: %s"
+msgstr "видеосерверы провайдера: %s"
+
+msgid "YouTube video servers of your provider (a Google cache inside its network): %s. A strategy has to open their TLS, and it is counted like any site. When a video is not in their cache yet they give no answer within the 5 seconds a player waits - that is the server, not the DPI, and no strategy changes it."
+msgstr "Видеосерверы YouTube вашего провайдера (кэш Google внутри его сети): %s. Стратегия должна открывать к ним TLS, они считаются как любой сайт. Если видео ещё нет в их кэше, они не отвечают за те 5 секунд, что ждёт плеер, - это сервер, а не DPI, никакая стратегия этого не изменит."
+
+msgid "The voice servers of Discord (%s) answer without zapret2 right now: there is nothing to bypass at the moment. These addresses belong to Discord (Cloudflare, Google Cloud), not to your network; the numbers below only show which strategies do not break the connection."
+msgstr "Голосовые серверы Discord (%s) сейчас отвечают и без zapret2: обходить пока нечего. Эти адреса принадлежат Discord (Cloudflare, Google Cloud), а не вашей сети; цифры ниже показывают только, какие стратегии не ломают соединение."
+
+msgid "Every domain of this profile opens without zapret2 (%s): the numbers say nothing about the strategies. Use domains that are blocked."
+msgstr "Все домены этого профиля открываются без zapret2 (%s): цифры ничего не говорят о стратегиях. Укажите заблокированные домены."
+
+msgid "no bypass (control)"
+msgstr "без обхода (контроль)"
+
+msgid "Rounds where this one got through and the strategy in use did not: %d; the other way round: %d. The chance that the difference is luck: %s."
+msgstr "Раундов, где эта прошла, а стратегия в работе нет: %d; наоборот: %d. Вероятность, что разница - случайность: %s."
+
+msgid "Side by side on the servers filtered by address"
+msgstr "Рядом на серверах, фильтруемых по адресу"
+
+msgid "Side by side on the blocked sites"
+msgstr "Рядом на заблокированных сайтах"
+
+msgid "The finalists ran at the same time in one test nfqws2: every round each of them made one connection to one of the blocked sites in the same second, the sites turning from round to round - so a filter that changes by the minute met all of them alike. A strategy that clearly lost to the one in use here is not recommended."
+msgstr "Финалисты работали одновременно в одном тестовом nfqws2: в каждом раунде каждый делал одно соединение с одним из заблокированных сайтов в одну и ту же секунду, сайты менялись по кругу - так фильтр, который меняется от минуты к минуте, встретил всех одинаково. Стратегия, которая здесь явно проиграла той, что в работе, не рекомендуется."
+
+msgid "Those servers let a handshake through or not from one minute to the next, so finalists measured one after the other meet different minutes, not each other. Here they ran at the same time in one test nfqws2: every round each of them made one handshake to one of those servers in the same second, the servers turning from round to round. \"No bypass\" is the control: a round where nobody got through says nothing. A player waits about 5.4 s for a handshake that never comes back, so the expected delay is the failed share times 5.4 s plus the mean handshake time."
+msgstr "Эти серверы пропускают рукопожатие то так, то нет - от минуты к минуте, поэтому финалисты, проверенные по очереди, сравниваются с разными минутами, а не друг с другом. Здесь они работали одновременно в одном тестовом nfqws2: в каждом раунде каждый делал одно рукопожатие с одним из этих серверов в одну и ту же секунду, серверы менялись по кругу от раунда к раунду. \"Без обхода\" - контроль: раунд, где не прошёл никто, ничего не говорит. Плеер ждёт около 5,4 с рукопожатие, которое не вернулось, поэтому ожидаемая задержка = доля неудач x 5,4 с + среднее время рукопожатия."
+
+msgid "%d rounds (%d with an answer), %d servers, %d handshakes. Few handshakes on purpose: the filter punishes an address that fails often - the address of the whole household."
+msgstr "%d раундов (%d с ответом), %d серверов, %d рукопожатий. Рукопожатий мало намеренно: фильтр наказывает адрес, у которого часто бывают неудачи, - а это адрес всего дома."
+
+msgid "Got through"
+msgstr "Прошло"
+
+msgid "Handshakes done within 1 second"
+msgstr "Рукопожатий, прошедших за 1 секунду"
+
+msgid "Within 1 s"
+msgstr "За 1 с"
+
+msgid "What a player waits on average: failed share x 5.4 s + mean handshake time"
+msgstr "Сколько в среднем ждёт плеер: доля неудач x 5,4 с + среднее время рукопожатия"
+
+msgid "Expected delay"
+msgstr "Ожидаемая задержка"
+
+msgid "Rounds won / lost against the strategy in use, green or red when it is clearly not luck"
+msgstr "Раунды, выигранные / проигранные у стратегии в работе; зелёным или красным - когда это явно не случайность"
+
+msgid "Against the one in use"
+msgstr "Против стратегии в работе"
+
+msgid "Nothing to change: the strategy in use is as good as the best one found."
+msgstr "Менять нечего: используемая стратегия не хуже лучшей из найденных."
+
+msgid "The strategy in use is as good as the best one found (as many sites, about as fast): nothing to change."
+msgstr "Используемая стратегия не хуже лучшей из найденных (столько же сайтов, примерно та же скорость): менять нечего."
+
+msgid "Recommended"
+msgstr "Рекомендуется"
+
+msgid "Apply to NFQWS2_OPT"
+msgstr "Применить в NFQWS2_OPT"
+
+msgid "The strategy in use is the best one found."
+msgstr "Используемая стратегия — лучшая из найденных."
+
+msgid "Nothing to change: side by side no strategy beat the one in use clearly."
+msgstr "Менять нечего: при сравнении рядом ни одна стратегия явно не обошла ту, что в работе."
+
+msgid "Every finalist was measured at the same time as the strategy in use on the servers filtered by address; none got through clearly more often (the difference could be luck). Changing the strategy would not make YouTube start faster."
+msgstr "Каждый финалист измерялся одновременно со стратегией в работе на серверах, фильтруемых по адресу; ни один не прошёл явно чаще (разница может быть случайной). Смена стратегии не ускорит старт YouTube."
+
+msgid "Both can serve one profile: the circular orchestrator of zapret2 (zapret-auto.lua) starts every host name on the first strategy and moves it to the second one when a connection fails (retransmissions, RST), so no hostlists are needed. The price: a host name the first strategy does not open stalls once, for several seconds, before it is moved. Fine for a few fixed sites; not for a service that keeps changing its host names."
+msgstr "Обе могут работать в одном профиле: оркестратор circular из zapret2 (zapret-auto.lua) начинает каждое имя хоста с первой стратегии и переводит его на вторую, когда соединение не проходит (ретрансмиссии, RST), так что списки хостов не нужны. Цена: имя хоста, которое первая стратегия не открывает, один раз зависает на несколько секунд, прежде чем будет переведено. Подходит для нескольких постоянных сайтов; не подходит для сервиса, который постоянно меняет имена хостов."
+
+msgid "For the Google profile the state is kept per domain, not per server name (nld=2: one for all of googlevideo.com), so a video server seen for the first time does not start with a stalled connection. After a failed connection ALL servers of the domain move to the other strategy - both must open the ordinary servers, and it helps only if the hard ones really differ between the two. Watch YouTube for an hour afterwards; \"Roll back\" on the Service page returns the single strategy."
+msgstr "Для профиля Google состояние ведётся на домен, а не на имя сервера (nld=2: одно на весь googlevideo.com), поэтому видеосервер, встреченный впервые, не начинает с зависшего соединения. После неудачного соединения ВСЕ серверы домена переходят на другую стратегию - обе должны открывать обычные серверы, а польза будет, только если трудные серверы действительно по-разному отвечают на эти две стратегии. Понаблюдайте за YouTube час после применения; «Roll back» на странице «Служба» возвращает одну стратегию."
+
+msgid "Apply both (circular)"
+msgstr "Применить обе (circular)"
+
+msgid "Two strategies in turn for the hard servers"
+msgstr "Две стратегии по очереди для трудных серверов"
+
+msgid "hard servers %d / %d"
+msgstr "трудные серверы %d / %d"
+
+msgid "The circular orchestrator of zapret2 moves to the other strategy when a connection fails, so a hard server that one of them did not open gets a second chance with the other."
+msgstr "Оркестратор circular из zapret2 переходит на другую стратегию, когда соединение не проходит, поэтому трудный сервер, который не открыла одна из них, получает вторую попытку с другой."
+
+msgid "No single strategy opened all %d domains."
+msgstr "Ни одна стратегия не открыла все домены (%d)."
+
+msgid "The best pair together opens %d of them:"
+msgstr "Лучшая пара вместе открывает %d из них:"
+
+msgid "What the columns mean"
+msgstr "Что означают колонки"
+
+msgid "✓ = checked alone with at least 3 full page loads per domain (blockcheckw \"check\"); the ranking puts these first. TCP 16-20 = a 64 KB upload to hosting providers through the strategy. The others only passed the quick scan (an answer to a HEAD request), which says little about real loads."
+msgstr "✓ = проверена отдельно, не менее 3 полных загрузок страницы на домен (проверка как в blockcheckw); такие в рейтинге первые. TCP 16-20 = отправка 64 КБ на хостинг-провайдеров через стратегию. Остальные прошли только быстрый отбор (ответ на HEAD-запрос), который мало говорит о настоящих загрузках."
+
+msgid "✓ = measured again alone, at least 3 attempts per domain; the ranking puts these first. TCP 16-20 = a 64 KB upload to hosting providers through the strategy: hosts passed / hosts that answer (general TLS profile). The others were measured once, in the first pass."
+msgstr "✓ = измерена повторно отдельно, не менее 3 попыток на домен; такие в рейтинге первые. TCP 16-20 = отправка 64 КБ на хостинг-провайдеров через стратегию: прошло хостов / отвечает хостов (общий профиль TLS). Остальные измерены один раз, в первом проходе."
+
+msgid "With the same result a strategy without fake packets is listed above one with them."
+msgstr "При одинаковом результате стратегия без фейковых пакетов стоит выше стратегии с ними."
+
+msgid "The best %d of %d working strategies are listed; Download results has all of them."
+msgstr "Показаны лучшие %d из %d рабочих стратегий; все — в «Скачать результаты»."
+
+msgid "Opened nothing: %d"
+msgstr "Ничего не открыли: %d"
+
+msgid "Only the first %d are listed."
+msgstr "Показаны только первые %d."
+
+msgid "Working strategies: %d (all sites opened: %d), not working: %d"
+msgstr "Рабочих стратегий: %d (открыли все сайты: %d), нерабочих: %d"
+
+msgid "Select at least one profile"
+msgstr "Выберите хотя бы один профиль"
+
+msgid "Enter domains for %s"
+msgstr "Введите домены для: %s"
+
+msgid "Bad CDN file: %s (host/path, without ?&,)"
+msgstr "Неверный файл CDN: %s (хост/путь, без ?&,)"
+
+msgid "The ready-made strategies are measured one group at a time in isolated test instances; zapret2 keeps working for the network. Start?"
+msgstr "Готовые стратегии измеряются группами в изолированных тестовых экземплярах; zapret2 продолжает работать для сети. Начать?"
+
+msgid "Every strategy blockcheck2 would test is measured on all your domains at once, in isolated test instances; zapret2 keeps working for the network. Start?"
+msgstr "Каждая стратегия, которую проверил бы blockcheck2, измеряется сразу на всех ваших доменах в изолированных тестовых экземплярах; zapret2 продолжает работать для сети. Начать?"
+
+msgid "aborting..."
+msgstr "прерываю..."
+
+msgid "the first 3000 are shown"
+msgstr "показаны первые 3000"
+
+msgid "Not an http(s) URL: %s"
+msgstr "Не URL http(s): %s"
+
+msgid "Saved."
+msgstr "Сохранено."
+
+msgid "Unable to start the update"
+msgstr "Не удалось запустить обновление"
+
+msgid "updating in the background..."
+msgstr "обновляется в фоне..."
+
+msgid "update finished"
+msgstr "обновление завершено"
+
+msgid "update finished with errors (exit code %s), see Log"
+msgstr "обновление завершилось с ошибками (код %s), см. журнал"
+
+msgid "reload the page to see the new state"
+msgstr "перезагрузите страницу, чтобы увидеть новое состояние"
+
+msgid "Strategy catalogs: update log"
+msgstr "Каталоги стратегий: журнал обновления"
+
+msgid "Closing this window does not stop the update."
+msgstr "Закрытие этого окна не останавливает обновление."
+
+msgid "Repository"
+msgstr "Репозиторий"
+
+msgid "archived copy in the package"
+msgstr "архивная копия в пакете"
+
+msgid "Every Monday at 04:30"
+msgstr "По понедельникам в 04:30"
+
+msgid "Every day at 04:30"
+msgstr "Каждый день в 04:30"
+
+msgid "On the 1st of every month at 04:30"
+msgstr "1-го числа каждого месяца в 04:30"
+
+msgid "or a cron expression"
+msgstr "или выражение cron"
+
+msgid "In use: the downloaded catalog — %s TLS, %s QUIC and %s Discord voice strategies, %s rejected, %s duplicates dropped; updated %s."
+msgstr "Используется загруженный каталог — %s TLS, %s QUIC и %s стратегий голоса Discord, %s отклонено, %s дубликатов отброшено; обновлён %s."
+
+msgid "In use: the snapshot shipped with the package (%s) — %s TLS, %s QUIC and %s Discord voice strategies. Update to get the current state of the sources."
+msgstr "Используется снимок из пакета (%s) — %s TLS, %s QUIC и %s стратегий голоса Discord. Обновите, чтобы получить текущее состояние источников."
+
+msgid "No catalog: press Update now."
+msgstr "Каталога нет: нажмите «Обновить сейчас»."
+
+msgid "%s strategies passed the checks"
+msgstr "Проверки прошли стратегий: %s"
+
+msgid "Rejected because of:"
+msgstr "Отклонены по причинам:"
+
+msgid "Sources"
+msgstr "Источники"
+
+msgid "How the strategies are checked"
+msgstr "Как проверяются стратегии"
+
+msgid "Community strategy sources, taken from where they live (a removed repository from the archived copy in the package). Profiles that rotate strategies by themselves (circular) are split into their sub-strategies. Every strategy is checked before it is offered and rejected, with the reason, when it:"
+msgstr "Источники стратегий сообщества берутся оттуда, где они размещены (удалённый репозиторий — из архивной копии в пакете). Профили, которые сами перебирают стратегии (circular), разбираются на отдельные стратегии. Каждая стратегия проверяется, прежде чем её предложить, и отклоняется с указанием причины, если она:"
+
+msgid "calls a Lua function the stock zapret2 does not have (custom functions of the other project), luaexec or --lua-init (arbitrary code), a debug function, drop without a send, an orchestrator, or a function of the wrong protocol"
+msgstr "вызывает функцию Lua, которой нет в штатном zapret2 (свои функции другого проекта), luaexec или --lua-init (произвольный код), отладочную функцию, drop без send, оркестратор или функцию не того протокола"
+
+msgid "uses a phase-zero technique (syndata, synack, wsize/wssize, oob)"
+msgstr "использует технику нулевой фазы (syndata, synack, wsize/wssize, oob)"
+
+msgid "reads a blob that is not declared by the source or whose file does not exist (the fake would be empty without any error)"
+msgstr "читает blob, который не объявлен источником или файла которого нет (фейк был бы пустым без какой-либо ошибки)"
+
+msgid "has malformed markers, numbers or TTLs, profile options instead of actions, or a --payload that never matches"
+msgstr "содержит неверные маркеры, числа или TTL, опции профиля вместо действий либо --payload, который никогда не совпадёт"
+
+msgid "is refused by the real nfqws2 (option check and Lua init)"
+msgstr "отклоняется настоящим nfqws2 (проверка опций и инициализация Lua)"
+
+msgid "Duplicates, also of the plugin catalog, are dropped; a source that fails keeps its previous strategies. Without a download the snapshot shipped with the package is used."
+msgstr "Дубликаты, в том числе с каталогом плагина, убираются; источник, который не скачался, сохраняет прежние стратегии. Без скачивания используется снимок из пакета."
+
+msgid "Other sources"
+msgstr "Другие источники"
+
+msgid "One per line: a GitHub repository with INI catalogs under catalogs/ (tcp*.txt, udp*.txt) or the URL of one file (INI named tcp*/udp*, or one strategy per line)."
+msgstr "По одному в строке: репозиторий GitHub с каталогами INI в catalogs/ (tcp*.txt, udp*.txt) или URL одного файла (INI с именем tcp*/udp* либо по одной стратегии в строке)."
+
+msgid "Update now saves first, then downloads and checks every source in the background; Log shows the progress."
+msgstr "«Обновить сейчас» сначала сохраняет, затем в фоне скачивает и проверяет каждый источник; ход виден в журнале."
+
+msgid "Lists"
+msgstr "Списки"
+
+msgid "Offered strategies"
+msgstr "Предлагаемые стратегии"
+
+msgid "Rejected strategies"
+msgstr "Отклонённые стратегии"
+
+msgid "The servers come from Discord (latency.discord.media), no list to enter."
+msgstr "Серверы даёт сам Discord (latency.discord.media), список вводить не нужно."
+
+msgid "Final checks"
+msgstr "Финальные проверки"
+
+msgid "The ucode socket module is not installed yet (the package installs it after its own install)."
+msgstr "Модуль ucode socket ещё не установлен (пакет ставит его сразу после своей установки)."
+
+msgid "installing..."
+msgstr "установка..."
+
+msgid "installed, the voice check can run"
+msgstr "установлен, проверка голоса доступна"
+
+msgid "failed"
+msgstr "не удалось"
+
+msgid "Install the socket module"
+msgstr "Установить модуль socket"
+
+msgid "Not available on this router: the ucode socket module exists for OpenWrt 24.10 and newer only (%s)."
+msgstr "На этом роутере недоступно: модуль ucode socket есть только для OpenWrt 24.10 и новее (%s)."
+
+msgid "The video servers of YouTube are different for every provider, so their names are not typed here: before the run the router asks YouTube which servers it gives this connection (the cache of your provider and the servers of Google), checks each without zapret2 and adds the ones blocked by name to this profile. The ones filtered by address are not probed. Off: only the domains above are measured."
+msgstr "Видеосерверы YouTube у каждого провайдера свои, поэтому их имена сюда не вписываются: перед запуском роутер спрашивает у YouTube, какие серверы он даёт этому подключению (кэш вашего провайдера и серверы Google), проверяет каждый без zapret2 и добавляет в этот профиль те, что блокируются по имени. Серверы, фильтруемые по адресу, не опрашиваются. Выкл.: измеряются только домены выше."
+
+msgid "One domain per line or comma separated, up to 24."
+msgstr "По одному домену в строке или через запятую, до 24."
+
+msgid "CDN files"
+msgstr "Файлы CDN"
+
+msgid "Downloaded through every candidate of the general TLS profile (one per line, host/path). A download counts as a success only when the file arrives completely and at least half as fast as without bypass, so a strategy that slows CDNs down or breaks them loses. A CDN that does not work without bypass either is not counted. Empty = no CDN check."
+msgstr "Скачиваются через каждого кандидата общего профиля TLS (по одному в строке, хост/путь). Скачивание засчитывается, только если файл пришёл целиком и не более чем вдвое медленнее, чем без обхода, поэтому стратегия, которая замедляет или ломает CDN, проигрывает. CDN, который не работает и без обхода, не учитывается. Пусто = без проверки CDN."
+
+msgid "Plugin catalog + sources (%d)"
+msgstr "Каталог плагина + источники (%d)"
+
+msgid "Sources only (%d)"
+msgstr "Только источники (%d)"
+
+msgid "Plugin catalog only"
+msgstr "Только каталог плагина"
+
+msgid "No blockcheck2: zapret2 keeps running for the network while the strategies are measured."
+msgstr "Без blockcheck2: пока стратегии измеряются, zapret2 продолжает работать для сети."
+
+msgid "quick = the first strategy of every technique of every catalog (tens), standard = three of each, all = every strategy (taken by turns from every technique; with the fast method a few thousand take tens of minutes)."
+msgstr "быстро = первая стратегия каждой техники каждого каталога (десятки), стандартно = по три, все = каждая стратегия (по очереди из каждой техники; быстрым методом несколько тысяч занимают десятки минут)."
+
+msgid "Ready-made strategies are measured on your domains: every candidate is put into a copy of your config in place of that profile's actions, checked by nfqws2 and measured with curl, one candidate at a time, in its own isolated test nfqws2. Domains that open even without bypass are not counted. Nothing changes until you press \"Apply\"."
+msgstr "Готовые стратегии измеряются на ваших доменах: каждый кандидат подставляется в копию вашего конфига вместо действий этого профиля, проверяется nfqws2 и измеряется через curl, по одному, в своём изолированном тестовом nfqws2. Домены, которые открываются и без обхода, не учитываются. Ничего не меняется, пока вы не нажмёте «Применить»."
+
+msgid "blockcheck2 strategies (its own list), each one on all domains at once"
+msgstr "стратегии blockcheck2 (его собственный список), каждая сразу на всех доменах"
+
+msgid "blockcheck2 strategies + every catalog"
+msgstr "стратегии blockcheck2 + все каталоги"
+
+msgid "Ready-made strategies without blockcheck2: page Strategy catalogs."
+msgstr "Готовые стратегии без blockcheck2: страница «Каталоги стратегий»."
+
+msgid "How many strategies of every technique are taken: quick = one, standard = five, all = every one (blockcheck2 has about 9300 for TLS)."
+msgstr "Сколько стратегий каждой техники берётся: быстро = одна, стандартно = пять, все = каждая (у blockcheck2 их около 9300 для TLS)."
+
+msgid "Automatic strategy selection"
+msgstr "Автоматический подбор стратегии"
+
+msgid "Every profile (general TLS, Google, QUIC) is tuned on its own domains. 1) the \"without bypass\" reference shows which domains are blocked at all; 2) the candidates - the strategies blockcheck2 would test (its own list, by turns over its techniques), the strategy in use and a few built-in ones - are each measured on ALL domains of the profile at the same time, in an isolated test nfqws2; zapret2 keeps running and blockcheck2 is not run against the sites (it would go domain after domain); 3) the best ones (Final checks of the profile, 5 by default) are measured again alone with at least 3 attempts per domain. The best strategy is the one that opened the most domains on every attempt (all of them, ideally), then the re-checked ones, then the fastest. Your config is not changed until you press \"Apply\"; hostlists, filters and the other profiles are never touched."
+msgstr "Каждый профиль (общий TLS, Google, QUIC) подбирается на своих доменах. 1) эталон \"без обхода\" показывает, какие домены вообще заблокированы; 2) кандидаты - стратегии, которые проверил бы blockcheck2 (его собственный список, по очереди по техникам), стратегия в работе и несколько встроенных - измеряются каждая сразу на ВСЕХ доменах профиля, в изолированном тестовом nfqws2; zapret2 продолжает работать, а blockcheck2 против сайтов не запускается (он шёл бы домен за доменом); 3) лучшие (Финальные проверки профиля, по умолчанию 5) измеряются повторно поодиночке, не меньше 3 попыток на домен. Лучшая стратегия - та, что открыла больше всего доменов при каждой попытке (в идеале все), затем перепроверенные, затем самые быстрые. Ваш конфиг не меняется, пока вы не нажмёте \"Применить\"; хостлисты, фильтры и другие профили не трогаются никогда."
+
+msgid "fast: many candidates in one test nfqws2, quick check, then full loads for the best"
+msgstr "быстрый: много кандидатов в одном тестовом nfqws2, быстрая проверка, затем полные загрузки для лучших"
+
+msgid "thorough: every candidate alone, full loads"
+msgstr "тщательный: каждый кандидат отдельно, полные загрузки"
+
+msgid "Abort"
+msgstr "Прервать"
+
+msgid "Settings of the run"
+msgstr "Настройки прогона"
+
+msgid "The profiles and their domains are on the Selection tab."
+msgstr "Профили и их домены - на вкладке «Выбор»."
+
+msgid "Candidates"
+msgstr "Кандидаты"
+
+msgid "Method"
+msgstr "Метод"
+
+msgid "fast (the blockcheckw method): up to 1024 candidates run as the profiles of one isolated test nfqws2, each picked by the mark of its probe connections (--filter-mark), 16 checked at a time; a HEAD request (2 s) on the first blocked domain sorts out what does not even answer, the ones that answer get one on every other blocked domain in the same nfqws2, then the best ones are checked alone with at least 3 full page loads per domain until as many as set in Final checks of the profile work every time. Needs zapret2 1.0.5+. thorough: every candidate gets its own nfqws2 and full page loads; slower, the first pass already measures real downloads."
+msgstr "быстрый (метод blockcheckw): до 1024 кандидатов работают как профили одного изолированного тестового nfqws2, каждый выбирается по метке своих проверочных соединений (--filter-mark), по 16 одновременно; запрос HEAD (2 с) на первый заблокированный домен отсеивает те, что даже не отвечают, ответившие получают такой же запрос на каждый другой заблокированный домен в том же nfqws2, затем лучшие проверяются поодиночке, не меньше 3 полных загрузок страницы на домен, пока столько, сколько задано в Финальных проверках профиля, не сработает каждый раз. Нужен zapret2 1.0.5+. тщательный: каждый кандидат получает свой nfqws2 и полные загрузки страниц; медленнее, первый проход уже измеряет настоящие загрузки."
+
+msgid "Scan level"
+msgstr "Уровень сканирования"
+
+msgid "Attempts per domain"
+msgstr "Попыток на домен"
+
+msgid "When measuring candidates."
+msgstr "При измерении кандидатов."
+
+msgid "Run"
+msgstr "Запуск"
+
+msgid "No time limit: every candidate is tried. Abort keeps what was measured."
+msgstr "Без ограничения времени: проверяется каждый кандидат. «Прервать» сохраняет измеренное."
+
+msgid "Results"
+msgstr "Результаты"
+
+msgid "The last run of this page; Automatic strategy selection keeps its own."
+msgstr "Последний запуск этой страницы; у автоподбора свои результаты."
+
+msgid "The last run of this page; Strategy catalogs keeps its own."
+msgstr "Последний запуск этой страницы; у каталогов стратегий свои результаты."
+
+msgid "Download results"
+msgstr "Скачать результаты"
+
+msgid "The last %d lines."
+msgstr "Последние %d строк."
+
+msgid "Selection"
+msgstr "Выбор"
+
+msgid "Which profiles are tuned and on which domains. Strategy catalogs and Autotune both take it from here; what you change is kept at once."
+msgstr "Какие профили подбираются и на каких доменах. Отсюда берут и «Каталоги стратегий», и «Автоподбор»; изменения сохраняются сразу."
+
+msgid "found before the abort"
+msgstr "найдено до прерывания"
+
+msgid "Needs a finished run over at least two blocked domains."
+msgstr "Нужен завершённый запуск минимум по двум заблокированным доменам."
+
+msgid "general TLS profile"
+msgstr "общий профиль TLS"
+
+msgid "Domains"
+msgstr "Домены"
+
+msgid "Does not work for"
+msgstr "Не работает для"
+
+msgid "Open without bypass, not counted: %s"
+msgstr "Открываются без обхода, не учитываются: %s"
+
+msgid "No strategy worked for every domain; the closest ones are listed. Different strategies per domain need separate profiles with hostlists."
+msgstr "Ни одна стратегия не сработала для всех доменов; показаны самые близкие. Разные стратегии для разных доменов требуют отдельных профилей со списками хостов."
+
+msgid "Apply replaces the actions of"
+msgstr "«Применить» заменяет действия профиля"
+
+msgid "(appears when the run has finished)"
+msgstr "(появится, когда запуск завершится)"
+
+msgid "Enter at least one domain"
+msgstr "Введите хотя бы один домен"
+
+msgid "Select at least one protocol"
+msgstr "Выберите хотя бы один протокол"
+
+msgid "The fast method checks HTTPS (TLS) and QUIC. For plain HTTP choose the blockcheck2 method."
+msgstr "Быстрый метод проверяет HTTPS (TLS) и QUIC. Для обычного HTTP выберите метод blockcheck2."
+
+msgid "At most 24 domains"
+msgstr "Не более 24 доменов"
+
+msgid "blockcheck2 runs isolated next to the running zapret2: its test connections are hidden from the service, which keeps working for the network. Start?"
+msgstr "blockcheck2 работает изолированно рядом с запущенным zapret2: его тестовые соединения скрыты от службы, которая продолжает работать для сети. Начать?"
+
+msgid "fast (the blockcheckw method): blockcheck2's strategies, each one on all domains at once"
+msgstr "быстрый (метод blockcheckw): стратегии blockcheck2, каждая сразу на всех доменах"
+
+msgid "blockcheck2: the original script, strategy after strategy, domain after domain"
+msgstr "blockcheck2: оригинальный скрипт, стратегия за стратегией, домен за доменом"
+
+msgid "veryquick (zapret2 1.0.6+)"
+msgstr "veryquick (zapret2 1.0.6+)"
+
+msgid "force: everything (slow)"
+msgstr "force: всё (медленно)"
+
+msgid "off"
+msgstr "выкл."
+
+msgid "1 (one blockcheck2 for all domains)"
+msgstr "1 (один blockcheck2 на все домены)"
+
+msgid "Blockcheck"
+msgstr "Blockcheck"
+
+msgid "Finds strategies that work for the given domains. "
+msgstr "Находит стратегии, работающие для указанных доменов."
+
+msgid "zapret2 keeps running: the test connections use their own local ports and are hidden from the service."
+msgstr "zapret2 продолжает работать: тестовые соединения идут со своих локальных портов и скрыты от службы."
+
+msgid "Comma separated, up to 24 (blockcheck2: 10); a path is allowed for blockcheck2 (rutracker.org/forum/index.php), the fast method uses the host."
+msgstr "Через запятую, до 24 (blockcheck2: 10); для blockcheck2 можно указать путь (rutracker.org/forum/index.php), быстрый метод берёт только хост."
+
+msgid "fast (default): the strategies blockcheck2 would test (its own list, by turns over its techniques) run as the profiles of one isolated test nfqws2 - up to 1024 at once, each picked by the mark of its connections, 16 checked at a time; a quick request (2 s) on the first blocked domain sorts out what does not even answer, a strategy that passes gets one on ALL other domains in the same nfqws2, the best ones are then checked alone with at least 3 full page loads per domain. No restart per strategy, so a run takes minutes. Needs zapret2 1.0.5+."
+msgstr "быстрый (по умолчанию): стратегии, которые проверил бы blockcheck2 (его собственный список, по очереди из его техник), работают как профили одного изолированного тестового nfqws2 — до 1024 сразу, каждый выбирается по метке своих соединений, проверяются по 16 одновременно; быстрый запрос (2 с) на первый заблокированный домен отсеивает то, что даже не отвечает, прошедшая стратегия получает такой же на ВСЕ остальные домены в том же nfqws2, затем лучшие проверяются отдельно, не менее 3 полных загрузок страницы на домен. Перезапуска на каждую стратегию нет, поэтому запуск занимает минуты. Нужен zapret2 1.0.5+."
+
+msgid "blockcheck2: the original script goes domain after domain, all its strategies on the first domain, then the second...; each strategy restarts nfqws2, so a run takes from minutes (quick, one protocol) to hours (force)."
+msgstr "blockcheck2: оригинальный скрипт идёт домен за доменом, все свои стратегии на первом домене, потом на втором...; каждая стратегия перезапускает nfqws2, поэтому запуск занимает от минут (quick, один протокол) до часов (force)."
+
+msgid "Protocols"
+msgstr "Протоколы"
+
+msgid "Browsers use TLS 1.3. TLS 1.2 is harder (the certificate is visible) and usually only wssize helps there. The fast method measures HTTPS with the TLS of the router's curl and QUIC only when that curl has HTTP/3; HTTP needs blockcheck2."
+msgstr "Браузеры используют TLS 1.3. С TLS 1.2 сложнее (сертификат виден), и там обычно помогает только wssize. Быстрый метод измеряет HTTPS тем TLS, который умеет curl роутера, а QUIC — только если этот curl умеет HTTP/3; для HTTP нужен blockcheck2."
+
+msgid "blockcheck2: veryquick = as quick, and a family of strategies stops at its first success (zapret2 1.0.6+); quick = stop a strategy at its first failed attempt, standard = skip strategies made pointless by earlier results. fast: veryquick and quick = one strategy of every technique, standard = five, force = every one (about 9300 for TLS)."
+msgstr "blockcheck2: veryquick = как quick, и семейство стратегий останавливается на первом успехе (zapret2 1.0.6+); quick = стратегия прекращается на первой неудачной попытке, standard = пропускаются стратегии, ставшие бессмысленными после прежних результатов. быстрый: veryquick и quick = одна стратегия каждой техники, standard = пять, force = каждая (около 9300 для TLS)."
+
+msgid "IP version"
+msgstr "Версия IP"
+
+msgid "Attempts per strategy"
+msgstr "Попыток на стратегию"
+
+msgid "More than 1 finds unstable strategies (ISP load balancing). The fast method takes at most 5."
+msgstr "Больше 1 выявляет нестабильные стратегии (балансировка у провайдера). Быстрый метод берёт не более 5."
+
+msgid "curl timeout"
+msgstr "Таймаут curl"
+
+msgid "Request padding"
+msgstr "Дополнение запроса"
+
+msgid "CURL_PAD (zapret2 1.0.6+): junk headers make every request this big, so a strategy that passes the handshake but freezes after 16-20 KB (TSPU) fails here too, without large downloads."
+msgstr "CURL_PAD (zapret2 1.0.6+): мусорные заголовки доводят каждый запрос до этого размера, поэтому стратегия, которая проходит рукопожатие, но зависает после 16-20 КБ (ТСПУ), здесь тоже не пройдёт — без больших загрузок."
+
+msgid "Request pacing"
+msgstr "Интервал запросов"
+
+msgid "PACE (zapret2 1.0.6+): every request takes at least this long - against sites that limit the request rate and DPI that punishes bursts."
+msgstr "PACE (zapret2 1.0.6+): каждый запрос занимает не меньше этого времени — против сайтов, ограничивающих частоту запросов, и DPI, наказывающего за всплески."
+
+msgid "Parallel instances"
+msgstr "Параллельных экземпляров"
+
+msgid "1 = one blockcheck2 for all domains, one test at a time (recommended). More = one blockcheck2 per domain at the same time: faster, but the zapret2 manual warns that parallel attempts can hit rate limits and DPI that blocks a client for a while after a detection, which makes working strategies look broken. Each instance intercepts only the addresses of its own domain, and domains sharing an address never run together."
+msgstr "1 = один blockcheck2 на все домены, по одному тесту (рекомендуется). Больше = по одному blockcheck2 на домен одновременно: быстрее, но руководство zapret2 предупреждает, что параллельные попытки могут упереться в лимиты и в DPI, который после обнаружения на время блокирует клиента, из-за чего рабочие стратегии выглядят нерабочими. Каждый экземпляр перехватывает только адреса своего домена, а домены с общим адресом вместе не запускаются."
+
+msgid "Time limit"
+msgstr "Ограничение времени"
+
+msgid "The last fast run of this page (Autotune and Strategy catalogs keep their own). Sites = domains opened on every attempt, the most universal first; one profile in NFQWS2_OPT serves all these domains."
+msgstr "Последний быстрый запуск этой страницы (у автоподбора и каталогов стратегий свои). Сайты = домены, открывшиеся при каждой попытке, самые универсальные первыми; один профиль в NFQWS2_OPT обслуживает все эти домены."
+
+msgid "Universal strategies"
+msgstr "Универсальные стратегии"
+
+msgid "Strategies grouped over the scanned domains: how many of them each one opened, the most universal first (equal ones in blockcheck2 order, the simpler first). One profile in NFQWS2_OPT serves all these domains, so a strategy that works for all of them is the one to apply."
+msgstr "Стратегии сгруппированы по просканированным доменам: сколько из них открыла каждая, самые универсальные первыми (равные — в порядке blockcheck2, сначала более простые). Один профиль в NFQWS2_OPT обслуживает все эти домены, поэтому применять стоит стратегию, которая работает для всех."
+
+msgid "Working strategies (summary)"
+msgstr "Рабочие стратегии (сводка)"
+
+msgid "Copy a strategy into NFQWS2_OPT (Settings → NFQWS2 options) inside the profile it belongs to, and use \"Check\" there before saving."
+msgstr "Скопируйте стратегию в NFQWS2_OPT (Настройки → Параметры NFQWS2) внутрь профиля, к которому она относится, и нажмите там «Проверить» перед сохранением."
+
+msgid "the site and its API"
+msgstr "сайт и его API"
+
+msgid "video thumbnails"
+msgstr "превью видео"
+
+msgid "channel pictures"
+msgstr "картинки каналов"
+
+msgid "fonts of the page"
+msgstr "шрифты страницы"
+
+msgid "scripts and images of Google"
+msgstr "скрипты и картинки Google"
+
+msgid "a Google service the page calls"
+msgstr "сервис Google, к которому обращается страница"
+
+msgid "ads"
+msgstr "реклама"
+
+msgid "the YouTube apps (phone, TV)"
+msgstr "приложения YouTube (телефон, ТВ)"
+
+msgid "short links"
+msgstr "короткие ссылки"
+
+msgid "static files of YouTube"
+msgstr "статические файлы YouTube"
+
+msgid "picks the video server for this address"
+msgstr "выбирает видеосервер для этого адреса"
+
+msgid "sign-in"
+msgstr "вход в аккаунт"
+
+msgid "Without zapret2 it opens too: the provider does not block this name."
+msgstr "Без zapret2 тоже открывается: провайдер это имя не блокирует."
+
+msgid "Without zapret2 it does not open, under a neutral name at the same address it does: the provider blocks this name, a strategy opens it."
+msgstr "Без zapret2 не открывается, а под нейтральным именем по тому же адресу открывается: провайдер блокирует это имя, стратегия его открывает."
+
+msgid "Without zapret2 it stays silent under any name: the provider filters this address, no strategy opens it for sure."
+msgstr "Без zapret2 молчит под любым именем: провайдер фильтрует этот адрес, ни одна стратегия не откроет его надёжно."
+
+msgid "Without zapret2 its own name and a neutral one got through only now and then: connections to this address were being lost, the check cannot tell how it is blocked."
+msgstr "Без zapret2 и своё имя, и нейтральное проходили лишь иногда: соединения с этим адресом терялись, как он блокируется, проверка сказать не может."
+
+msgid "%s (%s): not one of %s handshakes through the current strategy - %s."
+msgstr "%s (%s): ни одно из %s рукопожатий не прошло через текущую стратегию - %s."
+
+msgid "Without zapret2 it opens: the current strategy breaks this host. Pick another strategy for the profile that covers it, or exclude the name from that profile."
+msgstr "Без zapret2 открывается: этот хост ломает текущая стратегия. Выберите другую стратегию для профиля, который его покрывает, или исключите имя из этого профиля."
+
+msgid "Without zapret2 it does not open either, under a neutral name it does: the provider blocks this name and the current strategy does not open it. Check the profile that covers this name (Settings, NFQWS2_OPT) or its host list."
+msgstr "Без zapret2 тоже не открывается, а под нейтральным именем открывается: провайдер блокирует это имя, и текущая стратегия его не открывает. Проверьте профиль, который покрывает это имя (Settings, NFQWS2_OPT), или его список хостов."
+
+msgid "%s (%s): not one of %s handshakes through the current strategy - %s. If the page or the player needs it, check the profile that covers this name (Settings, NFQWS2_OPT) or its host list."
+msgstr "%s (%s): ни одно из %s рукопожатий не прошло через текущую стратегию - %s. Если это имя нужно странице или плееру, проверьте профиль, который его покрывает (Settings, NFQWS2_OPT), или его список хостов."
+
+msgid "the YouTube check"
+msgstr "проверка YouTube"
+
+msgid "a strategy selection"
+msgstr "подбор стратегий"
+
+msgid "Measured by %s%s from the router: on the same videos at the same time the provider's cache answered %d of %d requests within 5 s, Google's servers %d of %d."
+msgstr "Замер - %s%s, с роутера: на одних и тех же видео в одно и то же время кэш провайдера ответил за 5 с на %d из %d запросов, серверы Google - на %d из %d."
+
+msgid "GL.iNet firmware %s: its own services manage the firewall, the DNS and the network acceleration; the checks below take that into account."
+msgstr "Прошивка GL.iNet %s: файрволом, DNS и сетевым ускорением управляют её собственные службы; проверки ниже это учитывают."
+
+msgid "Another DPI bypass is running at the same time: %s. Two of them on the same traffic break each other: keep one."
+msgstr "Одновременно работает другой обход DPI: %s. Два обхода на одном трафике ломают друг друга: оставьте один."
+
+msgid "The router clock is wrong (%s): TLS certificates fail to verify and the checks are not reliable."
+msgstr "Часы роутера идут неверно (%s): сертификаты TLS не проходят проверку, результатам проверок доверять нельзя."
+
+msgid "zapret2 is not installed: install it on the Service page."
+msgstr "zapret2 не установлен: установите его на странице «Служба»."
+
+msgid "The kernel cannot hand packets to zapret2: the package kmod-nft-queue is not installed (OpenWrt images do not have it). Without it nothing is bypassed and the strategy selection measures nothing."
+msgstr "Ядро не может передавать пакеты zapret2: не установлен пакет kmod-nft-queue (в образах OpenWrt его нет). Без него ничего не обходится, а подбор стратегий ничего не измеряет."
+
+msgid "zapret2 is not running."
+msgstr "zapret2 не запущен."
+
+msgid "nfqws2 is switched off in the settings (NFQWS2_ENABLE=0): nothing is bypassed."
+msgstr "nfqws2 выключен в настройках (NFQWS2_ENABLE=0): ничего не обходится."
+
+msgid "nfqws2 runs but its firewall table (inet %s) is gone: no traffic reaches it. Something reloaded the firewall."
+msgstr "nfqws2 запущен, но его таблицы файрвола (inet %s) нет: трафик до него не доходит. Что-то перезагрузило файрвол."
+
+msgid "The GL.iNet firmware does that when its settings are changed."
+msgstr "Прошивка GL.iNet делает это при изменении своих настроек."
+
+msgid "The firewall table inet %s has no queue rules: no traffic reaches nfqws2."
+msgstr "В таблице файрвола inet %s нет правил очереди: трафик не доходит до nfqws2."
+
+msgid "nfqws2 runs but has no queue bound: no traffic reaches it."
+msgstr "nfqws2 запущен, но не привязан к очереди: трафик до него не доходит."
+
+msgid "zapret2 is running, its firewall rules are in place."
+msgstr "zapret2 работает, его правила файрвола на месте."
+
+msgid "Flow offloading is switched on in the firewall%s: offloaded connections go past zapret2, so sites open now and then. The fix switches it off in the firewall and lets zapret2 manage it (it keeps the first packets of every connection for itself)."
+msgstr "В файрволе включён flow offloading%s: ускоренные соединения идут мимо zapret2, поэтому сайты открываются через раз. Исправление выключает его в файрволе и передаёт управление zapret2 (он оставляет себе первые пакеты каждого соединения)."
+
+msgid "hardware"
+msgstr "аппаратный"
+
+msgid "Flow offloading is off in the firewall."
+msgstr "Flow offloading в файрволе выключен."
+
+msgid "Flow offloading is managed by zapret2 (FLOWOFFLOAD=%s)."
+msgstr "Flow offloading управляется zapret2 (FLOWOFFLOAD=%s)."
+
+msgid "%s is active: accelerated connections go past the firewall and past zapret2. Switch the network acceleration off."
+msgstr "Активно ускорение %s: ускоренные соединения идут мимо файрвола и мимо zapret2. Выключите сетевое ускорение."
+
+msgid "GL.iNet panel: Network - Network Acceleration."
+msgstr "Панель GL.iNet: Network - Network Acceleration."
+
+msgid "The router has global IPv6 addresses while zapret2 does not process IPv6 (DISABLE_IPV6=1): devices reach blocked sites over IPv6 without the bypass."
+msgstr "У роутера есть глобальные адреса IPv6, а zapret2 не обрабатывает IPv6 (DISABLE_IPV6=1): устройства ходят на заблокированные сайты по IPv6 без обхода."
+
+msgid "Low memory: nfqws2 takes %s MB, %s MB of %s MB are free; the host lists have %s entries. When memory runs out the kernel kills nfqws2: use smaller host lists."
+msgstr "Мало памяти: nfqws2 занимает %s МБ, свободно %s МБ из %s МБ; в списках хостов %s записей. Когда память кончается, ядро убивает nfqws2: используйте списки поменьше."
+
+msgid "The host lists have %s entries: loaded into nfqws2 they take about %s MB of the %s MB this router has. Use smaller lists."
+msgstr "В списках хостов %s записей: загруженные в nfqws2, они займут около %s МБ из %s МБ памяти этого роутера. Используйте списки поменьше."
+
+msgid "Memory: nfqws2 takes %s MB, %s MB of %s MB are free; host lists: %s entries."
+msgstr "Память: nfqws2 занимает %s МБ, свободно %s МБ из %s МБ; в списках хостов %s записей."
+
+msgid "The provider replaces DNS answers and the router passes them on (checked: %s): sites resolve to wrong addresses and no strategy helps. Use an encrypted resolver (DoH/DoT) on the router."
+msgstr "Провайдер подменяет ответы DNS, и роутер передаёт их дальше (проверено: %s): сайты получают неверные адреса, и никакая стратегия не поможет. Включите на роутере шифрованный DNS (DoH/DoT)."
+
+msgid "GL.iNet panel: Network - DNS - Encrypted DNS."
+msgstr "Панель GL.iNet: Network - DNS - Encrypted DNS."
+
+msgid "The provider replaces plain DNS answers (checked: %s), the router does not use them%s. Devices with a plain DNS server set by hand (8.8.8.8) still get the wrong ones."
+msgstr "Провайдер подменяет ответы обычного DNS (проверено: %s), роутер ими не пользуется%s. Устройства, у которых вручную задан обычный DNS-сервер (8.8.8.8), всё равно получают неверные ответы."
+
+msgid "Plain DNS answers match the encrypted ones: no DNS spoofing seen."
+msgstr "Ответы обычного DNS совпадают с шифрованными: подмены DNS не видно."
+
+msgid "Do not open through the current strategy: %s. Pick another one on the Autotune tab."
+msgstr "Не открываются через текущую стратегию: %s. Подберите другую на вкладке «Автоподбор»."
+
+msgid "Blocked by IP address (the TCP connection is never made): %s. No strategy helps here: only another address of the site (DNS) or a proxy/VPN for it."
+msgstr "Заблокированы по IP-адресу (TCP-соединение не устанавливается): %s. Стратегия здесь не поможет: только другой адрес сайта (DNS) или прокси/VPN для него."
+
+msgid "The address the router DNS gives is blocked while another one works: %s. Change the DNS/DoH provider of the router."
+msgstr "Адрес, который выдаёт DNS роутера, заблокирован, а другой работает: %s. Смените провайдера DNS/DoH на роутере."
+
+msgid "The download freezes after 16-20 KB: %s (the provider limits this hosting, see the TCP 16-20 check)."
+msgstr "Загрузка зависает после 16-20 КБ: %s (провайдер ограничивает этот хостинг, см. проверку TCP 16-20)."
+
+msgid "%s of %s test sites open through the current strategy."
+msgstr "Через текущую стратегию открывается %s из %s тестовых сайтов."
+
+msgid "%s (%s): opens through the current strategy, %s ms - %s."
+msgstr "%s (%s): открывается через текущую стратегию, %s мс - %s."
+
+msgid "%s (%s): only %s of %s handshakes through the current strategy - %s."
+msgstr "%s (%s): только %s из %s рукопожатий через текущую стратегию - %s."
+
+msgid "%s: the router DNS gives no address - %s."
+msgstr "%s: DNS роутера не даёт адреса - %s."
+
+msgid "%s of %s hosts of a YouTube session open through the current strategy every time."
+msgstr "%s из %s хостов сессии YouTube открываются через текущую стратегию каждый раз."
+
+msgid "The provider blocks them by name, the strategy opens them: %s."
+msgstr "Провайдер блокирует их по имени, стратегия их открывает: %s."
+
+msgid "Not blocked by the provider: %s."
+msgstr "Провайдер их не блокирует: %s."
+
+msgid "Filtered by address, opened this time: %s."
+msgstr "Фильтруются по адресу, в этот раз открылись: %s."
+
+msgid "Not told apart without zapret2: %s."
+msgstr "Без zapret2 не различить: %s."
+
+msgid "Reached through a proxy on the router (198.18.0.0/15, for example Podkop), not checked: %s."
+msgstr "Идут через прокси на роутере (198.18.0.0/15, например Podkop), не проверялись: %s."
+
+msgid "The provider's cache was not measured against Google's servers: zapret2 is not running."
+msgstr "Кэш провайдера не сравнивался с серверами Google: zapret2 не работает."
+
+msgid "The provider's cache was not measured against Google's servers: YouTube names no cache of the provider for this address."
+msgstr "Кэш провайдера не сравнивался с серверами Google: YouTube не называет для этого адреса кэш провайдера."
+
+msgid "%s (%s): a stand-in address of a proxy on the router (198.18.0.0/15, for example Podkop): devices reach this name through that proxy, not through zapret2, so it is not checked here - %s."
+msgstr "%s (%s): подставной адрес прокси на роутере (198.18.0.0/15, например Podkop): устройства ходят на это имя через прокси, а не через zapret2, поэтому здесь оно не проверяется - %s."
+
+msgid "YouTube maps this address to the cache \"%s\" of your provider: the player asks its video servers first."
+msgstr "YouTube относит этот адрес к кэшу \"%s\" вашего провайдера: плеер сначала обращается к его видеосерверам."
+
+msgid "YouTube maps this address to its own servers (\"%s\"), not to a cache of the provider."
+msgstr "YouTube относит этот адрес к своим собственным серверам (\"%s\"), а не к кэшу провайдера."
+
+msgid "YouTube did not tell which video servers it gives this address (its player service did not answer): only the servers named below were checked."
+msgstr "YouTube не сообщил, какие видеосерверы он выдаёт этому адресу (его служба плеера не ответила): проверены только серверы, названные ниже."
+
+msgid "YouTube did not tell which video servers it gives this address and none were named: nothing to check. Open a video, copy a server name (rr...googlevideo.com) from the browser network panel into the Domains field and run the check again."
+msgstr "YouTube не сообщил, какие видеосерверы он выдаёт этому адресу, и ни один не назван: проверять нечего. Откройте видео, скопируйте имя сервера (rr...googlevideo.com) из сетевой панели браузера в поле Domains и запустите проверку снова."
+
+msgid "The check \"without zapret2\" could not be set up (no nftables): servers blocked by name and servers filtered by address cannot be told apart."
+msgstr "Проверку \"без zapret2\" не удалось настроить (нет nftables): серверы, заблокированные по имени, и серверы, фильтруемые по адресу, различить нельзя."
+
+msgid "The check \"without zapret2\" does not work on this router: %s, a site nobody blocks, did not open that way. Servers blocked by name and servers filtered by address cannot be told apart here; the counts through zapret2 below are valid."
+msgstr "Проверка \"без zapret2\" на этом роутере не работает: %s, сайт, который никто не блокирует, так не открылся. Серверы, заблокированные по имени, и серверы, фильтруемые по адресу, здесь различить нельзя; цифры через zapret2 ниже верны."
+
+msgid "Control: without zapret2 a site nobody blocks (%s) opens %s times of %s - so a server that stays silent that way is really filtered."
+msgstr "Контроль: без zapret2 сайт, который никто не блокирует (%s), открывается %s раз из %s - значит, сервер, который так молчит, действительно фильтруется."
+
+msgid "www.youtube.com opens through the current strategy (%s ms)."
+msgstr "www.youtube.com открывается через текущую стратегию (%s мс)."
+
+msgid "www.youtube.com itself opens only %s times of %s through the current strategy: pick a strategy for the Google profile on the Autotune tab first."
+msgstr "Сам www.youtube.com открывается только %s раз из %s через текущую стратегию: сначала подберите стратегию для профиля Google на вкладке Autotune."
+
+msgid "QUIC (HTTP/3) to YouTube works."
+msgstr "QUIC (HTTP/3) до YouTube работает."
+
+msgid "QUIC (HTTP/3) to YouTube does not get through: a browser tries it first and falls back to TCP within a fraction of a second - not what makes a video wait."
+msgstr "QUIC (HTTP/3) до YouTube не проходит: браузер пробует его первым и за доли секунды переходит на TCP - видео ждёт не из-за этого."
+
+msgid "%s is a video server of your provider (its YouTube cache) and opens (%s ms). A video that is not in the cache yet gets no answer from it within the 5 seconds a player waits, then the player goes to a Google server: that wait is the server, no strategy changes it."
+msgstr "%s - видеосервер вашего провайдера (его кэш YouTube), открывается (%s мс). Если видео ещё нет в кэше, он не отвечает за те 5 секунд, что ждёт плеер, и плеер идёт на сервер Google: это ожидание - свойство сервера, стратегия его не меняет."
+
+msgid "%s, a video server of your provider, opens only %s times of %s through the current strategy: the Google profile does not cover it or its strategy does not work - see the Autotune tab."
+msgstr "%s, видеосервер вашего провайдера, открывается только %s раз из %s через текущую стратегию: профиль Google его не покрывает или его стратегия не работает - см. вкладку Autotune."
+
+msgid "%s opens without zapret2: not blocked."
+msgstr "%s открывается без zapret2: не заблокирован."
+
+msgid "%s is blocked by name only and opens through the current strategy (%s ms)."
+msgstr "%s заблокирован только по имени и открывается через текущую стратегию (%s мс)."
+
+msgid "%s is blocked by name and opens only %s times of %s through the current strategy: pick another one for the Google profile on the Autotune tab."
+msgstr "%s заблокирован по имени и открывается только %s раз из %s через текущую стратегию: подберите другую для профиля Google на вкладке Autotune."
+
+msgid "%s is filtered by address (silent even under a name nobody blocks), yet all %s connections got through just now. That changes from minute to minute."
+msgstr "%s фильтруется по адресу (молчит даже под именем, которое никто не блокирует), но сейчас прошли все %s соединений. Это меняется от минуты к минуте."
+
+msgid "%s is filtered by address, not by name: %s of %s connections got through. On such servers every strategy gets through only now and then (about 6 of 10 at best in our measurements), and each failure costs a player about 5 seconds: videos that land there start late or fail. A strategy cannot fix it; the Autotune tab compares the candidates side by side on these servers."
+msgstr "%s фильтруется по адресу, а не по имени: прошло %s из %s соединений. На таких серверах любая стратегия проходит только время от времени (по нашим замерам в лучшем случае около 6 из 10), а каждая неудача стоит плееру около 5 секунд: видео, попавшие туда, стартуют с задержкой или с ошибкой. Стратегией это не исправить; вкладка Autotune сравнивает кандидатов рядом на этих серверах."
+
+msgid "%s is filtered by address and none of %s connections got through: videos that land on it will not start until the filter lets up or YouTube gives another server."
+msgstr "%s фильтруется по адресу, и ни одно из %s соединений не прошло: видео, попавшие на него, не запустятся, пока фильтр не ослабнет или YouTube не выдаст другой сервер."
+
+msgid "Restart zapret2"
+msgstr "Перезапустить zapret2"
+
+msgid "Fix"
+msgstr "Исправить"
+
+msgid "Pin a working address"
+msgstr "Закрепить рабочий адрес"
+
+msgid "Install kmod-nft-queue"
+msgstr "Установить kmod-nft-queue"
+
+msgid "Enable IPv6"
+msgstr "Включить IPv6"
+
+msgid "Health"
+msgstr "Состояние"
+
+msgid "DNS"
+msgstr "DNS"
+
+msgid "YouTube"
+msgstr "YouTube"
+
+msgid "every hour"
+msgstr "каждый час"
+
+msgid "every 6 hours"
+msgstr "каждые 6 часов"
+
+msgid "once a day"
+msgstr "раз в сутки"
+
+msgid "Domains may contain only letters, digits, dots and dashes"
+msgstr "Домены могут содержать только буквы, цифры, точки и дефисы"
+
+msgid "Nothing that needs attention."
+msgstr "Ничего, что требует внимания."
+
+msgid "Fine and for information: %d"
+msgstr "В порядке и для сведения: %d"
+
+msgid "Running, this takes up to a minute..."
+msgstr "Выполняется, это занимает до минуты..."
+
+msgid "Last results:"
+msgstr "Последние результаты:"
+
+msgid "%s, %s:"
+msgstr "%s, %s:"
+
+msgid "CPU %d %% (%d cores, load %s)"
+msgstr "ЦП %d %% (ядер %d, нагрузка %s)"
+
+msgid "memory: %d of %d MB free"
+msgstr "память: свободно %d из %d МБ"
+
+msgid "connections: %d of %d"
+msgstr "соединений: %d из %d"
+
+msgid "nfqws2: %d, %d MB, %d %% of one core"
+msgstr "nfqws2: %d, %d МБ, %d %% одного ядра"
+
+msgid "Router: %s."
+msgstr "Роутер: %s."
+
+msgid "Last check %s: %s of %s open. Not opening: %s"
+msgstr "Последняя проверка %s: открывается %s из %s. Не открываются: %s"
+
+msgid "Last check %s: all %s sites open."
+msgstr "Последняя проверка %s: открываются все сайты (%s)."
+
+msgid "No check has run yet."
+msgstr "Проверка ещё не запускалась."
+
+msgid "Day"
+msgstr "День"
+
+msgid "Checks"
+msgstr "Проверки"
+
+msgid "The fewest watched sites that opened in one check of that day"
+msgstr "Наименьшее число наблюдаемых сайтов, открывшихся за одну проверку в этот день"
+
+msgid "Sites open (worst check)"
+msgstr "Сайтов открыто (худшая проверка)"
+
+msgid "Google video servers filtered by address, found by the YouTube check: connections that got through over the day, and the worst single check. When a player fails at some hours, this shows whether the filter of the provider moved then."
+msgstr "Видеосерверы Google, фильтруемые по адресу, найденные проверкой YouTube: доля соединений, прошедших за день, и худшая отдельная проверка. Если плеер сбоит в какие-то часы, здесь видно, менялся ли тогда фильтр провайдера."
+
+msgid "Video servers through"
+msgstr "Видеосерверы: прошло"
+
+msgid "worst check %s %"
+msgstr "худшая проверка %s %"
+
+msgid "The scheduled check is on."
+msgstr "Проверка по расписанию включена."
+
+msgid "The scheduled check is off."
+msgstr "Проверка по расписанию выключена."
+
+msgid "empty = built-in list (youtube, discord, x.com, instagram, rutracker, steam, ...)"
+msgstr "пусто = встроенный список (youtube, discord, x.com, instagram, rutracker, steam, ...)"
+
+msgid "what on this router keeps zapret2 from working: the service and its firewall rules, flow offloading and vendor network acceleration (GL.iNet too), IPv6, memory for the host lists, DNS spoofing by the provider, sites blocked by IP address."
+msgstr "что на этом роутере мешает zapret2 работать: служба и её правила файрвола, flow offloading и фирменное сетевое ускорение (в том числе GL.iNet), IPv6, память под списки хостов, подмена DNS провайдером, сайты, заблокированные по IP-адресу."
+
+msgid "HTTPS to every domain, and the reason of a failure: IP block (no TCP connection), DPI (TLS stalls/resets), DNS (the router answer fails but the DoH one works), 16-20 KB freeze."
+msgstr "HTTPS до каждого домена и причина неудачи: блокировка по IP (нет TCP-соединения), DPI (TLS зависает или сбрасывается), DNS (адрес от роутера не работает, а адрес от DoH работает), зависание на 16-20 КБ."
+
+msgid "router resolver vs plain 8.8.8.8 / 1.1.1.1 vs DoH: shows ISP DNS spoofing."
+msgstr "резолвер роутера, обычные 8.8.8.8 / 1.1.1.1 и DoH: показывает подмену DNS провайдером."
+
+msgid "sends 64 KB to test hosts on Cloudflare, AWS, Akamai, Hetzner, OVH, ...; a freeze means the ISP cuts connections to that hosting after 16-20 KB (hyperion-cs/dpi-checkers list)."
+msgstr "отправляет 64 КБ на тестовые хосты Cloudflare, AWS, Akamai, Hetzner, OVH, ...; зависание означает, что провайдер обрывает соединения с этим хостингом после 16-20 КБ (список hyperion-cs/dpi-checkers)."
+
+msgid "checks every host a YouTube session connects to (the site, thumbnails, channel pictures, fonts, ads, sign-in, the hosts of the apps) at its address through zapret2 and without it, then asks YouTube which video servers it gives this address and tries each one the same way: blocked by name (a strategy opens it), filtered by address (opens only now and then with any strategy), or the cache of the provider. Server names typed into Domains are checked as well."
+msgstr "проверяет каждый хост, к которому подключается YouTube (сайт, превью, картинки каналов, шрифты, реклама, вход в аккаунт, хосты приложений), по его адресу через zapret2 и без него, затем спрашивает у YouTube, какие видеосерверы он выдаёт этому адресу, и так же пробует каждый: заблокирован по имени (стратегия его открывает), фильтруется по адресу (открывается лишь время от времени с любой стратегией) или это кэш провайдера. Имена серверов, вписанные в Domains, тоже проверяются."
+
+msgid "Health check"
+msgstr "Проверка здоровья"
+
+msgid "Sites check"
+msgstr "Проверка сайтов"
+
+msgid "DNS check"
+msgstr "Проверка DNS"
+
+msgid "TCP 16-20 check"
+msgstr "Проверка TCP 16-20"
+
+msgid "YouTube check"
+msgstr "Проверка YouTube"
+
+msgid "The log of the check"
+msgstr "Журнал проверки"
+
+msgid "Check now"
+msgstr "Проверить сейчас"
+
+msgid "Test: methods for the servers filtered by address"
+msgstr "Тест: способы для серверов, фильтруемых по адресу"
+
+msgid "From the router itself, apart from the running zapret2 and from the devices: the strategy in use on 10 pairs (source port, server), then every pair that failed again from up to 3 other source ports, then the failed pairs once more. About 30 connections to the filtered video servers, 3 seconds apart, about 3 minutes; a streak of failures can make the provider stop answering that range for some tens of seconds, so YouTube may hesitate meanwhile. It changes nothing: it only reports."
+msgstr "С самого роутера, отдельно от работающего zapret2 и от устройств: сначала действующая стратегия на 10 парах (исходный порт, сервер), затем каждая не прошедшая пара ещё раз — максимум с 3 других исходных портов, затем не прошедшие пары повторно. Около 30 соединений с фильтруемыми видеосерверами с паузой 3 секунды, около 3 минут; серия неудач может заставить провайдера на десятки секунд перестать отвечать на этот диапазон, поэтому YouTube в это время может подтормаживать. Ничего не меняет: только сообщает результат."
+
+msgid "Start the test"
+msgstr "Запустить тест"
+
+msgid "Show the result"
+msgstr "Показать результат"
+
+msgid "Diagnostics"
+msgstr "Диагностика"
+
+msgid "The checks run on the router through the running zapret2 configuration. They do not change anything; a fix offered by the health check is applied only when its button is pressed."
+msgstr "Проверки выполняются на роутере через работающую конфигурацию zapret2. Они ничего не меняют; исправление, предложенное проверкой здоровья, применяется только по нажатию его кнопки."
+
+msgid "refresh"
+msgstr "обновить"
+
+msgid "Comma separated. Used by \"Sites check\" and \"DNS check\"."
+msgstr "Через запятую. Используются в «Проверке сайтов» и «Проверке DNS»."
+
+msgid "What each check does"
+msgstr "Что делает каждая проверка"
+
+msgid "Blocked addresses"
+msgstr "Заблокированные адреса"
+
+msgid "Looks at the sites below on a schedule, through the running zapret2, and writes down when one stops or starts opening - a provider changes its filters without notice. Nothing is switched automatically: the result is shown here and on the Service page."
+msgstr "По расписанию проверяет сайты ниже через работающий zapret2 и записывает, когда какой-то перестаёт или снова начинает открываться — провайдер меняет фильтры без предупреждения. Автоматически ничего не переключается: результат виден здесь и на странице «Служба»."
+
+msgid "Check on a schedule"
+msgstr "Проверять по расписанию"
+
+msgid "One domain per line, up to 24. Empty = www.youtube.com, discord.com, x.com, rutracker.org."
+msgstr "По одному домену в строке, до 24. Пусто = www.youtube.com, discord.com, x.com, rutracker.org."
+
+msgid "Result"
+msgstr "Результат"
+
+msgid "Real connections of the devices to these servers since %s: %d pairs (source port, server) seen, %d answered, %d never answered (%d of %d SYNs went to them), %d answered only at times."
+msgstr "Настоящие соединения устройств с этими серверами с %s: замечено пар (исходный порт, сервер) — %d, ответили — %d, ни разу не ответили — %d (на них ушло %d из %d SYN), отвечали не всегда — %d."
+
+msgid "Real connections of the devices to these servers: none counted yet."
+msgstr "Настоящие соединения устройств с этими серверами: пока ничего не посчитано."
+
+msgid "About 30 test connections to the filtered video servers during about 3 minutes. Start?"
+msgstr "Около 30 тестовых соединений с фильтруемыми видеосерверами в течение примерно 3 минут. Запустить?"
+
+msgid "The test runs."
+msgstr "Тест идёт."
+
+msgid "The test does not run."
+msgstr "Тест не запущен."
+
+msgid "No result yet."
+msgstr "Результата пока нет."
+
+msgid "Discord voice gateway"
+msgstr "Шлюз голоса Discord"
+
+msgid "checking that zapret2 runs"
+msgstr "проверяется, что zapret2 запущен"
+
+msgid "checking the router"
+msgstr "проверяется роутер"
+
+msgid "updating the strategy catalogs"
+msgstr "обновляются каталоги стратегий"
+
+msgid "measuring the strategies on the sites"
+msgstr "стратегии проверяются на сайтах"
+
+msgid "YouTube: everything automatic"
+msgstr "YouTube: всё в автоматический режим"
+
+msgid "applying the best strategies"
+msgstr "применяются лучшие стратегии"
+
+msgid "checking the sites with the new strategies"
+msgstr "сайты проверяются с новыми стратегиями"
+
+msgid "done"
+msgstr "готово"
+
+msgid "stopped"
+msgstr "остановлено"
+
+msgid "Running: %s"
+msgstr "Идёт: %s"
+
+msgid "%s: %s"
+msgstr "%s: %s"
+
+msgid "Not run yet."
+msgstr "Ещё не запускалось."
+
+msgid "Lite mode is off since %s: changed outside it - %s. \"Set up the bypass\" switches it on again."
+msgstr "Простой режим выключен с %s: вне его изменено - %s. Кнопка «Настроить обход» включит его снова."
+
+msgid "the YouTube switches"
+msgstr "переключатели YouTube"
+
+msgid "Lite mode is on."
+msgstr "Простой режим включён."
+
+msgid "Checked %s: %d of %d sites open. Not opening: %s"
+msgstr "Проверено в %s: открывается %d из %d сайтов. Не открываются: %s"
+
+msgid "Checked %s: all %d sites open."
+msgstr "Проверено в %s: открываются все %d сайтов."
+
+msgid "zapret2 is not running: the setup starts it."
+msgstr "zapret2 не запущен: настройка его запустит."
+
+msgid "What is in use"
+msgstr "Что используется"
+
+msgid "Profile"
+msgstr "Профиль"
+
+msgid "In use"
+msgstr "Используется"
+
+msgid "changed outside Lite mode"
+msgstr "изменено вне простого режима"
+
+msgid "%d of %d that opened the sites"
+msgstr "%d из %d, открывших сайты"
+
+msgid "nothing opened its sites: left as it was"
+msgstr "ни одна не открыла сайты: оставлено как было"
+
+msgid "Lite mode is off: run the setup again."
+msgstr "Простой режим выключен: запустите настройку заново."
+
+msgid "No other strategy was measured for it: run the setup again."
+msgstr "Других проверенных стратегий для этого нет: запустите настройку заново."
+
+msgid "Added: %s"
+msgstr "Добавлены: %s"
+
+msgid "The next strategy of the last run is put in for it and zapret2 restarts. Go on?"
+msgstr "Для этого будет поставлена следующая стратегия последнего прогона, zapret2 перезапустится. Продолжить?"
+
+msgid "Set up the bypass"
+msgstr "Настроить обход"
+
+msgid "zapret2 is started if it is not running, the router is checked, the catalogs are updated, the strategies are measured on the sites (several minutes; the network keeps working), then the best ones are applied and zapret2 restarts once. Go on?"
+msgstr "zapret2 будет запущен, если не работает, роутер проверен, каталоги обновлены, стратегии проверены на сайтах (несколько минут; сеть продолжает работать), затем лучшие применятся и zapret2 один раз перезапустится. Продолжить?"
+
+msgid "Other sites"
+msgstr "Другие сайты"
+
+msgid "Discord calls"
+msgstr "Звонки Discord"
+
+msgid "Return to the config that was in use before the last change? zapret2 restarts with it."
+msgstr "Вернуть конфигурацию, которая была до последнего изменения? zapret2 перезапустится с ней."
+
+msgid "Add and check"
+msgstr "Добавить и проверить"
+
+msgid "The site is added to the ones the strategies are measured on and the general profile is measured again (several minutes). Go on?"
+msgstr "Сайт будет добавлен к тем, на которых проверяются стратегии, и общий профиль будет проверен заново (несколько минут). Продолжить?"
+
+msgid "Something does not work"
+msgstr "Что-то не работает"
+
+msgid "Say what: the next strategy that opened the sites in the last run is put in for that part only, without measuring again. When none is left, run the setup again. Roll back returns the config that was in use before the last change."
+msgstr "Укажите, что именно: только для этой части будет поставлена следующая стратегия, открывшая сайты в последнем прогоне, без новой проверки. Когда их не останется, запустите настройку заново. «Откатить» вернёт конфигурацию, которая была до последнего изменения."
+
+msgid "A site of mine does not open:"
+msgstr "Не открывается мой сайт:"
+
+msgid "Lite mode"
+msgstr "Простой режим"
+
+msgid "One click sets the bypass up."
+msgstr "Обход настраивается одним нажатием."
+
+msgid "zapret2 is started, the router is checked for what keeps the bypass from working, the strategy catalogs are updated, every strategy is measured on the sites of the profiles (the list of the Selection tab of Strategy tools, or the built-in one; Discord calls where the router can check them), the best strategy of each profile is applied and the sites are checked once more. A profile nothing opened gets a second, longer run. Podkop is not touched. The pages of Strategy tools do the same step by step with every setting in view."
+msgstr "zapret2 запускается, роутер проверяется на то, что мешает обходу, обновляются каталоги стратегий, каждая стратегия проверяется на сайтах профилей (список со вкладки «Выбор» в «Инструментах стратегий» или встроенный; звонки Discord - там, где роутер умеет их проверять), лучшая стратегия каждого профиля применяется, и сайты проверяются ещё раз. Профиль, для которого ничего не открылось, получает второй, более долгий прогон. Podkop не затрагивается. Страницы «Инструментов стратегий» делают то же по шагам, со всеми настройками на виду."
+
+msgid "Lite mode stays on while what it set up is in use: the strategies of its profiles and the automatic YouTube switches. A change of any of them on the other pages switches it off; its buttons below then wait for a new setup."
+msgstr "Простой режим остаётся включённым, пока действует то, что он настроил: стратегии его профилей и автоматические переключатели YouTube. Изменение любого из них на других страницах выключает его; кнопки ниже тогда ждут новой настройки."
+
+msgid "Off."
+msgstr "Выключено."
+
+msgid "On. Pinned: %s."
+msgstr "Включено. Подменено: %s."
+
+msgid "On. Nothing pinned: the names below answer at the addresses DNS gives, or no working address was found."
+msgstr "Включено. Ничего не подменено: имена ниже отвечают по адресам из DNS или рабочий адрес не найден."
+
+msgid "On. No name found blocked by address yet: the checks add them."
+msgstr "Включено. Имён, заблокированных по адресу, пока не найдено: их добавляют проверки."
+
+msgid "dnsmasq does not answer the pinned addresses yet - the router restarts it once an hour at most."
+msgstr "dnsmasq пока не отдаёт подменённые адреса - роутер перезапускает его не чаще раза в час."
+
+msgid "No configuration directory of dnsmasq found: nothing can be pinned here."
+msgstr "Каталог настроек dnsmasq не найден: подменять адреса здесь нельзя."
+
+msgid "A round runs now."
+msgstr "Сейчас идёт проверка."
+
+msgid "When the provider blocks the address DNS gives for a name, the router finds another address of the same service that answers (checked through zapret2 with the real name and its certificate), and its DNS gives that one for this name. The names come from the checks (sites, the check before a strategy selection) and from you; the names of YouTube are on the YouTube tab. Every name is checked again every 30 minutes: a pin that stops working is replaced or dropped. A device with a DNS of its own (Private DNS, DoH in the browser) does not see the pins."
+msgstr "Когда провайдер блокирует адрес, который DNS даёт для имени, роутер находит другой отвечающий адрес того же сервиса (проверка через zapret2 с настоящим именем и его сертификатом), и его DNS отдаёт для этого имени этот адрес. Имена приходят из проверок (сайты, проверка перед подбором стратегии) и от вас; имена YouTube - на вкладке YouTube. Каждое имя проверяется заново раз в 30 минут: переставший отвечать адрес заменяется или снимается. Устройство со своим DNS (частный DNS, DoH в браузере) закреплений не видит."
+
+msgid "Pin working addresses"
+msgstr "Подменять на рабочие адреса"
+
+msgid "the check before a selection"
+msgstr "проверка перед подбором"
+
+msgid "by hand"
+msgstr "вручную"
+
+msgid "pinned: %s (DNS gives %s)"
+msgstr "подменено: %s (DNS даёт %s)"
+
+msgid "waits for the next minute"
+msgstr "ждёт следующей минуты"
+
+msgid "Add"
+msgstr "Добавить"
+
+msgid "Found by"
+msgstr "Кем найдено"
+
+msgid "Names (%d)"
+msgstr "Имена (%d)"
+
+msgid "No name yet."
+msgstr "Имён пока нет."
+
+msgid "What this tab does"
+msgstr "Что делает эта вкладка"
+
+msgid "Loading..."
+msgstr "Загрузка..."
+
+msgid "Strategy tools"
+msgstr "Подбор стратегий"
+
+msgid "Off: every device uses the cache."
+msgstr "Выключено: все устройства ходят в кэш."
+
+msgid "No cache server of the provider is known yet: the router looks for them by itself."
+msgstr "Серверы кэша провайдера ещё не известны: роутер ищет их сам."
+
+msgid "On: the cache is refused."
+msgstr "Включено: кэш отклоняется."
+
+msgid "Automatic."
+msgstr "Автоматически."
+
+msgid "Without the cache: %s."
+msgstr "Без кэша: %s."
+
+msgid "With the cache: %s."
+msgstr "С кэшем: %s."
+
+msgid "No device has watched YouTube since the last change."
+msgstr "С последнего изменения YouTube не смотрело ни одно устройство."
+
+msgid "Off: the watcher runs without it, every connection at full speed."
+msgstr "Выкл.: наблюдатель работает без него, все соединения на полной скорости."
+
+msgid "On: it works while the quick end runs."
+msgstr "Вкл.: работает, пока работает быстрое завершение."
+
+msgid "On: it helps - answered with it %d of %d, without it %d of %d."
+msgstr "Вкл.: помогает - с ним ответили %d из %d, без него %d из %d."
+
+msgid "On, but not used: it did not help - answered with it %d of %d, without it %d of %d."
+msgstr "Вкл., но не используется: не помогло - с ним ответили %d из %d, без него %d из %d."
+
+msgid "On: being tested - answered with it %d of %d, without it %d of %d."
+msgstr "Вкл.: идёт проверка - с ним ответили %d из %d, без него %d из %d."
+
+msgid "Window scaling: not used, flow offloading is on."
+msgstr "Масштабирование окна: не используется, включено ускорение потоков (flow offloading)."
+
+msgid "Window scaling: in use - in the first 8 s of a video connection %d KB with it, %d KB without it."
+msgstr "Масштабирование окна: используется - за первые 8 с видеосоединения %d КБ с ним, %d КБ без него."
+
+msgid "Window scaling: not used, it brought no more data - %d KB with it, %d KB without it in the first 8 s."
+msgstr "Масштабирование окна: не используется, прироста не дало - %d КБ с ним, %d КБ без него за первые 8 с."
+
+msgid "Window scaling: being tested - video connections measured: %d with it, %d without it (10 each are needed)."
+msgstr "Масштабирование окна: идёт проверка - измерено видеосоединений: %d с ним, %d без него (нужно по 10)."
+
+msgid "Running, but it stopped ending handshakes until zapret2 restarts: %d ended and not one repeat got an answer."
+msgstr "Работает, но перестало обрывать рукопожатия до перезапуска zapret2: оборвано %d, и ни один повтор не получил ответа."
+
+msgid "On, running."
+msgstr "Включено, работает."
+
+msgid "Handshakes ended so far: %d of %d."
+msgstr "Оборвано рукопожатий: %d из %d."
+
+msgid "A repeat got its answer %d times."
+msgstr "Повтор получил ответ: %d раз."
+
+msgid "Excluded: %s."
+msgstr "Исключены: %s."
+
+msgid "On: cannot run here - %s"
+msgstr "Включено, но здесь работать не может - %s"
+
+msgid "On: switched itself off until %s - the answers of the servers went past the firewall (hardware NAT or offloading)."
+msgstr "Включено, но само выключилось до %s - ответы серверов шли мимо файрвола (аппаратный NAT или offloading)."
+
+msgid "On: the last start failed (%s), the next try a day later; the router's log (logread) says why."
+msgstr "Включено, но последний запуск не удался (%s), следующая попытка через сутки; причина - в журнале роутера (logread)."
+
+msgid "On: waits for the filtered video servers (the YouTube check finds them)."
+msgstr "Включено: ждёт фильтруемых видеосерверов (их находит проверка YouTube)."
+
+msgid "On: it starts within a minute."
+msgstr "Включено: запустится в течение минуты."
+
+msgid "The dnsmasq of this router cannot list the video servers by name (dnsmasq-full can): a connection to a server of Google the YouTube check did not find is not counted, so a device may get the cache back although it had moved on."
+msgstr "dnsmasq на этом роутере не умеет вести список видеосерверов по имени (умеет dnsmasq-full): соединение с сервером Google, которого не нашла проверка YouTube, не засчитывается, поэтому устройству может вернуться кэш, хотя оно уже перешло на Google."
+
+msgid "dnsmasq did not start with the list of the video servers and it was taken out: the servers are counted only in the networks the YouTube check found."
+msgstr "dnsmasq не запустился со списком видеосерверов, и список убран: серверы считаются только в сетях, найденных проверкой YouTube."
+
+msgid "The way over IPv6 is switched off: the cache is refused."
+msgstr "Путь через IPv6 выключен: кэш отклоняется."
+
+msgid "The way over IPv6 starts within a minute."
+msgstr "Путь через IPv6 запустится в течение минуты."
+
+msgid "Over IPv6: a connection to the cache goes on to the same server over IPv6, and the cache itself sends the player to Google's servers (%d servers, %d connections so far)."
+msgstr "Через IPv6: соединение с кэшем продолжается к тому же серверу по IPv6, и кэш сам отправляет плеер на серверы Google (серверов: %d, соединений: %d)."
+
+msgid "The provider gives no IPv6: the cache can only be refused, and a player may stall after a long pause or a long video (reloading the page helps)."
+msgstr "Провайдер не даёт IPv6: кэш можно только отклонять, и плеер может застрять после долгой паузы или на длинном видео (помогает перезагрузка страницы)."
+
+msgid "The relay over IPv6 needs the ucode socket module (OpenWrt 24.10 or newer): the cache can only be refused."
+msgstr "Для пересылки по IPv6 нужен модуль ucode socket (OpenWrt 24.10 или новее): кэш можно только отклонять."
+
+msgid "No cache server answers over IPv6 yet (the YouTube check finds them): the cache is refused meanwhile."
+msgstr "Ни один сервер кэша пока не отвечает по IPv6 (их находит проверка YouTube): до тех пор кэш отклоняется."
+
+msgid "Automatic: off - the cache was opened %d times and no video came from it to such a device. Tested again on %s."
+msgstr "Авто: выключено - кэш открывался %d раз, и видео из него на такое устройство не пришло. Повторная проверка %s."
+
+msgid "Not used: it needs the video servers by name (dnsmasq with nftset)."
+msgstr "Не используется: нужен список видеосерверов по имени (dnsmasq с nftset)."
+
+msgid "On. The cache is open now for %d devices; opened %d times so far."
+msgstr "Вкл. Сейчас кэш открыт для устройств: %d; всего открывался раз: %d."
+
+msgid "Connections of such devices that got video from the cache: %d."
+msgstr "Соединений таких устройств, получивших видео из кэша: %d."
+
+msgid "Automatic: not hidden yet, measuring whether it is worth it - the cache was refused %d times in %d video connections so far (30 connections and an hour are needed)."
+msgstr "Авто: пока не скрыты, идёт замер, есть ли польза - кэш отклонён %d раз на %d видеосоединений (нужно 30 соединений и час)."
+
+msgid "Automatic: not hidden - it would bring nothing: the cache was refused %d times in %d video connections. Measured again on %s."
+msgstr "Авто: не скрыты - пользы не будет: кэш отклонён %d раз на %d видеосоединений. Повторный замер %s."
+
+msgid "Automatic: not hidden - no video has come to a device from Google's servers here in the last 7 days, so a player may have no other server to go to."
+msgstr "Авто: не скрыты - за последние 7 дней видео ни разу не пришло на устройство с серверов Google, так что плееру может быть некуда уйти."
+
+msgid "Automatic: not hidden now - a device knocks at the refused cache and has not gone to Google's servers yet; the names stay resolved until the cache switch has decided for it."
+msgstr "Авто: сейчас не скрыты - устройство стучится в отклонённый кэш и ещё не ушло на серверы Google; имена остаются доступными, пока переключатель кэша не решит за него."
+
+msgid "On: the router's DNS answers \"no such name\" for the cache servers."
+msgstr "Вкл: DNS роутера отвечает «нет такого имени» для серверов кэша."
+
+msgid "On, but a device has the cache: the names are resolved for everybody."
+msgstr "Вкл, но у одного из устройств кэш включён: имена разрешаются для всех."
+
+msgid "On, not needed now: the cache goes over IPv6."
+msgstr "Вкл, сейчас не нужно: кэш идёт через IPv6."
+
+msgid "On, but the dnsmasq of this router cannot do it."
+msgstr "Вкл, но dnsmasq этого роутера так не умеет."
+
+msgid "The minute step of the router has not run for %d min: nothing is decided meanwhile. The router puts its task back by itself; the reason is in its log (logread)."
+msgstr "Ежеминутная проверка на роутере не выполнялась %d мин: всё это время ничего не решается. Роутер сам возвращает её задачу; причина записана в его журнале (logread)."
+
+msgid "Provider's cache"
+msgstr "Кэш провайдера"
+
+msgid "YouTube sends a player to the cache of your provider first. For a video the cache lacks it does not answer for about 10 seconds - longer than a player waits. Automatic tests every device with the cache refused: a device that goes to Google's servers stays without the cache, one that keeps knocking at the cache (6 times, not once to Google) gets it back - checked once a minute. Which server is Google's and which a cache is told by name: the router's DNS lists the address of every *.googlevideo.com a device asks for (dnsmasq with nftset; it restarts once when this starts), Google's published networks tell the two apart. With IPv6 from the provider the cache is not refused at all: the router carries a device's connection on to the same cache server over IPv6, the cache sees another address than the one in the player's link and answers with its own redirect to Google's servers - the player takes that as permanent and does not stall after a pause (a refused cache makes it stall: after a pause it goes back to the cache and never leaves it). Without IPv6: while every device is without the cache, the router's DNS also stops resolving the names of the cache (a refused connection costs a browser 1-4 seconds, a name that does not resolve costs nothing); a device with its own DNS (DoH) does not see that and is refused as before. On / Off: for every device, no test. The numbers per device: the tooltips below and the router's log."
+msgstr "YouTube сначала отправляет плеер в кэш вашего провайдера. Для видео, которого в кэше нет, он молчит около 10 секунд - дольше, чем ждёт плеер. Авто проверяет каждое устройство с отклонённым кэшем: устройство, которое уходит к серверам Google, остаётся без кэша, а то, которое продолжает стучаться в кэш (6 раз и ни разу к Google), получает его обратно - проверка раз в минуту. Какой сервер принадлежит Google, а какой — кэш, определяется по имени: DNS роутера записывает адрес каждого *.googlevideo.com, который запрашивает устройство (нужен dnsmasq с nftset; при первом включении он один раз перезапустится), а опубликованные сети Google позволяют отличить одно от другого. Если провайдер даёт IPv6, кэш вообще не отклоняется: роутер продолжает соединение устройства к тому же серверу кэша по IPv6, кэш видит другой адрес, чем записан в ссылке плеера, и сам отвечает перенаправлением на серверы Google — плеер считает его постоянным и не застревает после паузы (при отклонённом кэше он застревает: после паузы возвращается на кэш и больше с него не уходит). Без IPv6: пока все устройства без кэша, DNS роутера ещё и перестаёт отдавать адреса имён кэша (отклонённое соединение стоит браузеру 1–4 секунды, а имя, которого нет, не стоит ничего); устройство со своим DNS (DoH) этого не видит и получает отказ, как раньше. Вкл / Выкл: для всех устройств, без проверки. Числа по устройствам - в подсказках ниже и в журнале роутера."
+
+msgid "Automatic. zapret2 restarts between 04:00 and 05:00 to apply a decision."
+msgstr "Авто. zapret2 перезапустится между 04:00 и 05:00, чтобы применить решение."
+
+msgid "Cache for a stuck player"
+msgstr "Кэш для застрявшего плеера"
+
+msgid "Where the cache is only refused (no IPv6, or a cache server without an IPv6 address): a device that keeps knocking at the refused cache for more than 15 seconds while no video comes to it from Google's servers has a player that is stuck on the cache. The router then lets that device use the cache and the device keeps it (a week without a visit to the cache ends it; a restart or a reboot does not): the video goes on from the cache (slower, and a part the cache lacks may still stall) instead of standing still for good."
+msgstr "Там, где кэш только отклоняется (нет IPv6 или у сервера кэша нет IPv6-адреса): если устройство больше 15 секунд стучится в отклонённый кэш и при этом не получает видео с серверов Google, значит, его плеер застрял на кэше. Тогда роутер разрешает этому устройству кэш, и он за устройством остаётся (снимается после недели без обращений к кэшу; перезапуск и перезагрузка его не снимают): видео продолжается с кэша (медленнее, и на части, которой в кэше нет, остановка всё же возможна) вместо того, чтобы стоять бесконечно."
+
+msgid "In Automatic it is measured: opened 3 times with no video from the cache to such a device = switched off, tested again a week later."
+msgstr "В режиме «Авто» измеряется: кэш открыт 3 раза, а видео из него на такое устройство не пришло = выключается, через неделю проверяется снова."
+
+msgid "Hide the names of the cache"
+msgstr "Скрывать имена кэша"
+
+msgid "While every device is without the cache the router's DNS answers \"no such name\" for the servers of the provider's cache, so a player gives the cache up at once instead of waiting 1-4 seconds for the refusal. Measured at one provider only. Where a player has no other server to go to the video does not load at all (the browser says the name is not resolved). Automatic hides them only while that is proven not to happen: video came to a device from Google's servers in the last 7 days, and every device that knocked at the refused cache since the last change has also gone to Google's servers; a device that keeps knocking without going there gets the names back at once (and the cache switch gives it the cache)."
+msgstr "Пока все устройства без кэша, DNS роутера отвечает «нет такого имени» для серверов кэша провайдера, и плеер сразу бросает кэш вместо того, чтобы 1-4 секунды ждать отказа. Измерено только у одного провайдера. Где плееру некуда уйти, видео не загрузится вовсе (браузер пишет, что имя не найдено). «Авто» скрывает имена только пока доказано, что этого не будет: за последние 7 дней видео приходило на устройство с серверов Google, и каждое устройство, стучавшееся в отклонённый кэш после последнего изменения, тоже ушло на серверы Google; устройство, которое стучится и не уходит туда, сразу получает имена обратно (а переключатель кэша отдаёт ему кэш)."
+
+msgid "Automatic also measures the gain first: with the names resolved it counts how often the cache is refused (1-4 seconds for the player each time) over 30 video connections; 6 refusals or more = hidden for a week, fewer = not hidden; then it measures again."
+msgstr "«Авто» сначала измеряет пользу: при доступных именах считает, как часто кэш отклоняется (каждый раз это 1-4 секунды для плеера), на 30 видеосоединений; 6 отказов и больше = скрыть на неделю, меньше = не скрывать; затем замер повторяется."
+
+msgid "Measured: the cache was refused %d times in %d video connections. The names are resolved again for a new measurement on %s."
+msgstr "Измерено: кэш отклонён %d раз на %d видеосоединений. Имена снова станут доступны для нового замера %s."
+
+msgid "The code of the last update is not in use yet: zapret2 did not restart (%s). The router tries again by itself; \"Restart\" on the Service tab does it now."
+msgstr "Код последнего обновления ещё не работает: zapret2 не перезапустился (%s). Роутер повторит попытку сам; кнопка «Перезапустить» на вкладке «Служба» сделает это сразу."
+
+msgid "It starts between 04:00 and 05:00: starting it restarts zapret2."
+msgstr "Запустится между 04:00 и 05:00: запуск перезапускает zapret2."
+
+msgid "Quick end of cut handshakes"
+msgstr "Быстрое завершение оборванных рукопожатий"
+
+msgid "On the video servers filtered by address the server often acknowledges the ClientHello and its answer never comes: a player waits 5 seconds. The watcher (one more nfqws2, it restarts zapret2 when it starts or stops) ends such a handshake after 1.5 seconds, so the player tries again at once. It watches every device but the excluded ones and decides nothing by itself; it only switches itself off when the firmware takes the answers past it."
+msgstr "На видеосерверах, фильтруемых по адресу, сервер часто подтверждает ClientHello, а ответа так и нет: плеер ждёт 5 секунд. Наблюдатель (ещё один nfqws2; при его запуске и остановке zapret2 перезапускается) обрывает такое рукопожатие через 1,5 секунды, и плеер сразу пробует снова. Он следит за всеми устройствами, кроме исключённых, и сам ничего не решает; только отключается сам, когда прошивка проводит ответы мимо него."
+
+msgid "It measures itself: after 20 ended handshakes without one repeat that got an answer it stops ending them until zapret2 restarts."
+msgstr "Измеряет себя само: после 20 оборванных рукопожатий, ни один повтор которых не получил ответа, перестаёт обрывать до перезапуска zapret2."
+
+msgid "Blind: the answers of the servers go past the firewall (hardware NAT or offloading) - it switches itself off."
+msgstr "Вслепую: ответы серверов идут мимо брандмауэра (аппаратный NAT или ускорение) - выключается само."
+
+msgid "Small window"
+msgstr "Маленькое окно"
+
+msgid "A part of the quick end: the first packets of a device to these servers announce a receive window of 2 bytes (and no window scaling), so the filter sees too little of the server's answer to tell it is TLS. When on, it is tested on the first 40 connections (half with it, half without) and used only when it helped."
+msgstr "Часть быстрого завершения: первые пакеты устройства к этим серверам объявляют окно приёма 2 байта (и без масштабирования окна), поэтому фильтр видит слишком мало из ответа сервера, чтобы распознать TLS. Во вкл. состоянии проверяется на первых 40 соединениях (половина с ним, половина без) и используется, только если помогло."
+
+msgid "Window scaling, a part of it: the first packet keeps window scaling with a scale of 1 (still 2 bytes until the server answers), then the router rewrites every window the device announces to what it means at that scale, so a connection gets up to about 22 Mbit/s instead of 11. It is tested on video connections (half with it, half without) and stays only when the first 8 seconds bring at least a quarter more data with the servers answering as often; not used with flow offloading. Off: neither is used. Switching it while the quick end runs restarts zapret2; \"Test the small window again\" tests both again."
+msgstr "Масштабирование окна, его часть: первый пакет сохраняет масштабирование окна с множителем 1 (по-прежнему 2 байта, пока сервер не ответит), затем роутер переписывает каждое окно, которое объявляет устройство, в его значение при этом множителе, и соединение получает до 22 Мбит/с вместо 11. Проверяется на видеосоединениях (половина с ним, половина без) и остаётся, только если первые 8 секунд дают хотя бы на четверть больше данных, а серверы отвечают не реже; при ускорении потоков не используется. Выкл.: не используется ни то, ни другое. Переключение при работающем быстром завершении перезапускает zapret2; «Проверить маленькое окно заново» проверяет заново оба."
+
+msgid "Test the small window again"
+msgstr "Проверить маленькое окно заново"
+
+msgid "Off: a connection that gets no answer waits until the player gives it up (about 5 seconds)."
+msgstr "Выкл: соединение без ответа ждёт, пока плеер сам его не бросит (около 5 секунд)."
+
+msgid "On, but the watcher is off: it works with the watcher."
+msgstr "Вкл, но наблюдатель выключен: работает только вместе с ним."
+
+msgid "It switched itself off until zapret2 restarts: %d silent connections refused and no device got data after one."
+msgstr "Отключилось само до перезапуска zapret2: отклонено %d молчащих соединений, и ни после одного устройство не получило данные."
+
+msgid "On. Silent connections refused: %d; data came to the device within 4 seconds after one: %d times."
+msgstr "Вкл. Отклонено молчащих соединений: %d; данные пришли устройству в течение 4 секунд после отказа: %d раз."
+
+msgid "Quick end of a silent connection"
+msgstr "Быстрый отказ молчащему соединению"
+
+msgid "A part of the quick end. Some connections to the video servers filtered by address get no answer at all (it depends on the source port and the server): the player waits about 5 seconds, gives the request up and repeats it on a new connection, which usually answers. When on, the watcher refuses such a connection for the device after 0.35 seconds without an answer (an answer normally comes in 0.05), so the repeat starts in 1-2 seconds. Only these servers; it switches itself off when 20 refusals brought no data after any of them. Switching it restarts zapret2."
+msgstr "Часть быстрого завершения. Некоторые соединения с видеосерверами, фильтруемыми по адресу, не получают вообще никакого ответа (зависит от исходного порта и сервера): плеер ждёт около 5 секунд, бросает запрос и повторяет его на новом соединении, которое обычно отвечает. Когда включено, наблюдатель отклоняет такое соединение для устройства через 0,35 секунды без ответа (обычно ответ приходит за 0,05), и повтор начинается через 1–2 секунды. Только для этих серверов; отключается само, если 20 отказов не привели к данным ни после одного из них. Переключение перезапускает zapret2."
+
+msgid "On: it runs now."
+msgstr "Вкл.: идёт сейчас."
+
+msgid "On. The last one %s: %s."
+msgstr "Вкл. Последняя %s: %s."
+
+msgid "%d findings need attention (the Diagnostics tab)"
+msgstr "требуют внимания: %d (вкладка «Диагностика»)"
+
+msgid "nothing that needs attention"
+msgstr "ничего, что требует внимания"
+
+msgid "On: it runs a minute after zapret2 starts."
+msgstr "Вкл.: запускается через минуту после старта zapret2."
+
+msgid "YouTube check after a restart"
+msgstr "Проверка YouTube после перезапуска"
+
+msgid "A minute after zapret2 starts (a restart, a boot) the router runs the YouTube check of the Diagnostics tab by itself, once a day at most, when no strategy selection, Blockcheck or other YouTube check runs. It finds the servers the switches above act on; its findings are shown on the Diagnostics tab until a check of yours replaces them."
+msgstr "Через минуту после старта zapret2 (перезапуск, загрузка) роутер сам запускает проверку YouTube с вкладки «Диагностика», не чаще раза в сутки и только если не идут подбор стратегии, Blockcheck или другая проверка YouTube. Она находит серверы, на которые действуют переключатели выше; её находки показываются на вкладке «Диагностика», пока их не заменит ваша проверка."
+
+msgid "since the last change: %d new connections to the cache (%d carried data), %d to Google (%d carried data), %d refused"
+msgstr "с последнего изменения: новых соединений к кэшу %d (с данными %d), к Google %d (с данными %d), отказов %d"
+
+msgid "no YouTube traffic since the last change"
+msgstr "с последнего изменения трафика YouTube не было"
+
+msgid "without cache"
+msgstr "без кэша"
+
+msgid "with cache"
+msgstr "с кэшем"
+
+msgid "watched %d, ended %d, it came back after %d"
+msgstr "под наблюдением %d, оборвано %d, вернулось после %d"
+
+msgid "excluded"
+msgstr "исключено"
+
+msgid "Include"
+msgstr "Включить"
+
+msgid "Exclude"
+msgstr "Исключить"
+
+msgid "Device"
+msgstr "Устройство"
+
+msgid "Quick end"
+msgstr "Быстрое завершение"
+
+msgid "The cache decides by itself per device; put a device on or off here only when you want it so (\"Auto\" gives it back). An excluded device is not watched by the quick end."
+msgstr "Кэш решает сам для каждого устройства; включайте или выключайте устройство здесь только когда сами этого хотите («Авто» возвращает автоматику). За исключённым устройством быстрое завершение не наблюдает."
+
+msgid "No device has watched YouTube yet."
+msgstr "YouTube ещё не смотрело ни одно устройство."
+
+msgid "Other devices (%d): no YouTube traffic"
+msgstr "Другие устройства (%d): без трафика YouTube"
+
+msgid "By hand, per device"
+msgstr "Вручную, по устройствам"
+
+msgid "zapret2 restarts to test the small window again (a few seconds without bypass for everybody). Go on?"
+msgstr "zapret2 перезапустится, чтобы заново проверить маленькое окно (несколько секунд без обхода для всех). Продолжить?"
+
+msgid "zapret2 may restart now (a few seconds without bypass for everybody). Go on?"
+msgstr "zapret2 может перезапуститься сейчас (несколько секунд без обхода для всех). Продолжить?"
+
+msgid "Refresh"
+msgstr "Обновить"
+
+msgid "The cache switch decides per device by itself (Auto); the quick end watches every device but the excluded ones. The numbers per device are in the tooltips and in the router's log (logread)."
+msgstr "Переключатель кэша сам решает для каждого устройства (Авто); быстрое завершение наблюдает за всеми устройствами, кроме исключённых. Числа по устройствам - в подсказках и в журнале роутера (logread)."
+
+msgid "The servers these switches act on are found by the YouTube check on the Diagnostics tab."
+msgstr "Серверы, на которые действуют эти переключатели, находит проверка YouTube на вкладке Диагностика."
+
+msgid "Zapret2"
+msgstr "Zapret2"
+

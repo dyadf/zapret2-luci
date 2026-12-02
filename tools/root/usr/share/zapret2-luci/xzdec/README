@@ -1,0 +1,5 @@
+xzdec.<cpu>: XZ Embedded v2024-12-30 (https://github.com/tukaani-project/xz-embedded,
+0BSD licence), userspace/xzminidec.c built statically with zig cc (musl):
+stdin -> stdout, LZMA2 dictionary up to 64 MiB, CRC32/CRC64 (other checks
+skipped), BCJ filters. Built by contrib/build-xzdec.sh. At install the first
+one of "order" that unpacks test.xz goes to /opt/zapret2-luci/xzdec.

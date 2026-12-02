@@ -1,0 +1,35 @@
+#!/bin/sh
+
+LUCI_DIR=/usr/libexec/zapret2-luci
+ZAPRET_BASE=/opt/zapret2
+
+[ -f "$LUCI_DIR/comfunc.sh" ] || exit 0
+
+if [ -x "$LUCI_DIR/update-pkg.sh" ]; then
+	mode=-f
+	[ -x "$ZAPRET_BASE/nfq2/nfqws2" ] && mode=-n
+	for f in /usr/share/zapret2-luci/bundle/zapret2-v*-openwrt-embedded.tar.gz; do
+		[ -s "$f" ] || continue
+		"$LUCI_DIR/update-pkg.sh" -u "$f" $mode > /tmp/zapret2.d/bundle-install.log 2>&1
+		break
+	done
+fi
+
+mkdir -p $ZAPRET_BASE/ipset
+chmod 644 $ZAPRET_BASE/ipset/zapret-hosts-ext.txt 2>/dev/null
+
+for fn in zapret-hosts-google.txt zapret-hosts-auto.txt zapret-hosts-user.txt \
+          zapret-hosts-user-exclude.txt zapret-ip-exclude.txt \
+          zapret-ip-user.txt zapret-ip-user-exclude.txt \
+          cust1.txt cust2.txt cust3.txt cust4.txt ; do
+	[ -f "$ZAPRET_BASE/ipset/$fn" ] || touch "$ZAPRET_BASE/ipset/$fn"
+done
+
+mkdir -p $ZAPRET_BASE/init.d/openwrt/custom.d
+
+[ -x "$LUCI_DIR/renew-cfg.sh" ] && $LUCI_DIR/renew-cfg.sh
+
+rm -f /tmp/luci-index* 2>/dev/null
+rm -rf /tmp/luci-modulecache/ 2>/dev/null
+
+exit 0

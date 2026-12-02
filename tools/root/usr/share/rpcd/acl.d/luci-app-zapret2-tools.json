@@ -1,0 +1,16 @@
+{
+	"luci-app-zapret2-tools": {
+		"description": "Grant access to the zapret2 strategy tools (catalogs, autotune, blockcheck, diagnostics)",
+		"read": {
+			"file": {
+				"/etc/zapret2-luci/catalog-ext*": [ "read" ],
+				"/usr/libexec/zapret2-luci/diag.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/blockcheck.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/autotune.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/catalog.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/lite.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/curl-h3.sh*": [ "exec" ]
+			}
+		}
+	}
+}

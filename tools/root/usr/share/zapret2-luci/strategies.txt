@@ -1,0 +1,157 @@
+# Catalog of ready-made strategies for the automatic selection (autotune.sh,
+# source "catalog"): no blockcheck2 run, zapret2 keeps working for the network.
+#
+# Format: <kind>|<technique>|<profile actions>
+#   kind       tls (general TLS and Google profiles), quic, voice (Discord
+#              voice, the first packet of a voice session; measured with voiceprobe.uc)
+#              or vtls (the Discord voice gateway, TLS on 2053-8443)
+#   technique  group used to pick a varied subset: quick = the first entry of
+#              every technique, standard = the first three, force = all
+#   actions    what replaces --payload/--lua-desync/--in-range/--out-range of
+#              the profile; filters and hostlists of the profile stay
+#
+# Rules this file follows (checked by the test suite with the real nfqws2):
+#   * only functions of the stock zapret-lib/zapret-antidpi and the built-in
+#     blobs fake_default_tls / fake_default_quic (or inline 0x... blobs):
+#     a catalog entry must start on any zapret2 install;
+#   * no phase-zero techniques (syndata, oob, wssize, synack): the profiles
+#     they would land in carry a hostlist or hostlist-exclude, and such a
+#     profile is only chosen once the hostname is known - after the SYN.
+#     wssize also slows every connection down;
+#   * TTL fakes use autottl, not a fixed TTL: a fixed one is right for one path
+#     length only;
+#   * entries are ordered inside a technique from the most to the least likely
+#     on TSPU-style DPI, so the quick set gets the best of every technique.
+
+# --- fake host inside a split ClientHello ------------------------------------
+tls|hostfake|--payload=tls_client_hello --lua-desync=hostfakesplit:host=google.com:midhost=midsld:tcp_ack=-66000:tcp_ts_up:tls_mod=rnd,dupsid:badsum
+tls|hostfake|--payload=tls_client_hello --lua-desync=hostfakesplit:host=google.com:tcp_md5
+tls|hostfake|--payload=tls_client_hello --lua-desync=hostfakesplit:nofake2:host=google.com:tcp_ts=-66000:badsum:tcp_md5
+tls|hostfake|--payload=tls_client_hello --lua-desync=hostfakesplit:host=google.com:midhost=midsld:tcp_md5
+tls|hostfake|--payload=tls_client_hello --lua-desync=hostfakesplit:host=rzd.ru:midhost=midsld:tcp_ack=-66000:tcp_ts_up
+tls|hostfake|--payload=tls_client_hello --lua-desync=hostfakesplit:host=google.com:disorder_after:tcp_md5
+tls|hostfake|--payload=tls_client_hello --lua-desync=hostfakesplit:host=google.com:ip_autottl=-2,3-20
+
+# --- separate fake + reverse-order split -------------------------------------
+tls|fake+disorder|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5 --lua-desync=multidisorder:pos=1,midsld
+tls|fake+disorder|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_ack=-66000:tcp_ts_up --lua-desync=multidisorder:pos=1,midsld
+tls|fake+disorder|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_seq=-10000:repeats=6 --lua-desync=multidisorder:pos=1,midsld
+tls|fake+disorder|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:badsum --lua-desync=multidisorder:pos=midsld
+tls|fake+disorder|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:ip_autottl=-2,3-20 --lua-desync=multidisorder:pos=1,midsld
+
+# --- separate fake + split in order -------------------------------------------
+tls|fake+split|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5 --lua-desync=multisplit:pos=1,midsld
+tls|fake+split|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_ack=-66000:tcp_ts_up --lua-desync=multisplit:pos=2
+tls|fake+split|--payload=tls_client_hello --lua-desync=fake:blob=0x00000000:tcp_md5 --lua-desync=multisplit:pos=1,midsld
+tls|fake+split|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_ts=-1000 --lua-desync=multisplit:pos=sniext+1
+
+# --- fake only ------------------------------------------------------------------
+tls|fake|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5
+tls|fake|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_ack=-66000:tcp_ts_up
+tls|fake|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,rndsni:tcp_md5:repeats=6
+tls|fake|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:badsum
+tls|fake|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=-3000
+tls|fake|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_seq=1000000
+tls|fake|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_ts=-1000
+tls|fake|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:ip_autottl=-1,3-20
+tls|fake|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:ip_autottl=-3,3-20
+
+# --- split with a same-size fake around every part -----------------------------
+tls|faked|--payload=tls_client_hello --lua-desync=fakedsplit:pos=midsld:tcp_md5
+tls|faked|--payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5
+tls|faked|--payload=tls_client_hello --lua-desync=fakedsplit:pos=1:tcp_ack=-66000:tcp_ts_up
+tls|faked|--payload=tls_client_hello --lua-desync=fakeddisorder:pos=1:tcp_ack=-66000:tcp_ts_up
+tls|faked|--payload=tls_client_hello --lua-desync=fakedsplit:pos=midsld:badsum
+tls|faked|--payload=tls_client_hello --lua-desync=fakeddisorder:pos=sniext+1:tcp_ts=-1000
+
+# --- reverse-order split, no fakes ------------------------------------------------
+tls|disorder|--payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld
+tls|disorder|--payload=tls_client_hello --lua-desync=multidisorder:pos=midsld
+tls|disorder|--payload=tls_client_hello --lua-desync=multidisorder:pos=1,sniext+1,host+1,midsld-2,midsld,midsld+2,endhost-1
+tls|disorder|--payload=tls_client_hello --lua-desync=multidisorder:pos=2
+tls|disorder|--payload=tls_client_hello --lua-desync=multidisorder:pos=sniext+1
+tls|disorder|--payload=tls_client_hello --lua-desync=multidisorder:pos=host+1
+
+# --- split in order, no fakes --------------------------------------------------------
+tls|split|--payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld
+tls|split|--payload=tls_client_hello --lua-desync=multisplit:pos=2
+tls|split|--payload=tls_client_hello --lua-desync=multisplit:pos=1,sniext+1,host+1,midsld-2,midsld,midsld+2,endhost-1
+tls|split|--payload=tls_client_hello --lua-desync=multisplit:pos=1
+tls|split|--payload=tls_client_hello --lua-desync=multisplit:pos=sniext+1
+tls|split|--payload=tls_client_hello --lua-desync=multisplit:pos=sniext+4
+tls|split|--payload=tls_client_hello --lua-desync=multisplit:pos=host+1
+tls|split|--payload=tls_client_hello --lua-desync=multisplit:pos=midsld
+tls|split|--payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld,1220
+
+# --- hidden fake through a sequence overlap -----------------------------------------
+tls|seqovl|--payload=tls_client_hello --lua-desync=multisplit:pos=10:seqovl=1
+tls|seqovl|--payload=tls_client_hello --lua-desync=multisplit:pos=10,midsld:seqovl=1
+tls|seqovl|--payload=tls_client_hello --lua-desync=tcpseg:pos=0,-1:seqovl=1 --lua-desync=drop
+tls|seqovl|--payload=tls_client_hello --lua-desync=multisplit:pos=10:seqovl=#fake_default_tls:seqovl_pattern=fake_default_tls
+tls|seqovl|--payload=tls_client_hello --lua-desync=multisplit:pos=10,sniext+1:seqovl=1
+tls|seqovl|--payload=tls_client_hello --lua-desync=multidisorder:pos=midsld:seqovl=midsld-1
+tls|seqovl|--payload=tls_client_hello --lua-desync=multidisorder:pos=host+2:seqovl=host+1
+
+
+# --- found in the zapret2 code, never tried by blockcheck2 --------------------
+# ipfrag is a send option of every function (rawsend_dissect_ipfrag): the
+# ClientHello leaves as 2 IP fragments, SNI in the second one, optionally the
+# second fragment first (ipfrag_disorder). Position = from the TCP header,
+# multiple of 8 (40 = header with timestamps + 8 bytes of TLS).
+tls|ipfrag|--payload=tls_client_hello --lua-desync=send:ipfrag:ipfrag_pos_tcp=40:ipfrag_disorder --lua-desync=drop
+tls|ipfrag|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:repeats=4 --lua-desync=send:ipfrag:ipfrag_pos_tcp=40 --lua-desync=drop
+tls|ipfrag|--payload=tls_client_hello --lua-desync=send:ipfrag:ipfrag_pos_tcp=32 --lua-desync=drop
+tls|ipfrag|--payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld:ipfrag:ipfrag_pos_tcp=32:ipfrag_disorder
+# rst: a RST the server ignores (fooling) that resets the flow state of DPI
+# before the ClientHello
+tls|fake-rst|--payload=tls_client_hello --lua-desync=rst:tcp_md5 --lua-desync=multisplit:pos=1,midsld
+tls|fake-rst|--payload=tls_client_hello --lua-desync=rst:rstack:badsum --lua-desync=multidisorder:pos=1,midsld
+tls|fake-rst|--payload=tls_client_hello --lua-desync=rst:tcp_md5 --lua-desync=fake:blob=fake_default_tls:tcp_md5:repeats=4 --lua-desync=multisplit:pos=2,midsld
+# the fake is the real ClientHello cloned (same fingerprint) with another or
+# no SNI: DPI cannot tell it from the real one by its layout
+tls|clone-fake|--payload=tls_client_hello --lua-desync=tls_client_hello_clone:blob=chclone:sni_del:sni_first=www.google.com:fallback=fake_default_tls --lua-desync=fake:blob=chclone:tcp_md5:repeats=4 --lua-desync=multisplit:pos=1,midsld
+tls|clone-fake|--payload=tls_client_hello --lua-desync=tls_client_hello_clone:blob=chclone:sni_del:sni_first=vk.com:fallback=fake_default_tls --lua-desync=fake:blob=chclone:tcp_ack=-66000:tcp_ts_up:repeats=4 --lua-desync=multidisorder:pos=1,midsld
+tls|clone-fake|--payload=tls_client_hello --lua-desync=tls_client_hello_clone:blob=chclone:sni_del_ext:fallback=fake_default_tls --lua-desync=fake:blob=chclone:badsum:repeats=4 --lua-desync=multisplit:pos=1,sniext+1
+# send:delay: the real ClientHello is held back and sent after the fakes by
+# a timer (DPI that inspects a short window after the first data)
+tls|delayed|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:repeats=6 --lua-desync=send:delay=150 --lua-desync=drop
+tls|delayed|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:repeats=4 --lua-desync=multisplit:pos=1,midsld:nodrop:blob=fake_default_tls:tcp_md5 --lua-desync=send:delay=80 --lua-desync=drop
+# nfqws1 segment order (multidisorder_legacy), not in the blockcheck2 scans
+tls|disorder-legacy|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:repeats=4 --lua-desync=multidisorder_legacy:pos=1,midsld
+tls|disorder-legacy|--payload=tls_client_hello --lua-desync=multidisorder_legacy:pos=2,sniext+1
+
+# --- QUIC (HTTP/3) ---------------------------------------------------------------------
+quic|fake|--payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=11
+quic|fake|--payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=6
+quic|fake|--payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=20
+quic|fake|--payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=2
+quic|fake|--payload=quic_initial --lua-desync=fake:blob=0x00000000000000000000000000000000:repeats=6
+quic|fake-fool|--payload=quic_initial --lua-desync=fake:blob=fake_default_quic:badsum:repeats=6
+quic|fake-fool|--payload=quic_initial --lua-desync=fake:blob=fake_default_quic:ip_autottl=-2,3-20:repeats=6
+quic|len|--payload=quic_initial --lua-desync=udplen:increment=2
+quic|len|--payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=6 --lua-desync=udplen:increment=2
+quic|len|--payload=quic_initial --lua-desync=udplen:increment=8
+quic|ipfrag|--payload=quic_initial --lua-desync=send:ipfrag:ipfrag_pos_udp=8 --lua-desync=drop
+quic|ipfrag|--payload=quic_initial --lua-desync=fake:blob=fake_default_quic:repeats=6 --lua-desync=send:ipfrag:ipfrag_pos_udp=16 --lua-desync=drop
+quic|ipfrag|--payload=quic_initial --lua-desync=send:ipfrag:ipfrag_pos_udp=32 --lua-desync=drop
+quic|ipfrag|--payload=quic_initial --lua-desync=send:ipfrag:ipfrag_pos_udp=16:ipfrag_disorder --lua-desync=drop
+voice|fake|--payload=discord_ip_discovery,stun --lua-desync=fake:blob=0x000100002112a4426a6b6c6d6e6f707172737475:repeats=6
+voice|fake|--payload=discord_ip_discovery,stun --lua-desync=fake:blob=0x00000000000000000000000000000000:repeats=6
+voice|fake|--payload=discord_ip_discovery,stun --lua-desync=fake:blob=fake_default_quic:repeats=6
+voice|fake|--payload=discord_ip_discovery,stun --lua-desync=fake:blob=0x000100002112a4426a6b6c6d6e6f707172737475:repeats=11
+voice|fake|--payload=discord_ip_discovery,stun --lua-desync=fake:blob=0x00:repeats=4
+voice|fake-ttl|--payload=discord_ip_discovery,stun --lua-desync=fake:blob=0x000100002112a4426a6b6c6d6e6f707172737475:ip_autottl=-2,3-20:repeats=6
+voice|fake-ttl|--payload=discord_ip_discovery,stun --lua-desync=fake:blob=0x00000000000000000000000000000000:ip_ttl=4:repeats=6
+voice|ipfrag|--payload=discord_ip_discovery,stun --lua-desync=send:ipfrag:ipfrag_pos_udp=8 --lua-desync=drop
+vtls|split|--payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld
+vtls|split|--payload=tls_client_hello --lua-desync=multisplit:pos=10:seqovl=1
+vtls|split|--payload=tls_client_hello --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=fake_default_tls
+vtls|fakedsplit|--payload=tls_client_hello --lua-desync=fakedsplit:pos=midsld:tcp_md5
+vtls|fakedsplit|--payload=tls_client_hello --lua-desync=fakeddisorder:pos=midsld:tcp_md5
+vtls|rst+split|--payload=tls_client_hello --lua-desync=rst:tcp_md5 --lua-desync=multisplit:pos=1,midsld
+vtls|fake+split|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_ts=-600000:repeats=8 --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=fake_default_tls
+vtls|fake+split|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_ts=-600000:repeats=6 --lua-desync=multisplit:pos=1,midsld
+vtls|fake+split|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:badsum:repeats=6 --lua-desync=multisplit:pos=1,midsld
+vtls|fake+disorder|--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tls_mod=rnd,dupsid,sni=www.google.com:tcp_seq=-10000:repeats=11 --lua-desync=multidisorder:pos=1,midsld
+vtls|hostfake|--payload=tls_client_hello --lua-desync=hostfakesplit:host=www.google.com:tcp_ts=-600000:repeats=4
+vtls|clone|--payload=tls_client_hello --lua-desync=tls_client_hello_clone:blob=chclone:sni_del:sni_first=www.google.com:fallback=fake_default_tls --lua-desync=fake:blob=chclone:tcp_ts=-600000:repeats=8 --lua-desync=multisplit:pos=1:seqovl=681:seqovl_pattern=chclone

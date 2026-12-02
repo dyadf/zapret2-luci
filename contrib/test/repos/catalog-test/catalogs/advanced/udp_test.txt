@@ -1,0 +1,17 @@
+[quic_good]
+name = fake quic google
+label = recommended
+--lua-desync=fake:blob=quic_google:repeats=6
+
+[quic_tcpfunc]
+name = tcp function on quic
+--lua-desync=multisplit:pos=1
+
+[quic_good2]
+name = udplen
+--payload=quic_initial
+--lua-desync=udplen:increment=4
+
+[quic_ipfrag_drop]
+--lua-desync=send:ipfrag:ipfrag_pos_udp=24
+--lua-desync=drop

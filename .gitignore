@@ -1,0 +1,7 @@
+dist/
+dist-next/
+dist-sig/
+.sdk/
+contrib/test/cache/
+__pycache__/
+*.pyc

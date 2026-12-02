@@ -1,0 +1,20 @@
+# test fixture for hostlist-ext.sh: every supported format plus junk
+! adblock comment
+; ini comment
+Example.COM
+sub.example.com
+deep.sub.example.com
+||adguard.rule.io^$third-party
+||blocked.site^
+@@||allowed.com^
+*.wild.net
+.dot.net
+https://www.url.host:8443/path?x=1
+^exact.ru
+1.2.3.4
+10.0.0.0/8
+2001:db8::1
+singlelabel
+a.com,b.com
+trail.com # trailing note
+bad_domain-.com

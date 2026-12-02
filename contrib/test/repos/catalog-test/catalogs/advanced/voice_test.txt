@@ -1,0 +1,8 @@
+[voice_good]
+name = fake zeros for STUN and Discord IP Discovery
+label = recommended
+--lua-desync=fake:blob=0x00:repeats=6
+
+[voice_tcpfunc]
+name = tcp function on voice
+--lua-desync=multisplit:pos=1

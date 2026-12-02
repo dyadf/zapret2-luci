@@ -1,0 +1,46 @@
+{
+	"admin/services/zapret2": {
+		"title": "Zapret2",
+		"order": 62,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-zapret2"
+			],
+			"fs": {
+				"/usr/libexec/zapret2-luci/sync_config.sh": "executable",
+				"/usr/libexec/zapret2-luci/restore-def-cfg.sh": "executable",
+				"/etc/init.d/zapret2": "executable"
+			},
+			"uci": {
+				"zapret2": true
+			}
+		}
+	},
+	"admin/services/zapret2/service": {
+		"title": "Service",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "zapret2/service"
+		}
+	},
+	"admin/services/zapret2/settings": {
+		"title": "Settings",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "zapret2/settings"
+		}
+	},
+	"admin/services/zapret2/dmnlog": {
+		"title": "Log Viewer",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "zapret2/dmnlog"
+		}
+	}
+}

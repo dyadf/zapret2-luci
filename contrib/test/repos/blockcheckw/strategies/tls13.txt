@@ -1,0 +1,5 @@
+--payload=tls_client_hello --lua-desync=tcpseg:pos=0,midsld:ip_id=rnd:repeats=3
+--lua-init=@/tmp/evil.lua --payload=tls_client_hello --lua-desync=multisplit:pos=7
+--payload=tls_client_hello --lua-desync=syndata:blob=fake_default_tls
+--payload=tls_client_hello --lua-desync=luaexec:code=desync.x=1
+--payload=tls_client_hello --lua-desync=fake:blob=fake_default_tls:tcp_md5:repeats=3 --lua-desync=multisplit:pos=sniext+1

@@ -1,0 +1,45 @@
+{
+	"luci-app-zapret2": {
+		"description": "Grant access to zapret2 procedures",
+		"read": {
+			"cgi-io": [ "exec" ],
+			"file": {
+				"/opt/zapret2/config": [ "read" ],
+				"/opt/zapret2/.zapret2-version": [ "read" ],
+				"/opt/zapret2/ipset/*": [ "read" ],
+				"/opt/zapret2/init.d/openwrt/custom.d/*": [ "read" ],
+				"/tmp/zapret2*": [ "read" ],
+				"/etc/zapret2-luci/ui-prefs.json": [ "read" ],
+				"/etc/init.d/zapret2*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/ui-helper.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/script-exec.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/sync_config.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/restore-def-cfg.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/renew-cfg.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/update-pkg.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/autoupdate.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/selfupdate.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/check-opt.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/safe-apply.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/customd.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/status-info.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/hostlist-ext.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/devices.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/podkop-kill.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/uninstall.sh*": [ "exec" ]
+			},
+			"uci": [ "zapret2", "network" ],
+			"ubus": {
+				"luci": [ "getInitList" ],
+				"service": [ "list" ]
+			}
+		},
+		"write": {
+			"file": {
+				"/etc/zapret2-luci/ui-prefs.json": [ "write" ],
+				"/tmp/zapret2.d/optcheck.txt": [ "write" ]
+			},
+			"uci": [ "zapret2" ]
+		}
+	}
+}
