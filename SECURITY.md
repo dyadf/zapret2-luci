@@ -8,7 +8,7 @@ Only the latest release is supported. Routers with the plugin's own update switc
 
 Every release carries `sha256sums` and its signature `sha256sums.sig` (usign / signify, Ed25519). The public key is
 `root/usr/libexec/zapret2-luci/release.pub` in this repository and in every package; the plugin's own update installs
-nothing that is not on a list signed with it. To check by hand: `usign -V -m sha256sums -x sha256sums.sig -p release.pub`.
+nothing that is not on a list signed with it or with the spare key next to it (`release2.pub`). To check by hand: `usign -V -m sha256sums -x sha256sums.sig -p release.pub`.
 
 ## Reporting a vulnerability
 

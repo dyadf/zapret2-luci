@@ -80,6 +80,9 @@ run()
 		[ -n "$list" ] && { echo "removing:$list"; pkg_remove $list 2>&1; }
 	fi
 	rm -f /tmp/luci-index* 2>/dev/null; rm -rf /tmp/luci-modulecache 2>/dev/null
+	for f in /tmp/zapret2.d/* /tmp/zapret2.d/.moved; do
+		case "$f" in */uninstall.log|*/un) ;; *) rm -rf "$f" ;; esac
+	done
 	echo "### done"
 }
 

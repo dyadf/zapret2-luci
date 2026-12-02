@@ -988,6 +988,9 @@ msgstr "это последний выпуск, проверено %s"
 msgid "the release list is not available (%s)"
 msgstr "список выпусков недоступен (%s)"
 
+msgid "TEST MODE: releases are taken from %s"
+msgstr "ТЕСТОВЫЙ РЕЖИМ: выпуски берутся с %s"
+
 msgid "not installed by itself: %s (taken back before)"
 msgstr "сам не ставится: %s (уже был возвращён назад)"
 

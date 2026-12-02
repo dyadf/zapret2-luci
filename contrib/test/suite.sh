@@ -3112,6 +3112,9 @@ SUMODE=$(ls -ldn /tmp/zapret2.d/su | cut -c1-10)
 rm -rf /tmp/zapret2.d/su; ln -s /etc /tmp/zapret2.d/su; $SU status > /dev/null 2>&1; SUL=$( [ -L /tmp/zapret2.d/su ] && echo link || ls -ldn /tmp/zapret2.d/su | cut -c1-10 )
 echo "    wrong checksum rc $rc6, no file rc $rc7, selection running rc $rc8; no signature rc $rc6b, a changed list rc $rc6c, signed with another key rc $rc6d; the work directory $SUMODE, in place of a link: $SUL"
 check "selfupdate: a release without a signature, one whose signed list was changed and one signed with another key than the plugin's are not installed" "[ $rc6b = 35 ] && [ $rc6c = 35 ] && [ $rc6d = 35 ] && grep -q 'not signed with the key of this plugin' /tmp/su6d.log && [ \"\$(su_inst)\" = $SUC ]"
+printf '%s\n' 'SU_API=http://127.0.0.1:8099/self/cur' 'SU_DL=http://127.0.0.1:8099/self/cur/dl' 'SU_PUB=/usr/libexec/zapret2-luci/release.pub' 'SU_PUB2=/tmp/su-test.pub' > /etc/zapret2-luci/selfupdate.test
+ST1=$( $SU status | grep -c '^test|on|http://127.0.0.1:8099/self/cur$' ); $SU run v$SUC > /tmp/su6f.log 2>&1; rc6f=$?; rm -f /etc/zapret2-luci/selfupdate.test; ST2=$( $SU status | grep -c '^test|' )
+check "selfupdate: a release signed with the second key of the package is accepted; a test setup shows in the status" "[ $rc6f = 0 ] && grep -q 'is installed already' /tmp/su6f.log && [ $ST1 = 1 ] && [ $ST2 = 0 ]"
 check "selfupdate: the address of the releases cannot be given through the environment; its files live in a directory only root can enter, a link in its place is replaced" "! grep -q '^check|[0-9]*|$SUN|' /tmp/su6e.log && [ '$SUMODE' = 'drwx------' ] && [ '$SUL' = 'drwx------' ] && [ ! -e /etc/log ]"
 check "selfupdate: a file that does not match the checksum of the release is not installed, a release without the package file neither, nothing while a selection runs; nothing left in /tmp" "[ $rc6 = 34 ] && grep -q 'does not match the signed checksum' /tmp/su6.log && [ $rc7 = 31 ] && [ $rc8 = 11 ] && [ \"\$(su_inst)\" = $SUC ] && [ ! -e /tmp/zapret2.d/su/work ] && [ ! -e /tmp/zapret2.d/su/run ] && [ ! -e /tmp/zapret2.d/su/pid ]"
 SUBRK=v$SUN; su_as ok auto; rc9=$?; SUBRK=
@@ -3140,17 +3143,24 @@ bg_run /tmp/bgt.pid "touch /tmp/bgt.ok"
 ' $LUCI > /tmp/bgt.sh; chmod 755 /tmp/bgt.sh; rm -f /tmp/bgt.ok; /tmp/bgt.sh; sleep 1
 check "a job started in the background from a shell script really starts (start-stop-daemon by pid file: without one it finds the calling /bin/sh and refuses); no script starts one without a pid file" "[ -f /tmp/bgt.ok ] && ! grep -l 'start-stop-daemon -S -b -x /bin/sh' $LUCI/*.sh"
 ZM=$(ls -ldn /tmp/zapret2.d | awk '{ print $1 $3 }')
-mkdir -p /tmp/zm; : > /tmp/zapret2-old.one; : > /tmp/zapret2_old.two; : > /tmp/zapret2-fastfail.stat; ( . $LUCI/comfunc.sh; tmp_migrate )
+rm -f /tmp/zapret2.d/.moved; : > /tmp/zapret2-old.one; : > /tmp/zapret2_old.two; : > /tmp/zapret2-fastfail.stat
+: > /tmp/zapret2-old.other; chown 65534 /tmp/zapret2-old.other; ln -s /etc/passwd /tmp/zapret2-old.link; ( . $LUCI/comfunc.sh; tmp_migrate )
+ZX=$( ls -d /tmp/zapret2.d/old.other /tmp/zapret2.d/old.link 2>/dev/null | wc -l ); : > /tmp/zapret2-old.again; ( . $LUCI/comfunc.sh; tmp_migrate ); ZY=$( ls /tmp/zapret2.d/old.again 2>/dev/null | wc -l )
+rm -f /tmp/zapret2-old.other /tmp/zapret2-old.link /tmp/zapret2-old.again
 ZG=$( ls /tmp/zapret2.d/old.one /tmp/zapret2.d/old.two /tmp/zapret2-fastfail.stat 2>/dev/null | wc -l ); ZO=$( ls /tmp/zapret2-old.one /tmp/zapret2_old.two 2>/dev/null | wc -l )
 rm -f /tmp/zapret2.d/old.one /tmp/zapret2.d/old.two
 echo "    the directory of the scratch files: $ZM; moved from the old names $ZG, left behind $ZO"
 check "the scratch files of the scripts live in a directory of root that others cannot write to; files under the old names are moved into it at an install, the ones nfqws2 itself writes stay" "[ '$ZM' = drwxr-xr-x0 ] && [ $ZG = 3 ] && [ $ZO = 0 ]"
+check "the move of old scratch files takes only plain files of root (no link, no file of another user) and happens once" "[ $ZX = 0 ] && [ $ZY = 0 ]"
 ZE1=$( env -u Z2_ENV LITE_DIR=/tmp/zm-lite sh -c '. /usr/libexec/zapret2-luci/comfunc.sh; echo "[$LITE_DIR]"' )
 ZE2=$( LITE_DIR=/tmp/zm-lite sh -c '. /usr/libexec/zapret2-luci/comfunc.sh; echo "[$LITE_DIR]"' )
 ZE3=$( env -u Z2_ENV sh -c '. /usr/libexec/zapret2-luci/comfunc.sh; LITE_DIR=/tmp/zm-lite sh -c ". /usr/libexec/zapret2-luci/comfunc.sh; echo [\$LITE_DIR]"' )
 ZE4=$( Z2_ENV=wrong LITE_DIR=/tmp/zm-lite OTHERVAR_X=keep sh -c '. /usr/libexec/zapret2-luci/comfunc.sh; echo "[$LITE_DIR][$OTHERVAR_X]"' )
 echo "    a test variable from outside: '$ZE1'; with the key of the scripts: '$ZE2'; from a script to its child: '$ZE3'; with a wrong key: '$ZE4'; the key file: $(ls -ln /etc/zapret2-luci/.envtoken | cut -c1-10)"
 check "test variables given to a script from outside are dropped; the scripts pass them to their own children; other variables are left alone; the key is readable by root only" "[ '$ZE1' = '[]' ] && [ '$ZE2' = '[/tmp/zm-lite]' ] && [ '$ZE3' = '[/tmp/zm-lite]' ] && [ '$ZE4' = '[][keep]' ] && [ \"\$(ls -ln /etc/zapret2-luci/.envtoken | cut -c1-10)\" = '-rw-------' ]"
+printf 'on 9 10 4 10\n' > /tmp/ffl1; printf 'on 9 $(id) 4\n' > /tmp/ffl2; head -c 5000 /dev/zero | tr '\0' '1' > /tmp/ffl3; ln -sf /etc/passwd /tmp/ffl4
+FL=$( sh -c ". $LUCI/comfunc.sh; eval \"\$(sed -n '/^ff_line()/,/^}/p' $LUCI/diag.sh)\"; for f in 1 2 3 4; do ff_line /tmp/ffl\$f > /dev/null && printf y || printf n; done" ); rm -f /tmp/ffl1 /tmp/ffl2 /tmp/ffl3 /tmp/ffl4
+check "a verdict file written by nfqws2 is taken only as one short line of a word and numbers (not a link, not other text)" "[ '$FL' = ynnn ]"
 check "selfupdate: the suite goes on with the build under test" "[ \"\$(su_inst)\" = $SUC ] && $SU status | grep -q '^job|idle'"
 }
 

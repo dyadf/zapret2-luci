@@ -281,6 +281,7 @@ return baseclass.extend({
         } else if (chk) {
             out.push(_('the release list is not available (%s)').format(chk[2] || '?'));
         }
+        if (kv.test) out.push(_('TEST MODE: releases are taken from %s').format(kv.test[1] || '?'));
         if (kv.skip && kv.skip[0]) out.push(_('not installed by itself: %s (taken back before)').format(kv.skip[0]));
         let warn = '';
         if (last && last[4]) {

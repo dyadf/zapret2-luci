@@ -50,20 +50,25 @@ priv_dir()
 }
 
 ZTMP=/tmp/zapret2.d
-[ -d $ZTMP ] && [ ! -L $ZTMP ] && [ "$( ls -ldn $ZTMP | awk '{ print $1 $3 }' )" = drwxr-xr-x0 ] || priv_dir $ZTMP 755
+[ -d $ZTMP ] && [ ! -L $ZTMP ] && [ "$( ls -ldn $ZTMP | awk '{ print $1 $3 }' )" = drwxr-xr-x0 ] || priv_dir $ZTMP 755 || { echo "ERROR: $ZTMP is not a directory of root"; exit 1; }
 
 tmp_migrate()
 {
 	local f n p
-	p=$( cat /tmp/zapret2-c6.pid 2>/dev/null )
+	[ -f $ZTMP/.moved ] && return 0
+	p=
+	[ ! -L /tmp/zapret2-c6.pid ] && [ "$( ls -ln /tmp/zapret2-c6.pid 2>/dev/null | awk '{ print $3 }' )" = 0 ] && p=$( cat /tmp/zapret2-c6.pid 2>/dev/null )
 	case "$p" in ''|*[!0-9]*) ;; *) kill "$p" 2>/dev/null ;; esac
 	rm -f /tmp/zapret2-c6.pid
 	for f in /tmp/zapret2-* /tmp/zapret2_*; do
-		[ -e "$f" ] || continue
+		[ -L "$f" ] && continue
+		[ -f "$f" ] || [ -d "$f" ] || continue
+		[ "$( ls -ldn "$f" | awk '{ print $3 }' )" = 0 ] || continue
 		n=${f#/tmp/zapret2?}
 		case "$n" in fastfail.syn|fastfail.stat|fastfail.dev|fastfail.win|fastfail.ab|fastfail.wsab|fastfail.ws|pkill.stat|su|un) continue ;; esac
 		[ -e "$ZTMP/$n" ] || mv "$f" "$ZTMP/$n" 2>/dev/null
 	done
+	: > $ZTMP/.moved
 }
 
 Z2_PREFIXES="AUTOTUNE DIAG PK STATUS LITE SAFEAPPLY CATALOG UCSOCK BLOCKCHECK CHG DEV HLEXT CURLH3"

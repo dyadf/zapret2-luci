@@ -10,9 +10,11 @@ SU_REPO=dyadf/zapret2-luci
 SU_API="https://api.github.com/repos/$SU_REPO"
 SU_DL="https://github.com/$SU_REPO/releases/download"
 SU_PUB=/usr/libexec/zapret2-luci/release.pub
+SU_PUB2=/usr/libexec/zapret2-luci/release2.pub
+SU_TEST=
 SU_BREAK=
 SU_ETC=/etc/zapret2-luci
-[ -f $SU_ETC/selfupdate.test ] && . $SU_ETC/selfupdate.test
+[ -f $SU_ETC/selfupdate.test ] && { . $SU_ETC/selfupdate.test; SU_TEST=1; }
 SU_OFF=$SU_ETC/selfupdate.off
 SU_SKIP=$SU_ETC/selfupdate.skip
 SU_PREV=$SU_ETC/selfupdate.prev
@@ -223,6 +225,7 @@ fetch_set()
 	http_get "$SU_DL/v$ver/sha256sums" "$SU_WORK/sha256sums" 60 && http_get "$SU_DL/v$ver/sha256sums.sig" "$SU_WORK/sha256sums.sig" 60 ||
 		{ say "ERROR: the release has no signed list of checksums (HTTP $REL_ERR)"; return 35; }
 	usign -V -q -m "$SU_WORK/sha256sums" -x "$SU_WORK/sha256sums.sig" -p "$SU_PUB" 2>/dev/null ||
+		{ [ -s "$SU_PUB2" ] && usign -V -q -m "$SU_WORK/sha256sums" -x "$SU_WORK/sha256sums.sig" -p "$SU_PUB2" 2>/dev/null; } ||
 		{ say "ERROR: the list of checksums is not signed with the key of this plugin"; return 35; }
 	for n in $SU_PKGS; do
 		a=$( asset_name "$n" "$ver" )
@@ -338,6 +341,7 @@ do_status()
 	names=$( inst_names )
 	cur=$( cur_ver )
 	echo "inst|$cur|$( echo $names | tr ' ' ',' )"
+	[ -n "$SU_TEST" ] && echo "test|on|$SU_API"
 	echo "auto|$( [ -f $SU_OFF ] && echo off || echo on )|$( grep "$SU_MARKER" $CRONTAB_FILE 2>/dev/null | awk '{ printf "%02d:%02d", $2, $1 }' )"
 	if p=$( job_pid ) || p=$( job_pid $SU_SPID ); then echo "job|run|$p"; else echo "job|idle"; fi
 	[ -s $SU_CHK ] && echo "check|$( head -n 1 $SU_CHK )"

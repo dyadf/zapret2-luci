@@ -879,7 +879,7 @@ not touched or restarted by it.
 
 A run takes every installed package of the plugin (`luci-app-zapret2`, or `-lite` with `-tools`) in the format
 of the router's package manager, downloads the release's `sha256sums` and `sha256sums.sig`, verifies the signature with the key the package ships
-(`/usr/libexec/zapret2-luci/release.pub`, `usign`), checks every file against that signed list, and installs
+(`/usr/libexec/zapret2-luci/release.pub` or the spare `release2.pub`, `usign`), checks every file against that signed list, and installs
 them in one step from a copy of the script in `/tmp` (the package replaces the script itself). It does not
 start while a strategy selection or Blockcheck runs. Afterwards it checks that every package has the new
 version, that every helper script parses and that zapret2 still runs if it ran before. When that fails the

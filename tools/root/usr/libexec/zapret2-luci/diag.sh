@@ -1928,12 +1928,21 @@ FF_WINT=/tmp/zapret2-fastfail.win
 FF_AB=/tmp/zapret2-fastfail.ab
 FF_WST=/tmp/zapret2-fastfail.ws
 FF_WSAB=/tmp/zapret2-fastfail.wsab
+ff_line()
+{
+	local l
+	[ -f "$1" ] && [ ! -L "$1" ] || return 1
+	l=$( head -c 200 "$1" 2>/dev/null | head -n 1 | tr -cd 'a-z0-9 ' )
+	echo "$l" | grep -qE '^[a-z0-9]+( [0-9]+){1,9}$' || return 1
+	echo "$l"
+}
+
 ff_ws_keep()
 {
-	local v
-	[ -s $FF_WST ] || return 0
-	cmp -s $FF_WST $FF_WS && return 0
-	mkdir -p "$( dirname $FF_WS )"; cp -f $FF_WST $FF_WS
+	local v l
+	l=$( ff_line $FF_WST ) || return 0
+	[ "$l" = "$( cat $FF_WS 2>/dev/null )" ] && return 0
+	mkdir -p "$( dirname $FF_WS )"; echo "$l" > $FF_WS
 	set -- $( cat $FF_WS )
 	case "$1" in on) v="kept on" ;; *) v="switched off: it did not help" ;; esac
 	zap_log "small window with scaling: $v - answered with it $2 of $3, without it $4 of $5; in the first 8 s of a video connection $6 KB with it ($7), $8 KB without it ($9)"
@@ -1948,10 +1957,10 @@ ff_offload_on()
 }
 ff_win_keep()
 {
-	local v
-	[ -s $FF_WINT ] || return 0
-	cmp -s $FF_WINT $FF_WIN && return 0
-	mkdir -p "$( dirname $FF_WIN )"; cp -f $FF_WINT $FF_WIN
+	local v l
+	l=$( ff_line $FF_WINT ) || return 0
+	[ "$l" = "$( cat $FF_WIN 2>/dev/null )" ] && return 0
+	mkdir -p "$( dirname $FF_WIN )"; echo "$l" > $FF_WIN
 	set -- $( cat $FF_WIN )
 	case "$1" in on) v="kept on" ;; *) v="switched off: it did not help" ;; esac
 	zap_log "quick end of cut handshakes: the small window $v - answered with it $2 of $3, without it $4 of $5"
@@ -2344,7 +2353,7 @@ do_fastfail()
 			[ -s $YT_NODES ] && echo "found|$( awk '{ printf "%s%s", (NR > 1 ? "," : ""), $1 }' $YT_NODES )"
 			[ -s $FF_STAT ] && echo "stat|$( tr ' ' '|' < $FF_STAT )"
 			if [ -s $FF_WIN ]; then set -- $( cat $FF_WIN ); echo "win|$1|$2|$3|$4|$5"
-			elif [ -s $FF_AB ]; then set -- $( cat $FF_AB ); echo "win|test|$2|$(( $2 + $3 ))|$4|$(( $4 + $5 ))"
+			elif l=$( ff_line $FF_AB ) && set -- $l && [ $# -ge 5 ]; then echo "win|test|$2|$(( $2 + $3 ))|$4|$(( $4 + $5 ))"
 			else echo "win|test|0|0|0|0"; fi
 			if [ -f $FF_WINON ]; then echo "winsw|on"; else echo "winsw|off"; fi
 			if [ -f $FF_SYNON ]; then echo "synsw|on"; else echo "synsw|off"; fi
