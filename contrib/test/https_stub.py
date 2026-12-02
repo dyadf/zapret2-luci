@@ -106,11 +106,16 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
         pass   # failed handshakes are expected
 
 
+def make_ctx(cert, key):
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.options |= ssl.OP_NO_TLSv1 | ssl.OP_NO_TLSv1_1
+    ctx.load_cert_chain(cert, key)
+    return ctx
+
+
 if __name__ == "__main__":
-    CTX = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-    CTX.options |= ssl.OP_NO_SSLv2 | ssl.OP_NO_SSLv3 | ssl.OP_NO_TLSv1 | ssl.OP_NO_TLSv1_1
-    CTX.minimum_version = ssl.TLSVersion.TLSv1_2
-    CTX.load_cert_chain(sys.argv[1], sys.argv[2])
+    CTX = make_ctx(sys.argv[1], sys.argv[2])
     def sni(sock, name, ctx):
         if name and name.startswith("dpi."):
             return ssl.ALERT_DESCRIPTION_HANDSHAKE_FAILURE
