@@ -24,6 +24,10 @@ TG_MAXUP=4
 TG_NETS="149.154.160.0/20, 91.108.4.0/22, 91.108.8.0/22, 91.108.12.0/22, 91.108.16.0/22, 91.108.20.0/22, 91.108.56.0/22, 91.105.192.0/23, 95.161.64.0/20, 185.76.151.0/24"
 TG_LISTEN="L18481=1 L18482=2 L18483=3 L18484=4 L18485=5 L18486=203 H18480=0 H18491=1 H18492=2 H18493=3 H18494=4 H18495=5 U18700-18707 U18710-18717=1 U18720-18727=2 U18730-18737=3 U18740-18747=4 U18750-18757=5"
 TG_POOL=/tmp/zapret2.d/tg.pool
+TG_WK=/etc/zapret2-luci/tg.worker
+TG_WKEY=/etc/zapret2-luci/tg.wkey
+TG_WKRUN=/tmp/zapret2.d/tg.wk
+TG_WKJS=/usr/share/zapret2-luci/tg-worker.js
 TG_LEARNED=/etc/zapret2-luci/tg.learned
 TG_POOL0=18700
 TG_POOLN=8
@@ -40,6 +44,37 @@ tg_alive()
 	kill -0 "$p" 2>/dev/null && grep -q 'tgws.uc' /proc/$p/cmdline 2>/dev/null
 }
 tg_valid() { echo "$1" | grep -qE '^[a-z0-9]([a-z0-9-]{0,62}\.)+[a-z]{2,24}$'; }
+
+tg_wkey()
+{
+	local k
+	k=$( cat $TG_WKEY 2>/dev/null )
+	if ! echo "$k" | grep -qE '^[A-Za-z0-9]{16,64}$'; then
+		mkdir -p /etc/zapret2-luci
+		k=$( head -c 32 /dev/urandom | md5sum | cut -c1-24 )
+		( umask 077; echo "$k" > $TG_WKEY )
+	fi
+	echo "$k"
+}
+
+tg_wk_probe()
+{
+	local out body ip
+	out=$( curl -4 -s -m 6 ${TG_FIXIP:+--resolve "$1:$TG_UPORT:$TG_FIXIP"} -w '\n%{remote_ip}' "http://$1:$TG_UPORT/$2" 2>/dev/null )
+	body=$( echo "$out" | head -n 1 ); ip=$( echo "$out" | tail -n 1 )
+	[ "$body" = ok ] && tg_ip "$ip" || return 1
+	echo "$ip"
+}
+
+tg_wk_run()
+{
+	local h ip
+	rm -f $TG_WKRUN
+	h=$( head -n 1 $TG_WK 2>/dev/null )
+	tg_valid "$h" || return 1
+	ip=$( tg_wk_probe "$h" "$( tg_wkey )" ) || return 1
+	( umask 077; echo "$h $ip $( tg_wkey )" > $TG_WKRUN )
+}
 
 tg_decode()
 {
@@ -245,6 +280,7 @@ tg_stop()
 tg_start()
 {
 	local args="$TG_LISTEN P=$TG_UPORT" d ip
+	if [ -s $TG_WK ] && { [ -s $TG_WKRUN ] || tg_wk_run; }; then args="$args Wf=$TG_WKRUN"; fi
 	while read -r d ip; do [ -n "$ip" ] && args="$args D=$d@$ip"; done < $TG_UP
 	if tg_alive && [ "$( sed 's/@[0-9.,]*//g' $TG_ARGS 2>/dev/null )" = "$( echo "$args" | sed 's/@[0-9.,]*//g' )" ]; then return 0; fi
 	tg_stop
@@ -259,7 +295,7 @@ tg_off_now()
 {
 	local was=0
 	tg_nft_ok && was=1
-	tg_nft_down; tg_stop
+	tg_nft_down; tg_stop; rm -f $TG_WKRUN
 	[ $was = 1 ] && zap_log "Telegram: the relay through Cloudflare is stopped"
 	return 0
 }
@@ -316,11 +352,12 @@ tg_status()
 		echo "nft|missing"
 	fi
 	echo "own|$( tg_own | tr '\n' ',' | sed 's/,$//' )"
+	echo "worker|$( head -n 1 $TG_WK 2>/dev/null )|$( [ -s $TG_WK ] && { [ -s $TG_WKRUN ] && echo ok || echo down; } )"
 	s=$( sed -n '1s/^#//p' $TG_LIST 2>/dev/null )
 	echo "list|$( awk '!/^#/ { n++ } END { print n + 0 }' $TG_LIST 2>/dev/null )|$s"
 	[ -s $TG_UP ] && awk '{ print "up|" $1 "|" $2 }' $TG_UP
 	if [ -s $TG_STAT ]; then
-		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%d|%d|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 } $1 == "why" || $1 == "hs" || $1 == "tr" { gsub(/ /, "|"); print }' $TG_STAT
+		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%d|%d|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 } $1 == "why" || $1 == "hs" || $1 == "tr" || $1 == "raw" { gsub(/ /, "|"); print }' $TG_STAT
 	fi
 	nft list chain inet $TG_T luci_tgudp 2>/dev/null | awk '/counter packets/ { for (i = 1; i <= NF; i++) if ($i == "packets") n[++k] = $(i + 1) } END { if (k) print "udp|" n[1] + 0 "|" n[2] + 0 }'
 	nft list set inet $TG_T tgudp 2>/dev/null | tr ',{' '\n\n' | sed -n -E 's/^[^0-9]*([0-9]+(\.[0-9]+){3}) \. ([0-9]+).*/udpdst|\1|\3/p' | head -n 20
@@ -371,6 +408,26 @@ case "$1" in
 		[ -f $TG_ON ] && tg_apply
 		exit 0
 		;;
+	workercode)
+		[ -f $TG_WKJS ] || exit 1
+		sed "s/__KEY__/$( tg_wkey )/" $TG_WKJS
+		;;
+	worker)
+		if [ "$2" = "-" ] || [ -z "$2" ]; then
+			rm -f $TG_WK $TG_WKRUN
+		else
+			h=$( echo "$2" | tr 'A-Z' 'a-z' | sed 's|^[a-z]*://||; s|[/?#].*$||; s|:.*$||' )
+			tg_valid "$h" || { echo "ERROR: bad address: $2"; exit 1; }
+			if [ -n "$3" ]; then
+				echo "$3" | grep -qE '^[A-Za-z0-9]{16,64}$' || { echo "ERROR: bad key"; exit 1; }
+				mkdir -p /etc/zapret2-luci; ( umask 077; echo "$3" > $TG_WKEY )
+			fi
+			tg_wk_probe "$h" "$( tg_wkey )" >/dev/null || { echo "ERROR: the Worker at $h does not answer to the key of this router (deploy the code shown on the page as it is)"; exit 1; }
+			mkdir -p /etc/zapret2-luci; echo "$h" > $TG_WK
+		fi
+		rm -f $TG_WKRUN
+		if [ -f $TG_ON ]; then tg_stop; tg_apply; fi
+		;;
 	relearn)
 		rm -f $TG_LEARNED
 		tg_stop; tg_nft_down
@@ -381,7 +438,7 @@ case "$1" in
 		rm -f $TG_UP $TG_CHK /tmp/zapret2.d/tg.err; rmdir $TG_LOCK 2>/dev/null
 		;;
 	*)
-		echo "usage: tg.sh status|on|off|domain <name[,name]|->|check|relearn|tick"
+		echo "usage: tg.sh status|on|off|domain <name[,name]|->|worker <address|->|workercode|check|relearn|tick"
 		exit 1
 		;;
 esac

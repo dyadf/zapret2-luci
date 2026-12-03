@@ -23,6 +23,7 @@ Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 - **YouTube** - the provider's cache, quick end of cut handshakes with a small window.
 - **Telegram** - where its addresses are blocked: the router carries the connections of the Telegram apps to
   Telegram through Cloudflare; nothing is set up on the devices (OpenWrt 24.10 or newer; calls are not covered).
+  With a free Cloudflare Worker of your own (the page gives the code and the steps) t.me and the web version open too.
 - **Devices** - exclude a device from the bypass or give it a strategy of its own.
 - **Diagnostics** - sites, DNS, TCP 16-20, YouTube.
 - **External host lists** on a schedule.

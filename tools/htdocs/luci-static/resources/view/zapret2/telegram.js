@@ -82,6 +82,10 @@ return baseclass.extend({
                     ])))));
                 }
 
+                let wk = get('worker'), raw = get('raw');
+                if (document.activeElement !== this.wkInput) this.wkInput.value = wk[1] || '';
+                this.wkLine.textContent = !wk[1] ? '' : wk[2] == 'ok' ? _('Connected. Connections of browsers to the sites of Telegram carried through it: %d.').format(+(raw[1] || 0)) : on ? _('The Worker does not answer now. It is asked again every minute.') : _('Saved. It is used when the switch above is on.');
+                this.wkLine.style.color = !wk[1] ? '' : wk[2] == 'ok' ? '#2ea256' : on ? '#c60' : '';
                 let own = get('own')[1] || '';
                 if (document.activeElement !== this.domInput) this.domInput.value = own;
                 let lst = get('list');
@@ -122,6 +126,15 @@ return baseclass.extend({
                     let v = (this.domInput.value || '').trim().toLowerCase().replace(/[ ;]+/g, ',');
                     return this.act([ 'domain', v || '-' ]);
                 });
+                this.wkInput = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'placeholder': 'https://name.account.workers.dev', 'style': 'max-width: 28em;' });
+                this.wkLine = E('span', { 'style': 'font-weight: bold;' }, '');
+                this.codeArea = E('textarea', { 'readonly': true, 'rows': 12, 'wrap': 'off', 'style': 'width:100% !important; font-family: monospace; display: none; margin-top: .5em;' });
+                this.btn_code = mk(_('Show the code of the Worker'), tools.BTN.action, () => L.resolveDefault(fs.exec(TG, [ 'workercode' ]), null).then(res => {
+                    this.codeArea.value = (res && res.stdout) || '';
+                    this.codeArea.style.display = '';
+                    if (this.codeArea.select) { this.codeArea.focus(); this.codeArea.select(); }
+                }));
+                this.btn_wk = mk(_('Save'), tools.BTN.action, () => this.act([ 'worker', (this.wkInput.value || '').trim() || '-' ]));
                 this.show(data.tg);
                 return E([
                     E('h2', { 'class': 'fade-in' }, tools.AppName + ' - ' + _('Telegram')),
@@ -137,6 +150,20 @@ return baseclass.extend({
                         E('h3', { }, [ _('Domains'), ' ',
                             tools.tip(_('By default the public list of the tg-ws-proxy project is read from GitHub once a day and the first domains that answer are used. They are shared by many people and may stop answering. A domain of your own is steadier: add it to Cloudflare (proxied), set SSL/TLS to Flexible and make the records kws1 149.154.175.50, kws2 149.154.167.51, kws3 149.154.175.100, kws4 149.154.167.91, kws5 149.154.171.5, kws203 91.105.192.100. Several domains are written with commas. An empty field returns to the public list.')) ]),
                         tools.btnRow(E('span', { }, _('My domain:')), this.domInput, this.btn_dom, this.listLine),
+                    ]),
+                    E('div', { 'class': 'cbi-section fade-in' }, [
+                        E('h3', { }, [ _('My Worker: t.me and the web version'), ' ',
+                            tools.tip(_('A browser goes to t.me, telegram.org and web.telegram.org over HTTPS to the blocked addresses, and the entry used for the apps does not carry that. A Cloudflare Worker is a small free program in your own Cloudflare account that opens a connection to Telegram for the router. The code below lets through only the networks and the sites of Telegram and only requests that carry the key of this router, so nobody else can use it. The address of the Worker is kept on the router only.')) ]),
+                        E('ol', { 'style': 'margin: .4em 0 .6em 1.4em;' }, [
+                            E('li', { }, _('Open dash.cloudflare.com and create a free account (or sign in).')),
+                            E('li', { }, _('Choose Compute - Workers & Pages, then Create application - Start with Hello World! - Deploy.')),
+                            E('li', { }, _('Press Edit code, delete everything on the left and paste the code shown by the button below.')),
+                            E('li', { }, _('Press Deploy and copy the address of the Worker (name.account.workers.dev).')),
+                            E('li', { }, _('Paste the address into the field below and press Save.')),
+                        ]),
+                        tools.btnRow(this.btn_code),
+                        this.codeArea,
+                        E('div', { 'style': 'margin-top: .8em;' }, [ tools.btnRow(E('span', { }, _('Address of my Worker:')), this.wkInput, this.btn_wk, this.wkLine) ]),
                     ]),
                 ]);
             },

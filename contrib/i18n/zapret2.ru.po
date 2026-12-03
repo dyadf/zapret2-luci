@@ -2608,6 +2608,15 @@ msgstr "Telegram отвечает (%s)"
 msgid "no answer (code %s)"
 msgstr "нет ответа (код %s)"
 
+msgid "Connected. Connections of browsers to the sites of Telegram carried through it: %d."
+msgstr "Подключён. Соединений браузеров с сайтами Telegram через него: %d."
+
+msgid "The Worker does not answer now. It is asked again every minute."
+msgstr "Worker сейчас не отвечает. Попытка повторяется каждую минуту."
+
+msgid "Saved. It is used when the switch above is on."
+msgstr "Сохранён. Используется, когда переключатель выше включён."
+
 msgid "Only these domains are used."
 msgstr "Используются только эти домены."
 
@@ -2626,6 +2635,9 @@ msgstr "Проверить домены"
 msgid "Refresh"
 msgstr "Обновить"
 
+msgid "Show the code of the Worker"
+msgstr "Показать код Worker"
+
 msgid "For a provider that blocks the addresses of Telegram: the router takes the connections of the Telegram apps and carries them to Telegram through Cloudflare. Nothing is set up on the devices."
 msgstr "Для провайдера, который блокирует адреса Telegram: роутер принимает соединения приложений Telegram и передаёт их в Telegram через Cloudflare. На устройствах ничего настраивать не нужно."
 
@@ -2637,6 +2649,30 @@ msgstr "По умолчанию раз в сутки с GitHub читается 
 
 msgid "My domain:"
 msgstr "Мой домен:"
+
+msgid "My Worker: t.me and the web version"
+msgstr "Мой Worker: t.me и веб-версия"
+
+msgid "A browser goes to t.me, telegram.org and web.telegram.org over HTTPS to the blocked addresses, and the entry used for the apps does not carry that. A Cloudflare Worker is a small free program in your own Cloudflare account that opens a connection to Telegram for the router. The code below lets through only the networks and the sites of Telegram and only requests that carry the key of this router, so nobody else can use it. The address of the Worker is kept on the router only."
+msgstr "Браузер ходит на t.me, telegram.org и web.telegram.org по HTTPS на заблокированные адреса, а вход, который используется для приложений, этого не пропускает. Cloudflare Worker — небольшая бесплатная программа в вашем собственном аккаунте Cloudflare, которая открывает для роутера соединение с Telegram. Код ниже пропускает только к сетям и сайтам Telegram и только запросы с ключом этого роутера, поэтому никто другой им воспользоваться не сможет. Адрес Worker хранится только на роутере."
+
+msgid "Open dash.cloudflare.com and create a free account (or sign in)."
+msgstr "Откройте dash.cloudflare.com и создайте бесплатный аккаунт (или войдите)."
+
+msgid "Choose Compute - Workers & Pages, then Create application - Start with Hello World! - Deploy."
+msgstr "Выберите Compute — Workers & Pages, затем Create application — Start with Hello World! — Deploy."
+
+msgid "Press Edit code, delete everything on the left and paste the code shown by the button below."
+msgstr "Нажмите Edit code, удалите всё слева и вставьте код, который показывает кнопка ниже."
+
+msgid "Press Deploy and copy the address of the Worker (name.account.workers.dev)."
+msgstr "Нажмите Deploy и скопируйте адрес Worker (имя.аккаунт.workers.dev)."
+
+msgid "Paste the address into the field below and press Save."
+msgstr "Вставьте адрес в поле ниже и нажмите «Сохранить»."
+
+msgid "Address of my Worker:"
+msgstr "Адрес моего Worker:"
 
 msgid "Off: every device uses the cache."
 msgstr "Выключено: все устройства ходят в кэш."

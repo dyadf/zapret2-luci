@@ -2,11 +2,11 @@ import * as socket from 'socket';
 import * as fs from 'fs';
 
 const STAT = ARGV[0];
-const MAXBUF = 262144, IDLE = 330, INIT_MS = 10000, UP_MS = 2500, MAXCONN = 384, TRIES = 3, BAD_MS = 60000;
+const MAXBUF = 262144, IDLE = 330, INIT_MS = 10000, UP_MS = 2500, CONN_MS = 600, MAXCONN = 384, TRIES = 5, BAD_MS = 60000;
 const DCS = { '1': true, '2': true, '3': true, '4': true, '5': true, '203': true };
 const ORDER = [ 2, 4, 1, 5, 3, 203 ];
-let listeners = [], conns = [], ups = [], UPORT = 80, next = 0, pool = {};
-let stat = { accepted: 0, opened: 0, failed: 0, refused: 0, up: 0, down: 0, retries: 0, hsn: 0, hsms: 0, hsmax: 0, trials: 0, learned: 0 }, bydc = {}, why = { short: 0, tls: 0, http: 0, tag: 0, test: 0, nodc: 0 };
+let listeners = [], conns = [], ups = [], UPORT = 80, next = 0, pool = {}, WK = null;
+let stat = { accepted: 0, opened: 0, failed: 0, refused: 0, up: 0, down: 0, retries: 0, hsn: 0, hsms: 0, hsmax: 0, trials: 0, learned: 0, raw: 0 }, bydc = {}, why = { short: 0, tls: 0, http: 0, tag: 0, test: 0, nodc: 0 };
 
 function now() { let t = clock(true); return t[0] * 1000 + int(t[1] / 1000000); }
 
@@ -31,6 +31,14 @@ for (let i = 1; i < length(ARGV); i++) {
 	}
 	m = match(ARGV[i], /^D=([A-Za-z0-9.-]+)@([0-9.,]+)$/);
 	if (m) { push(ups, { domain: m[1], ips: split(m[2], ','), bad: 0, n: 0 }); continue; }
+	m = match(ARGV[i], /^Wf=(.+)$/);
+	if (m) {
+		let f = fs.open(m[1], 'r'), l = f ? f.read('line') : null;
+		if (f) f.close();
+		let w = match(l ?? '', /^([A-Za-z0-9.-]+) ([0-9.]+) ([A-Za-z0-9]+)/);
+		if (w) WK = { domain: w[1], ips: [ w[2] ], key: w[3], bad: 0, n: 0 };
+		continue;
+	}
 	m = match(ARGV[i], /^P=([0-9]+)$/);
 	if (m) UPORT = +m[1];
 }
@@ -90,6 +98,33 @@ function aes256(key, blk) {
 	return s;
 }
 
+function sni(b) {
+	let n = length(b);
+	if (n < 48 || ord(b, 0) != 22 || ord(b, 5) != 1) return null;
+	let p = 43;
+	p += 1 + ord(b, p);
+	if (p + 2 > n) return null;
+	p += 2 + ord(b, p) * 256 + ord(b, p + 1);
+	if (p + 1 > n) return null;
+	p += 1 + ord(b, p);
+	if (p + 2 > n) return null;
+	let end = p + 2 + ord(b, p) * 256 + ord(b, p + 1);
+	if (end > n) end = n;
+	p += 2;
+	while (p + 4 <= end) {
+		let ty = ord(b, p) * 256 + ord(b, p + 1), ln = ord(b, p + 2) * 256 + ord(b, p + 3);
+		p += 4;
+		if (ty == 0) {
+			if (p + 5 > end) return null;
+			let nl = ord(b, p + 3) * 256 + ord(b, p + 4);
+			if (p + 5 + nl > end) return null;
+			return substr(b, p + 5, nl);
+		}
+		p += ln;
+	}
+	return null;
+}
+
 function ksblock(b, n) {
 	let ctr = [];
 	for (let i = 0; i < 16; i++) ctr[i] = ord(b, 40 + i);
@@ -125,6 +160,7 @@ function save() {
 	f.write(sprintf('why %d %d %d %d %d %d\n', why.short, why.tls, why.http, why.tag, why.test, why.nodc));
 	f.write(sprintf('hs %d %d %d %d\n', stat.hsn, stat.hsn ? int(stat.hsms / stat.hsn) : 0, stat.hsmax, stat.retries));
 	f.write(sprintf('tr %d %d\n', stat.trials, stat.learned));
+	f.write(sprintf('raw %d\n', stat.raw));
 	for (let k in pool) if (pool[k].dc) f.write(sprintf('learn %s %d\n', k, pool[k].dc));
 	for (let u in ups) f.write(sprintf('up %s %d %d\n', u.domain, u.n, u.bad ? 1 : 0));
 	f.close();
@@ -150,8 +186,8 @@ function frame(d) {
 }
 
 function upstream(c, t) {
-	let u = null;
-	for (let i = 0; i < length(ups); i++) {
+	let u = c.raw ? WK : null;
+	for (let i = 0; !u && i < length(ups); i++) {
 		let x = ups[(next + i) % length(ups)];
 		if (x.bad && t < x.bad) continue;
 		u = x; next = (next + i) % length(ups);
@@ -165,13 +201,13 @@ function upstream(c, t) {
 	c.u.setopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1);
 	c.u.connect({ address: u.ips[(u.n + c.tries) % length(u.ips)], port: UPORT });
 	c.st = 'conn'; c.t0 = t; c.rbuf = ''; c.left = 0; c.op = 0; c.ctl = '';
-	c.cbuf = sprintf('GET /apiws HTTP/1.1\r\nHost: kws%d.%s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\n\r\n', c.dc, u.domain);
+	c.cbuf = sprintf('GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\n\r\n', c.raw ? sprintf('/%s?h=%s&p=%d', WK.key, c.rhost, c.rport) : '/apiws', c.raw ? WK.domain : sprintf('kws%d.%s', c.dc, u.domain));
 	return true;
 }
 
-function retry(c, t) {
+function retry(c, t, soft) {
 	if (c.u) { c.u.close(); c.u = null; }
-	if (c.up) { c.up.bad = t + BAD_MS; next = (next + 1) % length(ups); }
+	if (c.up && !c.raw && !soft) { c.up.bad = t + BAD_MS; next = (next + 1) % length(ups); }
 	stat.retries++;
 	if (c.tries >= TRIES || !upstream(c, t)) { stat.failed++; drop(c); }
 }
@@ -182,8 +218,8 @@ function unframe(c) {
 			let n = length(c.rbuf);
 			if (!n) return true;
 			if (n > c.left) n = c.left;
-			if (c.op <= 2) { c.ubuf += substr(c.rbuf, 0, n); stat.down += n; c.got = true; }
-			else if (length(c.ctl) < 256) c.ctl += substr(c.rbuf, 0, n);
+			if (c.op == 2 || c.op == 0) { c.ubuf += substr(c.rbuf, 0, n); stat.down += n; c.got = true; }
+			else if (c.op != 1 && length(c.ctl) < 256) c.ctl += substr(c.rbuf, 0, n);
 			c.rbuf = substr(c.rbuf, n);
 			c.left -= n;
 			if (c.left) return true;
@@ -208,6 +244,7 @@ function unframe(c) {
 		}
 		c.op = ord(c.rbuf, 0) & 0x0f;
 		if (c.op > 2 && ln > 125) return false;
+		if (c.op == 1 && ln > 4096) return false;
 		c.left = ln; c.hdr = true;
 		c.rbuf = substr(c.rbuf, hl);
 	}
@@ -264,12 +301,12 @@ function flush(to, buf) {
 let last = 0;
 save();
 while (true) {
-	let set = [], who = [], t = now();
+	let set = [], who = [], t = now(), fast = false;
 	for (let l in listeners) { push(set, [ l.s, socket.POLLIN ]); push(who, { l }); }
 	for (let c in conns) {
 		if (c.dead) continue;
-		if (c.st == 'init') { push(set, [ c.c, socket.POLLIN ]); push(who, { c, side: 'c' }); continue; }
-		if (c.st == 'conn') { push(set, [ c.u, socket.POLLOUT ]); push(who, { c, side: 'u' }); continue; }
+		if (c.st == 'init') { if (c.inf) fast = true; push(set, [ c.c, socket.POLLIN ]); push(who, { c, side: 'c' }); continue; }
+		if (c.st == 'conn') { fast = true; push(set, [ c.u, socket.POLLOUT ]); push(who, { c, side: 'u' }); continue; }
 		if (c.st == 'hs') { push(set, [ c.u, socket.POLLIN | (length(c.cbuf) ? socket.POLLOUT : 0) ]); push(who, { c, side: 'u' }); continue; }
 		let ce = 0, ue = 0;
 		if (!c.ceof && length(c.cbuf) < MAXBUF) ce |= socket.POLLIN;
@@ -279,7 +316,7 @@ while (true) {
 		push(set, [ c.c, ce ]); push(who, { c, side: 'c' });
 		push(set, [ c.u, ue ]); push(who, { c, side: 'u' });
 	}
-	let r = socket.poll(1000, ...set) ?? [];
+	let r = socket.poll(fast ? 150 : 1000, ...set) ?? [];
 	t = now();
 	for (let i = 0; i < length(r); i++) {
 		let ev = r[i][1], w = who[i];
@@ -290,7 +327,7 @@ while (true) {
 			stat.accepted++;
 			if (length(filter(conns, x => !x.dead)) >= MAXCONN) { a.close(); stat.failed++; continue; }
 			a.setopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1);
-			push(conns, { c: a, u: null, st: 'init', craw: '', cbuf: '', ubuf: '', rbuf: '', t0: t, seen: t, tries: 0, ldc: w.l.dc, pport: w.l.pool, inf: null, trial: false, got: false, next: false, keep: '', dc: 0, ceof: false, ueof: false, dead: false, hdr: false });
+			push(conns, { c: a, u: null, st: 'init', craw: '', cbuf: '', ubuf: '', rbuf: '', t0: t, seen: t, tries: 0, ldc: w.l.dc, pport: w.l.pool, inf: null, raw: false, rhost: '', rport: 0, trial: false, got: false, next: false, keep: '', dc: 0, ceof: false, ueof: false, dead: false, hdr: false });
 			continue;
 		}
 		let c = w.c;
@@ -304,6 +341,15 @@ while (true) {
 			if (d === null) continue;
 			if (!length(d)) { drop(c); continue; }
 			c.craw += d;
+			if (WK && ord(c.craw, 0) == 22) {
+				let n = length(c.craw);
+				if (n < 5 || (n < 5 + ord(c.craw, 3) * 256 + ord(c.craw, 4) && n < 16384)) continue;
+				let name = lc(sni(c.craw) ?? '');
+				if (!match(name, /^[a-z0-9]([a-z0-9-]*\.)+[a-z]+$/)) { why.tls++; stat.refused++; drop(c); continue; }
+				c.raw = true; c.rhost = name; c.rport = 443;
+				start(c, t);
+				continue;
+			}
 			if (length(c.craw) < 64) continue;
 			if (c.inf) { decide(c, t, false); continue; }
 			let inf = init_info(c.craw);
@@ -336,7 +382,8 @@ while (true) {
 				c.rbuf = substr(c.rbuf, e + 4);
 				c.up.bad = 0; c.up.n++;
 				c.st = 'relay'; c.seen = t;
-				stat.opened++; bydc['' + c.dc] = (bydc['' + c.dc] ?? 0) + 1;
+				stat.opened++;
+				if (c.raw) stat.raw++; else bydc['' + c.dc] = (bydc['' + c.dc] ?? 0) + 1;
 				{ let ms = t - c.ti; stat.hsn++; stat.hsms += ms; if (ms > stat.hsmax) stat.hsmax = ms; }
 				stat.up += length(c.craw);
 				c.cbuf = frame(c.craw); c.craw = '';
@@ -378,6 +425,7 @@ while (true) {
 			else if (t - c.t0 > INIT_MS) { why.short++; stat.refused++; drop(c); }
 			continue;
 		}
+		if (c.st == 'conn') { if (t - c.t0 > CONN_MS) retry(c, t, true); continue; }
 		if (c.st != 'relay') { if (t - c.t0 > UP_MS) retry(c, t); continue; }
 		if ((c.ceof && !length(c.cbuf)) || (c.ueof && !length(c.ubuf)) || t - c.seen > IDLE * 1000) drop(c);
 	}

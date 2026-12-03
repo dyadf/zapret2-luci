@@ -1193,8 +1193,8 @@ centers makes Cloudflare carry that WebSocket. With the switch on:
   into that packet when it names one (an app that leaves the field random names none, as a rule); otherwise the
   one of the port, that is of the address the device called. A test data center is refused;
 - it opens `ws://kws<N>.<domain>/apiws` to Cloudflare over port 80, waits for `101`, and passes the bytes both ways
-  in binary frames, unchanged. A domain that does not answer within 2.5 s is set aside for a minute and the next
-  one is tried, three tries per connection.
+  in binary frames, unchanged. A connect that is not answered in 0.6 s is made again; a domain that does not
+  answer the upgrade within 2.5 s is set aside for a minute and the next one is tried, five tries per connection.
 
 The messages are encrypted by Telegram end to end with its servers; the relay and Cloudflare see addresses and
 sizes only. Not covered: calls (UDP), the web version and `t.me` in a browser (HTTPS to the blocked addresses).
@@ -1218,7 +1218,16 @@ without a key (any data center answers it, so it teaches nothing) goes to the da
 range of the address; outside those ranges it is refused unless the app names its data center. A learned address is kept for 30 days and then
 learned again; `tg.sh relearn` forgets all of them.
 
-`tg.sh status|on|off|domain|check|relearn|tick`. The minute step calls `tick`: a relay that died or a table that was
+A Worker of one's own (optional). A browser reaches `t.me`, `telegram.org` and `web.telegram.org` over HTTPS at
+the blocked addresses, which the entry of the web clients does not carry. `tg.sh workercode` prints the code of a
+Cloudflare Worker (`tg-worker.js`) with the key of this router in it (`/etc/zapret2-luci/tg.wkey`, made on the
+router, readable by root): the Worker answers only to that key, opens a TCP connection to the networks and the
+sites of Telegram only, and passes the bytes over a WebSocket. `tg.sh worker <address>` stores the address after
+the Worker answered to the key (`/etc/zapret2-luci/tg.worker`); the relay then takes a TLS connection to an address
+of Telegram, reads the server name of its hello and carries the connection through the Worker to that name. The
+TLS session is between the browser and the site; the router and the Worker pass it unchanged. `worker -` removes it.
+
+`tg.sh status|on|off|domain|worker|workercode|check|relearn|tick`. The minute step calls `tick`: a relay that died or a table that was
 removed is put back. State: `/etc/zapret2-luci/tg.on`, `tg.domain`; counters `/tmp/zapret2.d/tg.stat` (connections
 taken, opened, failed, refused as not Telegram with the reason, bytes, per data center, the time an opening took
 and the repeats). The table also counts UDP of the devices to the networks of Telegram and what came back (set

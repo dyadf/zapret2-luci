@@ -112,6 +112,34 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return d
         return ""
 
+    def _wk(self):
+        if (self.headers.get("Upgrade") or "").lower() != "websocket":
+            return self._send(200, b"ok", "text/plain")
+        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        tag = ("raw:%s:%s:" % (q.get("h", [""])[0], q.get("p", [""])[0])).encode()
+        self.wfile.write(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n" + bytes([0x81, 1]) + b"o")
+        self.close_connection = True
+        first = True
+        while True:
+            h = self.rfile.read(2)
+            if len(h) < 2:
+                return
+            n = h[1] & 0x7f
+            if n == 126:
+                n = int.from_bytes(self.rfile.read(2), "big")
+            elif n == 127:
+                n = int.from_bytes(self.rfile.read(8), "big")
+            mask = self.rfile.read(4) if h[1] & 0x80 else bytes(4)
+            data = bytes(b ^ mask[i % 4] for i, b in enumerate(self.rfile.read(n)))
+            if (h[0] & 0x0f) == 8:
+                return
+            if (h[0] & 0x0f) > 2:
+                continue
+            if first:
+                data = tag + data
+                first = False
+            self.wfile.write(bytes([0x82]) + (bytes([len(data)]) if len(data) < 126 else bytes([126]) + len(data).to_bytes(2, "big")) + data)
+
     def _ws(self):
         host = (self.headers.get("Host") or "").split(":")[0]
         name, _, dom = host.partition(".")
@@ -164,6 +192,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.unquote(self.path.split("?")[0])
+        if path == "/suitekey0123456789ab":
+            return self._wk()
         if path == "/apiws":
             return self._ws()
         if path == "/tg/pongs":
