@@ -26,8 +26,21 @@ function allowed(host) {
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === "/" + KEY + "/turn") {
+      if (!env || !env.TURN_KEY_ID || !env.TURN_KEY_SECRET) return new Response("no turn key", { status: 501 });
+      const r = await fetch("https://rtc.live.cloudflare.com/v1/turn/keys/" + env.TURN_KEY_ID + "/credentials/generate-ice-servers", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + env.TURN_KEY_SECRET, "Content-Type": "application/json" },
+        body: JSON.stringify({ ttl: 86400 }),
+      });
+      if (!r.ok) return new Response("turn key refused " + r.status, { status: 502 });
+      const j = await r.json();
+      const s = (j.iceServers || []).find((x) => x && x.username && x.credential);
+      if (!s) return new Response("no credentials", { status: 502 });
+      return new Response(s.username + " " + s.credential + "\n");
+    }
     if (url.pathname !== "/" + KEY) return new Response("not found", { status: 404 });
     if ((request.headers.get("Upgrade") || "").toLowerCase() !== "websocket") return new Response("ok");
 

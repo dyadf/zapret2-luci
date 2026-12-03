@@ -29,7 +29,11 @@ TG_WKEY=/etc/zapret2-luci/tg.wkey
 TG_WKRUN=/tmp/zapret2.d/tg.wk
 TG_WKJS=/usr/share/zapret2-luci/tg-worker.js
 TG_CALLS=/etc/zapret2-luci/tg.calls
-TG_UUC=/usr/share/zapret2-luci/tgudp.uc
+TG_UUC=/usr/share/zapret2-luci/tgturn.uc
+TG_TURN=/tmp/zapret2.d/tg.turn
+TG_TURNSRV=turn.cloudflare.com:3478
+TG_TURNAGE=43200
+TG_CHECKPEERS=91.108.9.37:1400,91.108.9.83:599,91.108.9.8:598
 TG_UPID=/tmp/zapret2.d/tgudp.pid
 TG_USTAT=/tmp/zapret2.d/tgudp.stat
 TG_UARGS=/tmp/zapret2.d/tgudp.args
@@ -191,12 +195,28 @@ tg_up_fresh()
 }
 
 tg_calls_want() { [ -f $TG_ON ] && [ -f $TG_CALLS ] && [ -s $TG_WKRUN ] && [ -f $TG_UUC ]; }
+tg_turn_creds()
+{
+	local m h k out
+	m=$( date -r $TG_TURN +%s 2>/dev/null )
+	[ -s $TG_TURN ] && [ "$1" != force ] && [ $(( $( tg_now ) - ${m:-0} )) -lt $TG_TURNAGE ] && return 0
+	[ -s $TG_WKRUN ] || return 1
+	while read -r h ip k; do
+		out=$( curl -s -m 10 ${TG_FIXIP:+--resolve "$h:$TG_UPORT:$TG_FIXIP"} -w '\n%{http_code}' "$( [ -n "$TG_FIXIP" ] && echo http || echo https )://$h${TG_FIXIP:+:$TG_UPORT}/$k/turn" 2>/dev/null )
+		if [ "$( echo "$out" | tail -n 1 )" = 200 ] && echo "$out" | head -n 1 | grep -qE '^[A-Za-z0-9+/=:._-]+ [A-Za-z0-9+/=:._-]+$'; then
+			( umask 077; echo "$out" | head -n 1 > $TG_TURN )
+			rm -f /tmp/zapret2.d/tg.turnerr; return 0
+		fi
+		echo "$( echo "$out" | tail -n 1 ) $( echo "$out" | head -n 1 | tr -cd 'A-Za-z0-9 ._-' | cut -c1-60 )" > /tmp/zapret2.d/tg.turnerr
+	done < $TG_WKRUN
+	rm -f $TG_TURN; return 1
+}
 tg_udp_alive()
 {
 	local p
 	p=$( cat $TG_UPID 2>/dev/null )
 	case "$p" in ''|*[!0-9]*) return 1 ;; esac
-	kill -0 "$p" 2>/dev/null && grep -q 'tgudp.uc' /proc/$p/cmdline 2>/dev/null
+	kill -0 "$p" 2>/dev/null && grep -q 'tgturn.uc' /proc/$p/cmdline 2>/dev/null
 }
 tg_tp_has() { nft list chain inet $TG_T luci_tgtp >/dev/null 2>&1; }
 tg_tp_down()
@@ -227,11 +247,12 @@ tg_udp_apply()
 		return 0
 	fi
 	rm -f /tmp/zapret2.d/tg.tpno /tmp/zapret2.d/tg.tperr
-	args="Wf=$TG_WKRUN P=$TG_UPORT${TG_UDPDEF:+ O=$TG_UDPDEF} $( cut -d' ' -f1 $TG_WKRUN | tr '\n' ',' )"
+	if ! tg_turn_creds; then tg_udp_stop; tg_tp_down; return 0; fi
+	args="T=$TG_TURNSRV Cf=$TG_TURN${TG_UDPDEF:+ O=$TG_UDPDEF}"
 	if tg_udp_alive && [ "$( cat $TG_UARGS 2>/dev/null )" = "$args" ]; then return 0; fi
 	tg_udp_stop
 	echo "$args" > $TG_UARGS
-	start-stop-daemon -S -b -m -p $TG_UPID -x /usr/bin/ucode -- "$TG_UUC" $TG_USTAT Wf=$TG_WKRUN P=$TG_UPORT ${TG_UDPDEF:+O=$TG_UDPDEF}
+	start-stop-daemon -S -b -m -p $TG_UPID -x /usr/bin/ucode -- "$TG_UUC" $TG_USTAT $args
 }
 tg_nft_ok() { nft list chain inet $TG_T luci_tgudp >/dev/null 2>&1; }
 tg_nft_down() { nft delete table inet $TG_T 2>/dev/null; return 0; }
@@ -422,7 +443,7 @@ tg_status()
 	fi
 	nft list chain inet $TG_T luci_tgudp 2>/dev/null | awk '/counter packets/ { for (i = 1; i <= NF; i++) if ($i == "packets") n[++k] = $(i + 1) } END { if (k) print "udp|" n[1] + 0 "|" n[2] + 0 }'
 	nft list set inet $TG_T tgudp 2>/dev/null | tr ',{' '\n\n' | sed -n -E 's/^[^0-9]*([0-9]+(\.[0-9]+){3}) \. ([0-9]+).*/udpdst|\1|\3/p' | head -n 20
-	echo "calls|$( [ -f $TG_CALLS ] && echo on || echo off )|$( if [ -f /tmp/zapret2.d/tg.tpno ]; then echo unavailable; elif tg_udp_alive; then echo running; else echo stopped; fi )"
+	echo "calls|$( [ -f $TG_CALLS ] && echo on || echo off )|$( if [ -f /tmp/zapret2.d/tg.tpno ]; then echo unavailable; elif tg_udp_alive; then echo running; elif [ -f $TG_CALLS ] && [ -s $TG_WKRUN ] && [ ! -s $TG_TURN ]; then echo noturn; else echo stopped; fi )|$( cat /tmp/zapret2.d/tg.turnerr 2>/dev/null )"
 	[ -s $TG_USTAT ] && awk 'NR == 1 { printf "ustat|%d|%d|%d|%d|%d|%d\n", $2, $3, $4, $5, $6, $7 } $1 == "flow" { gsub(/ /, "|"); print "u" $0 }' $TG_USTAT | head -n 24
 	[ -s $TG_LEARNED ] && awk '{ print "learned|" $1 "|" $2 }' $TG_LEARNED
 	[ -s $TG_POOL ] && awk '$3 == "" { print "pool|" $1 "|" $2 }' $TG_POOL
@@ -498,6 +519,15 @@ case "$1" in
 		rm -f $TG_WKRUN
 		if [ -f $TG_ON ]; then tg_stop; tg_apply; fi
 		;;
+	turncheck)
+		tg_sock || { echo "no ucode socket module"; exit 1; }
+		[ -s $TG_WK ] || { echo "no Worker set"; exit 1; }
+		tg_wk_run || { echo "the Worker does not answer"; exit 1; }
+		tg_turn_creds force || { echo "the Worker gives no TURN credentials: $( cat /tmp/zapret2.d/tg.turnerr 2>/dev/null )"; exit 1; }
+		echo "the Worker gave TURN credentials"
+		peers=$( { echo "$TG_CHECKPEERS" | tr ',' '\n'; nft list set inet $TG_T tgudp 2>/dev/null | tr ',{' '\n\n' | sed -n -E 's/^[^0-9]*([0-9]+(\.[0-9]+){3}) \. ([0-9]+).*/\1:\3/p'; } | grep -E '^[0-9.]+:[0-9]+$' | sort -u | head -n 6 | tr '\n' ',' | sed 's/,$//' )
+		ucode "$TG_UUC" '' T=$TG_TURNSRV Cf=$TG_TURN X=$peers
+		;;
 	calls)
 		case "$2" in
 			on) mkdir -p /etc/zapret2-luci; : > $TG_CALLS ;;
@@ -516,7 +546,7 @@ case "$1" in
 		rm -f $TG_UP $TG_CHK /tmp/zapret2.d/tg.err; rmdir $TG_LOCK 2>/dev/null
 		;;
 	*)
-		echo "usage: tg.sh status|on|off|domain <name[,name]|->|worker <address[,address]|->|workercode|calls on|off|check|relearn|tick"
+		echo "usage: tg.sh status|on|off|domain <name[,name]|->|worker <address[,address]|->|workercode|calls on|off|turncheck|check|relearn|tick"
 		exit 1
 		;;
 esac

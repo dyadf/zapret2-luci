@@ -1234,21 +1234,23 @@ TLS session is between the browser and the site; the router and the Worker pass 
 Several Workers can be given (`tg.sh worker a,b`, the same code and key in each): every one is asked with the
 key, those that answer are used in turn, and one that fails a connection is set aside for a minute.
 
-Calls (an experiment, `tg.sh calls on|off`, needs a Worker). The call servers of Telegram are reached over UDP,
-which is blocked like the rest, and a Worker opens TCP only; the servers also speak TCP with the same packets in
-another framing. With the switch on the chain `luci_tgtp` hands the UDP of the devices to the networks of Telegram to the
-bridge `tgudp.uc` by tproxy (mark 0x10000000, routing table 251), so that every packet comes with the address and
-port it was sent to; a device may talk to several call servers from one port. For every pair of device and server
-the bridge opens a TCP connection to that server through the Worker - first at the port of the UDP packet, then,
-when nothing listens there, at a list of other ports, and it remembers the one that opened. It translates: a
-reflector packet becomes `0xeeeeeeee` once and then a 4-byte length and the packet (the UDP hello, peer tag and
-twelve `0xff`, becomes the TCP hello, peer tag and four zero bytes); a STUN or TURN message goes as it is, padded
-to four bytes. The answers are cut back into datagrams and sent to the device from the address it called (a
-socket bound to that address). `tg.sh status` shows every such connection (`uflow|...`: the device, the server,
-the kind, the state, packets, the first bytes of the first answer, a note, the TCP port tried last, the first
-bytes of the first packet of the device). A firewall without tproxy: the status says `calls|on|unavailable`.
+Calls (`tg.sh calls on|off`, needs a Worker and a TURN key). The call servers of Telegram are reached over UDP and
+take no TCP, so the Worker cannot carry them; the TURN service of Cloudflare can. The TURN key is created in the
+Cloudflare account (Realtime - TURN Server) and given to the Worker as the secrets `TURN_KEY_ID` and
+`TURN_KEY_SECRET`; the Worker answers `/<key>/turn` with short-lived credentials (`username credential`, 24 h)
+which the router keeps in `/tmp/zapret2.d/tg.turn` (root only) and renews every 12 hours. With the switch on the
+chain `luci_tgtp` hands the UDP of the devices to the networks of Telegram to the bridge `tgturn.uc` by tproxy
+(mark 0x10000000, routing table 251), so every packet comes with the address it was sent to. For every device
+port the bridge makes a TURN allocation at `turn.cloudflare.com:3478` over UDP (long-term credentials: 401,
+realm, nonce, MESSAGE-INTEGRITY with HMAC-SHA1 and an MD5 key, computed in ucode), asks a permission for every
+call server the device talks to, and passes the datagrams as Send and Data indications. The answers go back to the
+device from the address it called (a socket bound to that address). Allocations are refreshed every 5 minutes,
+permissions every 4, an allocation idle for 90 s is released. `tg.sh turncheck` asks the Worker for credentials,
+makes an allocation and sends a STUN binding through it to a few call servers, and prints what each answered.
+`tg.sh status` lists every allocation (`uflow|device|state|relay|sent|received|permissions|note`). A firewall
+without tproxy: `calls|on|unavailable`; a Worker without the TURN secrets: `calls|on|noturn|<answer>`.
 
-`tg.sh status|on|off|domain|worker|workercode|calls|check|relearn|tick`. The minute step calls `tick`: a relay that died or a table that was
+`tg.sh status|on|off|domain|worker|workercode|calls|turncheck|check|relearn|tick`. The minute step calls `tick`: a relay that died or a table that was
 removed is put back. State: `/etc/zapret2-luci/tg.on`, `tg.domain`; counters `/tmp/zapret2.d/tg.stat` (connections
 taken, opened, failed, refused as not Telegram with the reason, bytes, per data center, the time an opening took
 and the repeats). The table also counts UDP of the devices to the networks of Telegram and what came back (set

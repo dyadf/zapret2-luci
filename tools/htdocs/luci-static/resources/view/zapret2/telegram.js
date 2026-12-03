@@ -112,8 +112,8 @@ return baseclass.extend({
                 let cl = get('calls'), us = get('ustat');
                 this.clear(this.callSeg);
                 this.callSeg.appendChild(tools.seg(this, cl[1] == 'on' ? 'on' : 'off', m => this.act([ 'calls', m ]), wks.length > 0));
-                this.callLine.textContent = cl[1] != 'on' ? '' : cl[2] == 'unavailable' ? _('Not available: the firewall of this router has no tproxy (the package kmod-nft-tproxy).') : cl[2] != 'running' ? _('Waiting for the Worker.')
-                    : us.length ? _('Call connections taken: %d, reached Telegram: %d, failed: %d; packets sent: %d, received: %d.').format(+us[1], +us[2], +us[3], +us[4], +us[5]) : _('On. No call was seen yet.');
+                this.callLine.textContent = cl[1] != 'on' ? '' : cl[2] == 'unavailable' ? _('Not available: the firewall of this router has no tproxy (the package kmod-nft-tproxy).') : cl[2] == 'noturn' ? _('The Worker gives no TURN credentials: add the secrets TURN_KEY_ID and TURN_KEY_SECRET to it (steps 6-7) and copy its code again.') + (cl[3] ? ' (' + cl[3] + ')' : '') : cl[2] != 'running' ? _('Waiting for the Worker.')
+                    : us.length ? _('Call connections: %d, through the TURN of Cloudflare: %d, failed: %d; packets sent: %d, received: %d.').format(+us[1], +us[2], +us[3], +us[4], +us[5]) : _('On. No call was seen yet.');
                 let own = get('own')[1] || '';
                 if (document.activeElement !== this.domInput) this.domInput.value = own;
                 let lst = get('list');
@@ -209,13 +209,15 @@ return baseclass.extend({
                             E('li', { }, _('Choose Compute - Workers & Pages, then Create application - Start with Hello World! - Deploy.')),
                             E('li', { }, _('Press the button "Copy the code of the Worker" below, then in Cloudflare press Edit code, delete everything on the left and paste.')),
                             E('li', { }, _('Press Deploy and copy the address of the Worker (name.account.workers.dev).')),
+                            E('li', { }, _('For calls: in Cloudflare open Realtime - TURN Server, create a TURN key and keep its Key ID and API Token.')),
+                            E('li', { }, _('In the Worker open Settings - Variables and Secrets and add two secrets: TURN_KEY_ID (the Key ID) and TURN_KEY_SECRET (the API Token), then Deploy. The token stays in Cloudflare; the router gets only short-lived call credentials from the Worker.')),
                             E('li', { }, _('Paste the address into the field below and press Save. One more Worker (for example in another account, with the same code) is added with the + button, each in a line of its own: they are used in turn, and one that stops answering is left out.')),
                         ]),
                         tools.btnRow(this.btn_code, this.copyLine),
                         this.codeArea,
                         E('div', { 'style': 'margin-top: .8em;' }, [ E('div', { }, _('Addresses of my Workers:')), this.wkBox, tools.btnRow(this.btn_wkadd, this.btn_wk, this.wkLine) ]),
-                        E('div', { 'style': 'margin-top: .8em;' }, [ tools.btnRow(E('span', { }, [ _('Calls through the Worker (experiment):'), ' ',
-                            tools.tip(_('Calls use UDP to the call servers of Telegram, which is blocked as well, and a Worker carries TCP only. With this switch the router takes the UDP packets of a call and passes them to the same call server over TCP through the Worker, and the answers back. It is an experiment: it may not work with every app or every call.')) ]), this.callSeg, this.callLine) ]),
+                        E('div', { 'style': 'margin-top: .8em;' }, [ tools.btnRow(E('span', { }, [ _('Calls through Cloudflare TURN:'), ' ',
+                            tools.tip(_('Calls use UDP to the call servers of Telegram, which is blocked. With this switch the router passes the UDP of a call through the TURN service of Cloudflare in your account (steps 6-7): Cloudflare sends it on to the call server and the answers come back the same way. Up to 1000 GB a month are free at Cloudflare; a voice call takes about 20-30 MB an hour, a video call about 0.5 GB.')) ]), this.callSeg, this.callLine) ]),
                     ]),
                 ]);
             },

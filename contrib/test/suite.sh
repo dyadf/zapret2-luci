@@ -3324,38 +3324,32 @@ cat > /tmp/tgu.uc <<'TGUEOF'
 import * as socket from 'socket';
 let s = socket.create(socket.AF_INET, socket.SOCK_DGRAM, 0);
 function hex(d) { let o = ''; for (let i = 0; i < length(d); i++) o += sprintf('%02x', ord(d, i)); return o; }
-function ask(p) {
+let out = [];
+for (let p in [ 'hello', 'again' ]) {
 	s.send(p, 0, { address: '127.0.0.1', port: 18790 });
-	let r = socket.poll(4000, [ s, socket.POLLIN ]);
-	if (!r || !r[0] || !r[0][1]) return 'none';
-	return hex(s.recv(2048));
+	let r = socket.poll(5000, [ s, socket.POLLIN ]);
+	if (!r || !r[0] || !r[0][1]) { push(out, 'none'); continue; }
+	let from = {}, d = s.recv(2048, 0, from);
+	push(out, d + '@' + from.address + ':' + from.port);
 }
-let tag = 'AAAAAAAAAAAABBBB';
-if (ARGV[0] == 'refl') {
-	let ff = chr(255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 254, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 123);
-	let h = ask(tag + ff), d = tag + 'SNDR' + chr(0, 0, 0, 5) + 'hello' + chr(0, 0, 0);
-	print(h == hex(tag + chr(0, 0, 0, 0)) ? 'hello-ok ' : 'hello-bad:' + h + ' ');
-	print(ask(d) == hex(d) ? 'data-ok' : 'data-bad');
-} else {
-	let b = chr(0, 1, 0, 0, 0x21, 0x12, 0xa4, 0x42) + '0123456789ab', c = chr(0x40, 0, 0, 5) + 'hello';
-	print(ask(b) == hex(b) ? 'stun-ok ' : 'stun-bad ');
-	print(ask(c) == hex(c) ? 'chan-ok' : 'chan-bad');
-}
+print(join(' ', out));
 TGUEOF
-echo 'TG_UDPDEF=203.0.113.50:598' >> /etc/zapret2-luci/tg.test; $TGS calls on >/dev/null 2>&1; sleep 1
-TGN1=$(nft list chain inet zapret2_luci_tg luci_tgtp 2>/dev/null | grep -c 'meta l4proto udp counter.*tproxy ip to 127.0.0.1:18790'); TGR1=$(ip rule list | grep -c 'lookup 251'); TU1=$(ucode /tmp/tgu.uc refl 2>&1)
-sed -i 's/^TG_UDPDEF=.*/TG_UDPDEF=203.0.113.51:1400/' /etc/zapret2-luci/tg.test; $TGS calls off >/dev/null 2>&1; TGN0=$(nft list chain inet zapret2_luci_tg luci_tgtp 2>/dev/null | grep -c tproxy); TGR0=$(ip rule list | grep -c 'lookup 251'); TUP0=$(pgrep -f 'tgudp.u[c]' | wc -l)
-$TGS calls on >/dev/null 2>&1; sleep 1; TU2=$(ucode /tmp/tgu.uc turn 2>&1); sleep 4; $TGS status > /tmp/tg-st4.log 2>&1
-echo "    calls on: UDP rule $TGN1, routing rule $TGR1; a reflector hello and a data packet: '$TU1'; calls off: rule $TGN0, routing rule $TGR0, process $TUP0; a STUN message and channel data: '$TU2'; $(grep -E '^(calls|ustat|uflow)' /tmp/tg-st4.log | tr '\n' ' ')"
-check "telegram calls: with the switch on and a Worker the UDP of the devices to the networks of Telegram is handed to the bridge with the address it was sent to; off - the rule, the routing rule and the process are gone" "[ $TGN1 = 1 ] && [ $TGR1 = 1 ] && [ $TGN0 = 0 ] && [ $TGR0 = 0 ] && [ $TUP0 = 0 ] && grep -q '^calls|on|running$' /tmp/tg-st4.log"
-check "telegram calls: a packet for a call server goes to it over TCP through the Worker in the framing of that server (the UDP hello turned into the TCP one) and the answer comes back as a datagram" "[ '$TU1' = 'hello-ok data-ok' ]"
-check "telegram calls: STUN and channel data go as a TCP stream (padded to four bytes) and come back cut into the same datagrams; the status counts the connection" "[ '$TU2' = 'stun-ok chan-ok' ] && grep -qE '^ustat\|1\|1\|0\|2\|2\|' /tmp/tg-st4.log && grep -q '^uflow|.*|203.0.113.51:1400|turn|open|' /tmp/tg-st4.log"
-$TGS calls off >/dev/null 2>&1
+printf '%s\n' 'TG_TURNSRV=127.0.0.1:3479' 'TG_UDPDEF=127.0.0.60:1400' 'TG_CHECKPEERS=127.0.0.60:1400,127.0.0.61:598,127.0.0.9:1400' >> /etc/zapret2-luci/tg.test
+$TGS calls on >/dev/null 2>&1; sleep 1
+TGN1=$(nft list chain inet zapret2_luci_tg luci_tgtp 2>/dev/null | grep -c 'meta l4proto udp counter.*tproxy ip to 127.0.0.1:18790'); TGR1=$(ip rule list | grep -c 'lookup 251'); TCR=$(ls -ln /tmp/zapret2.d/tg.turn 2>/dev/null | cut -c1-10)
+TU1=$(ucode /tmp/tgu.uc 2>&1); sleep 4; $TGS status > /tmp/tg-st4.log 2>&1
+$TGS turncheck > /tmp/tg-tc.log 2>&1
+$TGS calls off >/dev/null 2>&1; TGN0=$(nft list chain inet zapret2_luci_tg luci_tgtp 2>/dev/null | grep -c tproxy); TGR0=$(ip rule list | grep -c 'lookup 251'); TUP0=$(pgrep -f 'tgturn.u[c]' | wc -l)
+echo "    calls on: UDP rule $TGN1, routing rule $TGR1, credentials file $TCR; a datagram and one more through TURN: '$TU1'; calls off: rule $TGN0, routing rule $TGR0, process $TUP0; $(grep -E '^(calls|ustat|uflow)' /tmp/tg-st4.log | tr '\n' ' ')"
+sed 's/^/    /' /tmp/tg-tc.log
+check "telegram calls: with the switch on the Worker gives the credentials of the TURN service (kept readable by root only) and the UDP of the devices to the networks of Telegram is handed to the bridge with the address it was sent to; off - the rule, the routing rule and the process are gone" "[ $TGN1 = 1 ] && [ $TGR1 = 1 ] && [ '$TCR' = '-rw-------' ] && [ $TGN0 = 0 ] && [ $TGR0 = 0 ] && [ $TUP0 = 0 ] && grep -q '^calls|on|running|' /tmp/tg-st4.log"
+check "telegram calls: for real through a TURN server - the bridge allocates with the long-term credentials (401, realm, nonce, message integrity), asks a permission for the server, sends the datagram and gives the answer back to the device from the address it called" "[ '$TU1' = 'hello@127.0.0.60:1400 again@127.0.0.60:1400' ] && grep -qE '^ustat\|1\|1\|0\|2\|2\|' /tmp/tg-st4.log && grep -q '^uflow|.*|ready|127.0.0.1:[0-9]*|2|2|127.0.0.60=ok|' /tmp/tg-st4.log"
+check "telegram calls: the check of the TURN path reports per call server - an answer through the relay, a refused permission" "grep -q 'gave TURN credentials' /tmp/tg-tc.log && grep -q 'relay address 127.0.0.1:' /tmp/tg-tc.log && grep -q '127.0.0.60:1400 permission ok, answer 32 bytes type 0101' /tmp/tg-tc.log && grep -q '127.0.0.61:598 permission ok, answer' /tmp/tg-tc.log && grep -q '127.0.0.9:1400 permission denied' /tmp/tg-tc.log"
 TGC=$($TGS workercode); $TGS worker - >/dev/null 2>&1
 check "telegram: the code of the Worker is given with the key of the router in it; without a Worker nothing of it is left running" "echo \"\$TGC\" | grep -q 'const KEY = \\\"suitekey0123456789ab\\\";' && ! echo \"\$TGC\" | grep -q __KEY__ && ! $TGS status | grep -q '^worker|' && [ ! -e /tmp/zapret2.d/tg.wk ]"
 $TGS off >/dev/null 2>&1
 check "telegram: off - no relay process, no table, no pid file" "! nft list table inet zapret2_luci_tg && ! pgrep -f 'tgws.u[c]' && [ ! -e /tmp/zapret2.d/tg.pid ] && [ ! -e /etc/zapret2-luci/tg.on ]"
-rm -f /etc/zapret2-luci/tg.test /etc/zapret2-luci/tg.list /etc/zapret2-luci/tg.learned /etc/zapret2-luci/tg.wkey /etc/zapret2-luci/tg.worker /etc/zapret2-luci/tg.calls /tmp/tgc.uc /tmp/tgu.uc
+rm -f /etc/zapret2-luci/tg.test /etc/zapret2-luci/tg.list /etc/zapret2-luci/tg.learned /etc/zapret2-luci/tg.wkey /etc/zapret2-luci/tg.worker /etc/zapret2-luci/tg.calls /tmp/tgc.uc /tmp/tgu.uc /tmp/zapret2.d/tg.turn
 }
 
 sec_27()

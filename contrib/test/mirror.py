@@ -199,6 +199,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.unquote(self.path.split("?")[0])
+        if path == "/suitekey0123456789ab/turn":
+            return self._send(200, b"suiteuser suitepass\n", "text/plain")
         if path == "/suitekey0123456789ab":
             return self._wk()
         if path == "/apiws":
@@ -327,4 +329,6 @@ if __name__ == "__main__":
     print("latest = %s, releases = %d, assets = %s" %
           (LATEST["tag_name"], len(RELEASES), [a["name"] for a in LATEST["assets"]]))
     sys.stdout.flush()
+    import turn_stub
+    turn_stub.start()
     Server(("127.0.0.1", 8099), Handler).serve_forever()
