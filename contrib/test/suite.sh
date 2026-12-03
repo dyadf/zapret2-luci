@@ -2187,9 +2187,7 @@ $PKS changed; N0=$(grep -c . /tmp/pk.initd 2>/dev/null); $PKS seed; $PKS changed
 echo "podkop.settings.shutdown_correctly='0'" >> /tmp/pk.show; $PKS changed; N2=$(grep -c . /tmp/pk.initd 2>/dev/null)
 echo "podkop.main.user_domains='new.test'" >> /tmp/pk.show; $PKS changed; N3=$(cat /tmp/pk.initd 2>/dev/null | tr '
 ' ' ')
-uci set zapret2.config.PODKOP_RESTART=0; uci commit zapret2; echo "podkop.main.user_domains='new2.test'" >> /tmp/pk.show; $PKS changed; N4=$(grep -c . /tmp/pk.initd 2>/dev/null)
-uci -q delete zapret2.config.PODKOP_RESTART; uci commit zapret2
-check "Podkop is restarted when its settings change: not before the first look, not when nothing changed, not for its own shutdown flag; once for a real change; never with the switch off" "[ '${N0:-0}' = 0 ] && [ '${N1:-0}' = 0 ] && [ '${N2:-0}' = 0 ] && [ '$N3' = 'restart ' ] && [ '$N4' = 1 ]"
+check "a change of the settings of Podkop is noticed (not at the first look, not for its own shutdown flag) and Podkop is never restarted for it: it restarts itself, a second restart on top of that one leaves its hand-made list out" "[ '${N0:-0}' = 0 ] && [ '${N1:-0}' = 0 ] && [ '${N2:-0}' = 0 ] && [ -z '$N3' ] && [ ! -s /tmp/pk.initd ]"
 check "the service that applies a committed change also watches the config of Podkop and takes its first look at the start" "grep -q 'procd_add_reload_trigger zapret2 podkop' /etc/init.d/zapret2-luci && grep -q 'podkop-kill.sh changed' /etc/init.d/zapret2-luci && grep -q 'podkop-kill.sh seed' /etc/init.d/zapret2-luci"
 unset PK_SUM PK_INITD PK_SETTLE; rm -f /tmp/pk.initd /tmp/pk.sum /tmp/pk-initd.sh
 uci -q delete zapret2.config.PODKOP_KILL; uci commit zapret2

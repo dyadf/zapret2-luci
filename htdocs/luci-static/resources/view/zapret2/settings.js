@@ -121,11 +121,6 @@ return view.extend({
                 tipHtml(parts.join(' '), _('The names Podkop sends through its proxy must never leave the router any other way. A device that reaches such a name at its real address (its own DNS in the browser, an address remembered from before, Podkop stopped) has the connection ended at the first packet that carries the name: a reset to the device, nothing goes out - neither directly nor through the zapret2 bypass. HTTPS and QUIC on port 443, by the name in the request; plain HTTP, requests with a hidden name (ECH) and devices excluded from zapret2 are not covered. The connections of the proxy itself and of the router are left alone.')));
             o.rmempty = false;
             o.default = 0;
-
-            o = s.taboption(tabname, form.Flag, 'PODKOP_RESTART', _('Restart Podkop when its settings change'),
-                tipHtml('', _('After a change saved on the pages of Podkop it is restarted by itself a few seconds later, so that the new settings work at once; the list of the kill switch is rebuilt as well.')));
-            o.rmempty = false;
-            o.default = 1;
         }
 
         o = s.taboption(tabname, form.Flag, 'FILTER_TTL_EXPIRED_ICMP', 'FILTER_TTL_EXPIRED_ICMP');

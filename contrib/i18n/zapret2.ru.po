@@ -265,12 +265,6 @@ msgstr "Kill switch для Podkop"
 msgid "The names Podkop sends through its proxy must never leave the router any other way. A device that reaches such a name at its real address (its own DNS in the browser, an address remembered from before, Podkop stopped) has the connection ended at the first packet that carries the name: a reset to the device, nothing goes out - neither directly nor through the zapret2 bypass. HTTPS and QUIC on port 443, by the name in the request; plain HTTP, requests with a hidden name (ECH) and devices excluded from zapret2 are not covered. The connections of the proxy itself and of the router are left alone."
 msgstr "Имена, которые Podkop отправляет через прокси, не должны уходить с роутера никаким другим путём. Если устройство обращается к такому имени по настоящему адресу (свой DNS в браузере, адрес, запомненный раньше, Podkop остановлен), соединение обрывается на первом же пакете с именем: устройству уходит сброс, наружу не идёт ничего - ни напрямую, ни через обход zapret2. HTTPS и QUIC на порту 443, по имени в запросе; обычный HTTP, запросы со скрытым именем (ECH) и устройства, исключённые из zapret2, не охвачены. Соединения самого прокси и роутера не затрагиваются."
 
-msgid "Restart Podkop when its settings change"
-msgstr "Перезапускать Podkop при смене его настроек"
-
-msgid "After a change saved on the pages of Podkop it is restarted by itself a few seconds later, so that the new settings work at once; the list of the kill switch is rebuilt as well."
-msgstr "После изменения, сохранённого на страницах Podkop, он сам перезапускается через несколько секунд, чтобы новые настройки заработали сразу; список kill switch тоже пересобирается."
-
 msgid "WS_USER"
 msgstr "WS_USER"
 

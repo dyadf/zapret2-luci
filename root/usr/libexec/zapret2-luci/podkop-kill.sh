@@ -201,14 +201,6 @@ case "$1" in
 		new=$( pk_sum ); old=$( cat "$PK_SUM" 2>/dev/null )
 		echo "$new" > "$PK_SUM"
 		[ -n "$old" ] && [ "$old" != "$new" ] || exit 0
-		if [ "$( uci -q get $ZAPRET_CFG_SEC.PODKOP_RESTART )" != 0 ] && [ -x "${PK_INITD:-/etc/init.d/podkop}" ]; then
-			sleep ${PK_SETTLE:-5}
-			if [ "$( cat "$PK_SUM" 2>/dev/null )" = "$new" ] && mkdir /tmp/zapret2.d/podkop.rst 2>/dev/null; then
-				zap_log "the settings of Podkop changed: Podkop is restarted so that they take effect"
-				"${PK_INITD:-/etc/init.d/podkop}" restart >/dev/null 2>&1
-				rmdir /tmp/zapret2.d/podkop.rst 2>/dev/null
-			fi
-		fi
 		if pk_on; then
 			do_build >/dev/null 2>&1
 			[ $? = 10 ] && "$EXE_DIR/safe-apply.sh" apply 0 auto >/dev/null 2>&1
