@@ -7,7 +7,7 @@
 'require view.zapret2.env as env_tools';
 
 const VIEW_FILES = [ 'dmnlog.js', 'env.js', 'service.js', 'settings.js', 'styles.css', 'tools.js', 'updater.js',
-                     'atui.js', 'blockcheck.js', 'diagnost.js', 'lite.js', 'pins.js', 'strategy.js', 'youtube.js' ];
+                     'atui.js', 'blockcheck.js', 'diagnost.js', 'lite.js', 'pins.js', 'strategy.js', 'telegram.js', 'youtube.js' ];
 
 (function() {
     let ls = null;

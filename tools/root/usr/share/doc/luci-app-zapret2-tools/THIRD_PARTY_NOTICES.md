@@ -25,6 +25,12 @@ with HTTP/3 from the releases of stunnel/static-curl (https://github.com/stunnel
 libraries built into it keep their own licenses) after the install, for the QUIC checks only. `curl-h3.sh remove`
 deletes it and stops the download.
 
+Telegram through Cloudflare (`tg.sh`, `tgws.uc`) follows the method of tg-ws-proxy
+(https://github.com/Flowseal/tg-ws-proxy, MIT, Copyright (c) 2026 Flowseal): Telegram's WebSocket entry reached
+through a domain behind Cloudflare. The code here is written for this package; nothing of that project is
+shipped. While the switch is on and no domain of one's own is set, the router reads that project's public list
+of domains (`.github/cfproxy-domains.txt`) from GitHub once a day.
+
 Also not shipped: github.com/zemidala/nfqws2-strategies (strategies by provider; that repository states no
 license). It is a source of the strategy catalogs that is off by default: the router downloads its data only
 when the person who runs it switches that source on.

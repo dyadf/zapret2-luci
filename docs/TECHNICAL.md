@@ -1164,12 +1164,51 @@ This software is provided "as is", without warranty of any kind (see the license
 the router handles network traffic; a wrong setting can make sites or the whole connection
 unavailable - the Service page can roll the configuration back. The strategy tools contact
 third-party servers from the router to measure them (the sites you enter, YouTube video servers,
-Discord voice servers, CDN files, the hosts of the TCP 16-20 test). It works only by changing
-packets of connections (DPI circumvention); it is not a VPN or a proxy and does not hide traffic.
+Discord voice servers, CDN files, the hosts of the TCP 16-20 test). It works by changing
+packets of connections (DPI circumvention); it is not a VPN and does not hide traffic. The one
+exception is the Telegram switch (off by default): with it the connections of the Telegram apps go
+through Cloudflare and third-party domains, which see the addresses and the amount of data, not the
+messages.
 Laws on circumventing network filtering differ between countries: you are responsible for using
 it where and how it is allowed. Service names (Discord, YouTube, Google, Cloudflare, OpenWrt,
 GL.iNet and others) are trademarks of their owners; this project is not affiliated with or
 endorsed by any of them.
+
+## Telegram through Cloudflare
+
+For a provider that blocks the addresses of Telegram: no TCP connection to them starts, so no strategy has
+anything to act on. The page *Telegram* (Strategy tools package; off by default) has one switch.
+
+How it works. Telegram's data centers accept the same obfuscated MTProto stream inside a WebSocket (`/apiws`, the
+entry of the web clients). A domain behind Cloudflare whose records `kws1`..`kws5`, `kws203` point at the data
+centers makes Cloudflare carry that WebSocket. With the switch on:
+
+- the table `zapret2_luci_tg` (nat, prerouting, priority -110) catches the TCP connections of the devices to the
+  networks of Telegram on ports 80, 443 and 5222 and redirects each to a local port of the relay: a port per data
+  center for the addresses and ranges whose data center is known, one port for the rest. The rule has a counter;
+- the relay `tgws.uc` (ucode, one process, needs the ucode socket module) reads the first 64 bytes, decrypts the
+  last 8 with the key the packet itself carries (AES-256-CTR, one block) and goes on only when they hold a Telegram
+  transport tag - anything else (a TLS hello, a browser) is closed. The data center is the number the app wrote
+  into that packet (the Telegram apps write theirs; a test data center is refused); a packet that names none goes
+  by the port, that is by the address the device called;
+- it opens `ws://kws<N>.<domain>/apiws` to Cloudflare over port 80, waits for `101`, and passes the bytes both ways
+  in binary frames, unchanged. A domain that does not answer within 2.5 s is set aside for a minute and the next
+  one is tried, three tries per connection.
+
+The messages are encrypted by Telegram end to end with its servers; the relay and Cloudflare see addresses and
+sizes only. Not covered: calls (UDP), the web version and `t.me` in a browser (HTTPS to the blocked addresses).
+
+Domains. `tg.sh domain <name[,name]>` sets domains of one's own (Cloudflare proxied, SSL/TLS Flexible, records
+`kws1 149.154.175.50`, `kws2 149.154.167.51`, `kws3 149.154.175.100`, `kws4 149.154.167.91`, `kws5 149.154.171.5`,
+`kws203 91.105.192.100`); `domain -` returns to the public list of the tg-ws-proxy project, read from GitHub once a
+day into `/etc/zapret2-luci/tg.list`. At a start and every six hours the domains are asked in turn (a WebSocket
+upgrade for `kws2`); the first four through which Telegram answers are used. When none answers the table is
+removed, so that devices are not sent into a relay that cannot reach Telegram.
+
+`tg.sh status|on|off|domain|check|tick`. The minute step calls `tick`: a relay that died or a table that was
+removed is put back. State: `/etc/zapret2-luci/tg.on`, `tg.domain`; counters `/tmp/zapret2.d/tg.stat` (connections
+taken, opened, failed, refused as not Telegram, bytes, per data center). A test setup reads
+`/etc/zapret2-luci/tg.test` (`TG_URL`, `TG_UPORT`, `TG_FIXIP`).
 
 ## Podkop kill switch
 

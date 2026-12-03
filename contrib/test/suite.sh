@@ -131,7 +131,7 @@ check "uci-defaults script shipped or already consumed" \
 check "LuCI views installed" "[ -f /www/luci-static/resources/view/zapret2/service.js ]"
 check "the menu entry opens its first page: Lite mode where the strategy tools are installed, Service otherwise" "[ \"\$(jsonfilter -i /usr/share/luci/menu.d/luci-app-zapret2.json -e '@[\"admin/services/zapret2\"].action.type')\" = firstchild ] && [ \"\$(jsonfilter -i /usr/share/luci/menu.d/luci-app-zapret2.json -e '@[\"admin/services/zapret2/service\"].order')\" = 10 ]"
 check "new views installed" "[ -f /www/luci-static/resources/view/zapret2/diagnost.js ] && [ -f /www/luci-static/resources/view/zapret2/blockcheck.js ] && [ -f /www/luci-static/resources/view/zapret2/strategy.js ] && [ -f /www/luci-static/resources/view/zapret2/atui.js ]"
-check "menu: the Strategy tools page (its tools are tabs, like Settings), YouTube and Diagnostics next to it, Lite mode in front of Service" "[ \"\$(jsonfilter -i /usr/share/luci/menu.d/luci-app-zapret2-tools.json -e '@[\"admin/services/zapret2/tools\"].action.path')\" = zapret2/strategy ] && [ \"\$(jsonfilter -i /usr/share/luci/menu.d/luci-app-zapret2-tools.json -e '@[\"admin/services/zapret2/youtube\"].order')\" = 50 ] && [ \"\$(jsonfilter -i /usr/share/luci/menu.d/luci-app-zapret2-tools.json -e '@[\"admin/services/zapret2/diagnost\"].order')\" = 60 ] && [ \$(grep -c '\"admin/' /usr/share/luci/menu.d/luci-app-zapret2-tools.json) = 4 ] && [ \"\$(jsonfilter -i /usr/share/luci/menu.d/luci-app-zapret2-tools.json -e '@[\"admin/services/zapret2/lite\"].order')\" = 5 ]"
+check "menu: the Strategy tools page (its tools are tabs, like Settings), YouTube, Telegram and Diagnostics next to it, Lite mode in front of Service" "[ \"\$(jsonfilter -i /usr/share/luci/menu.d/luci-app-zapret2-tools.json -e '@[\"admin/services/zapret2/tools\"].action.path')\" = zapret2/strategy ] && [ \"\$(jsonfilter -i /usr/share/luci/menu.d/luci-app-zapret2-tools.json -e '@[\"admin/services/zapret2/youtube\"].order')\" = 50 ] && [ \"\$(jsonfilter -i /usr/share/luci/menu.d/luci-app-zapret2-tools.json -e '@[\"admin/services/zapret2/diagnost\"].order')\" = 60 ] && [ \$(grep -c '\"admin/' /usr/share/luci/menu.d/luci-app-zapret2-tools.json) = 5 ] && [ \"\$(jsonfilter -i /usr/share/luci/menu.d/luci-app-zapret2-tools.json -e '@[\"admin/services/zapret2/lite\"].order')\" = 5 ]"
 check "menu.d present" "[ -f /usr/share/luci/menu.d/luci-app-zapret2.json ]"
 check "acl.d present"  "[ -f /usr/share/rpcd/acl.d/luci-app-zapret2.json ]"
 check "menu.d is valid json" "jsonfilter -i /usr/share/luci/menu.d/luci-app-zapret2.json -e '@'"
@@ -3228,6 +3228,72 @@ pm_add $FULL >/dev/null 2>&1; pm_del luci-app-zapret2 >/dev/null 2>&1
 check "left for the dev tools: zapret2 without the package" "[ -x /opt/zapret2/nfq2/nfqws2 ] && [ ! -e $LUCI/autotune.sh ]"
 }
 
+sec_29()
+{
+echo
+echo "================ [t+$(( $(date +%s) - T0 ))s] 29. Telegram through Cloudflare ================"
+TGS=$LUCI/tg.sh
+rm -f /etc/zapret2-luci/tg.*; $TGS clean >/dev/null 2>&1
+printf '%s\n' 'TG_URL=http://127.0.0.1:8099/tg/domains.txt' 'TG_UPORT=8099' 'TG_FIXIP=127.0.0.1' > /etc/zapret2-luci/tg.test
+check "telegram: off by default - no relay, no firewall table, the status says off" "$TGS status | grep -q '^state|off$' && $TGS status | grep -q '^relay|stopped$' && ! nft list table inet zapret2_luci_tg"
+if ! ucode -l socket -e 'exit(0)' >/dev/null 2>&1; then
+	$TGS on > /tmp/tg-on.log 2>&1; rc=$?
+	check "telegram: without the ucode socket module it says so and sets nothing up" "[ $rc != 0 ] && grep -q 'no ucode socket module' /tmp/tg-on.log && $TGS status | grep -q '^sock|missing$' && ! nft list table inet zapret2_luci_tg"
+	$TGS off >/dev/null 2>&1; rm -f /etc/zapret2-luci/tg.test
+	return 0
+fi
+cat > /tmp/tgc.uc <<'TGCEOF'
+import * as socket from 'socket';
+let s = socket.create(socket.AF_INET, socket.SOCK_STREAM, 0);
+if (!s.connect({ address: '127.0.0.1', port: +ARGV[0] })) { print('noconnect'); exit(0); }
+let out = '';
+if (ARGV[1] == 'tls') out = chr(22, 3, 1, 2, 0) + 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+else { for (let i = 0; i < length(ARGV[1]); i += 2) out += chr(hex(substr(ARGV[1], i, 2))); out += ARGV[2] ?? ''; }
+s.send(out);
+let got = '', want = +(ARGV[3] ?? 0);
+while (true) {
+	let r = socket.poll(4000, [ s, socket.POLLIN ]);
+	if (!r || !r[0] || !r[0][1]) break;
+	let d = s.recv(4096);
+	if (!d || !length(d)) break;
+	got += d;
+	if (want && length(got) >= want) break;
+}
+if (!length(got)) print('closed');
+else if (substr(got, 4) == out) print(substr(got, 0, 4) + ' same');
+else print('other ', length(got));
+TGCEOF
+$TGS on > /tmp/tg-on.log 2>&1; rc=$?
+$TGS status > /tmp/tg-st.log 2>&1
+sed 's/^/    /' /tmp/tg-on.log; grep -E '^(up|chk|list|relay|nft)' /tmp/tg-st.log | sed 's/^/    /'
+check "telegram: on - the list is read and decoded, the domains are asked, only the ones through which Telegram answers are used" "[ $rc = 0 ] && grep -q '^list|3|' /tmp/tg-st.log && grep -q '^up|tgok.test|127.0.0.1$' /tmp/tg-st.log && grep -q '^up|tgenc.co.uk|' /tmp/tg-st.log && ! grep -q '^up|tgbad' /tmp/tg-st.log && grep -q '^chk|tgbad.test|fail|403$' /tmp/tg-st.log"
+check "telegram: on - the relay runs, the firewall table catches the networks of Telegram on 80, 443 and 5222 with a counter and sends them to the port of the data center" "grep -q '^relay|running$' /tmp/tg-st.log && grep -q '^nft|ok|' /tmp/tg-st.log && nft list table inet zapret2_luci_tg | grep -q 'tcp dport { 80, 443, 5222 } counter' && nft list table inet zapret2_luci_tg | grep -q '149.154.167.91-149.154.167.92 : 18484'"
+TG1=$(ucode /tmp/tgc.uc 18482 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 73 2>&1)
+TG2=$(ucode /tmp/tgc.uc 18480 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 73 2>&1)
+TG3=$(ucode /tmp/tgc.uc 18484 f4ddeac98a081df41c27f9690c3c4945159f4c722d508db8e4b9a51f0540e133da3316d3082c1a985a9f2854694bf1e79db8ab901c425f2c68bfb9a8e49c4afc HELLO 73 2>&1)
+TG4=$(ucode /tmp/tgc.uc 18480 f4ddeac98a081df41c27f9690c3c4945159f4c722d508db8e4b9a51f0540e133da3316d3082c1a985a9f2854694bf1e79db8ab901c425f2c68bfb9a8e49c4afc HELLO 0 2>&1)
+TG5=$(ucode /tmp/tgc.uc 18482 tls 2>&1)
+TG7=$(ucode /tmp/tgc.uc 18484 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 73 2>&1)
+TG6=$(ucode /tmp/tgc.uc 18493 f4ddeac98a081df41c27f9690c3c4945159f4c722d508db8e4b9a51f0540e133da3316d3082c1a985a9f2854694bf1e79db8ab901c425f2c68bfb9a8e49c4afc HELLO 73 2>&1)
+sleep 6; $TGS status > /tmp/tg-st.log 2>&1
+echo "    port of DC2: '$TG1'; port without a DC, DC2 in the first packet: '$TG2'; port of DC4, no DC in the packet: '$TG3'; no DC anywhere: '$TG4'; a TLS hello: '$TG5'; the port of DC3, no DC in the packet: '$TG6'; the port of DC4, DC2 in the packet: '$TG7'; $(grep '^stat' /tmp/tg-st.log); pongs $(curl -s -m 3 http://127.0.0.1:8099/tg/pongs)"
+check "telegram: for real - the bytes of a Telegram connection go through the relay inside a WebSocket to the name of its data center and the answer comes back unchanged (split frames put together, a ping answered and not passed on)" "[ '$TG1' = 'dc2: same' ] && [ \"\$(curl -s -m 3 http://127.0.0.1:8099/tg/pongs)\" -ge 1 ]"
+check "telegram: the data center is the one the app wrote into its first packet, whatever address it called; a packet that names none goes by the address" "[ '$TG2' = 'dc2: same' ] && [ '$TG7' = 'dc2: same' ] && [ '$TG3' = 'dc4: same' ] && [ '$TG6' = 'dc3: same' ]"
+check "telegram: what is not the Telegram protocol (a TLS hello) or names no data center is refused, and the status counts it" "[ '$TG4' = closed ] && [ '$TG5' = closed ] && awk -F'|' ' \$1 ==\"stat\" { exit !(\$3 == 5 && \$5 == 2) }' /tmp/tg-st.log"
+TGP=$(cat /tmp/zapret2.d/tg.pid); $TGS tick >/dev/null 2>&1
+check "telegram: the minute step leaves a running relay alone" "[ \"\$(cat /tmp/zapret2.d/tg.pid)\" = '$TGP' ]"
+kill $TGP; nft delete table inet zapret2_luci_tg; sleep 1; $TGS tick >/dev/null 2>&1
+check "telegram: a relay that died and a table that was removed are put back by the minute step" "$TGS status | grep -q '^relay|running$' && nft list chain inet zapret2_luci_tg luci_tgnat && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" != '$TGP' ]"
+$TGS domain 'x;id' > /tmp/tg-d0.log 2>&1; rc0=$?
+$TGS domain tgbad.test > /tmp/tg-d1.log 2>&1
+check "telegram: a domain of one's own replaces the list; a bad name is refused; when it does not answer nothing is caught (devices are not sent into a dead relay)" "[ $rc0 != 0 ] && grep -q 'no domain answers' /tmp/tg-d1.log && $TGS status | grep -q '^own|tgbad.test$' && ! nft list table inet zapret2_luci_tg && $TGS status | grep -q '^relay|stopped$'"
+$TGS domain - > /tmp/tg-d2.log 2>&1
+check "telegram: an empty domain returns to the list and the relay runs again" "grep -q '^on, 2 domain' /tmp/tg-d2.log && $TGS status | grep -q '^relay|running$' && nft list chain inet zapret2_luci_tg luci_tgnat"
+$TGS off >/dev/null 2>&1
+check "telegram: off - no relay process, no table, no pid file" "! nft list table inet zapret2_luci_tg && ! pgrep -f 'tgws.u[c]' && [ ! -e /tmp/zapret2.d/tg.pid ] && [ ! -e /etc/zapret2-luci/tg.on ]"
+rm -f /etc/zapret2-luci/tg.test /etc/zapret2-luci/tg.list /tmp/tgc.uc
+}
+
 sec_27()
 {
 echo
@@ -3297,7 +3363,7 @@ check "apply voice: the profile goes in front, the voice ports are intercepted (
 uci set zapret2.config.NFQWS2_OPT="$ATOPT"; uci commit zapret2; $LUCI/safe-apply.sh apply 0 sync >/dev/null 2>&1
 }
 
-ORDER="1 2 3 4 5 6 7 8 9 10 10b 11 13 14 15 16 17 18 19 20 21 22 23 25 27 24 28 12 26"
+ORDER="1 2 3 4 5 6 7 8 9 10 10b 11 13 14 15 16 17 18 19 20 21 22 23 29 25 27 24 28 12 26"
 BASE="1 2 3 4 5"
 for s in $ORDER; do
 	if [ -n "$SUITE_ONLY" ]; then

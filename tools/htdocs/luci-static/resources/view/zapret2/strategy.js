@@ -7,10 +7,12 @@
 'require view.zapret2.youtube as yt';
 'require view.zapret2.diagnost as diag';
 'require view.zapret2.lite as lite';
+'require view.zapret2.telegram as tg';
 
 const PAGES = {
     lite:     [ _('Lite mode'),   () => lite.viewDef() ],
     youtube:  [ _('YouTube'),     () => yt.viewDef() ],
+    telegram: [ _('Telegram'),    () => tg.viewDef() ],
     diagnost: [ _('Diagnostics'), () => diag.viewDef() ],
 };
 

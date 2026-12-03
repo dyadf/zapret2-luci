@@ -710,6 +710,7 @@ apply_cron_task_catalog()    { cron_task "$CATALOG_MARKER" "$( cron_uci CATALOG 
 apply_cron_task_watch()      { cron_task "$WATCH_MARKER" "$( cron_uci WATCH enable )" "$( cron_uci WATCH schedule )" "17 * * * *" "$WATCH_SCRIPT" watch; }
 sc_cron_wanted()
 {
+	[ -f /etc/zapret2-luci/tg.on ] && return 0
 	[ -f "$FF_CD" ] && return 0
 	[ -x "$WATCH_SCRIPT" ] && [ ! -f $YT_AUTO_OFF ] && return 0
 	if grep -qE '^\*\|(on|auto)\|' $FF_MODES 2>/dev/null; then

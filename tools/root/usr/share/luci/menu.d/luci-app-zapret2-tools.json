@@ -47,6 +47,22 @@
 			}
 		}
 	},
+	"admin/services/zapret2/telegram": {
+		"title": "Telegram",
+		"order": 55,
+		"action": {
+			"type": "view",
+			"path": "zapret2/strategy"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-zapret2-tools"
+			],
+			"fs": {
+				"/usr/libexec/zapret2-luci/tg.sh": "executable"
+			}
+		}
+	},
 	"admin/services/zapret2/diagnost": {
 		"title": "Diagnostics",
 		"order": 60,

@@ -9,6 +9,7 @@
 				"/usr/libexec/zapret2-luci/autotune.sh*": [ "exec" ],
 				"/usr/libexec/zapret2-luci/catalog.sh*": [ "exec" ],
 				"/usr/libexec/zapret2-luci/lite.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/tg.sh*": [ "exec" ],
 				"/usr/libexec/zapret2-luci/curl-h3.sh*": [ "exec" ]
 			}
 		}

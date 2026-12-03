@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-zapret2-tools
 PKG_VERSION:=1.0.20261014
-PKG_RELEASE:=173
+PKG_RELEASE:=174
 PKG_LICENSE:=MIT
 
 LUCI_TITLE:=Strategy tools for luci-app-zapret2 (catalogs, autotune, blockcheck, diagnostics)
@@ -31,6 +31,7 @@ if [ -z "$${IPKG_INSTROOT}" ]; then
 	/usr/libexec/zapret2-luci/catalog.sh install-snapshot >/dev/null 2>&1
 	/usr/libexec/zapret2-luci/curl-h3.sh unxz-setup >/dev/null 2>&1
 	/usr/libexec/zapret2-luci/ucsock.sh bg >/dev/null 2>&1
+	[ -x /usr/libexec/zapret2-luci/tg.sh ] && /usr/libexec/zapret2-luci/tg.sh upgraded >/dev/null 2>&1
 	[ -x /usr/libexec/zapret2-luci/diag.sh ] && /usr/libexec/zapret2-luci/diag.sh gvn clean >/dev/null 2>&1
 	rm -f /tmp/luci-index*
 	rm -rf /tmp/luci-modulecache/
@@ -56,6 +57,7 @@ if [ -z "$${IPKG_INSTROOT}" ]; then
 	nft delete table inet zapret2_luci_ffdev 2>/dev/null
 	/usr/libexec/zapret2-luci/diag.sh gvn clean >/dev/null 2>&1
 	/usr/libexec/zapret2-luci/diag.sh pairs clean >/dev/null 2>&1
+	[ -x /usr/libexec/zapret2-luci/tg.sh ] && /usr/libexec/zapret2-luci/tg.sh clean >/dev/null 2>&1
 	rm -f /etc/zapret2-luci/skipcache.devices /etc/zapret2-luci/fastfail.devices /etc/zapret2-luci/skipcache.modes /etc/zapret2-luci/skipcache.gnets /tmp/zapret2.d/sc.built /etc/zapret2-luci/fastfail.modes /etc/zapret2-luci/fastfail.hold /etc/zapret2-luci/fastfail.win /tmp/zapret2-fastfail.win /tmp/zapret2-fastfail.ab /tmp/zapret2.d/ff.try /tmp/zapret2.d/ff.why /tmp/zapret2-fastfail.dev /tmp/zapret2.d/ff.built
 	rm -f /etc/zapret2-luci/skipcache.nets /etc/zapret2-luci/skipcache.hide /etc/zapret2-luci/skipcache.auto /tmp/zapret2.d/sc.samples /tmp/zapret2.d/sc.last
 	rm -rf /etc/zapret2-luci/fastfail.winoff /etc/zapret2-luci/fastfail.winon /etc/zapret2-luci/fastfail.synon /etc/zapret2-luci/fastfail.self /etc/zapret2-luci/fastfail.byhand /etc/zapret2-luci/fastfail.ws /etc/zapret2-luci/fastfail.wsoff /etc/zapret2-luci/ytauto.off /etc/zapret2-luci/ytauto.last /etc/zapret2-luci/skipcache.base /etc/zapret2-luci/skipcache.saved /tmp/zapret2.d/sc.saved /tmp/zapret2.d/sc.saveat /tmp/zapret2.d/sc.keys /etc/zapret2-luci/gvn.off /etc/zapret2-luci/gvn.conf /etc/zapret2-luci/gvfilt.on /etc/zapret2-luci/gvfilt.state /etc/zapret2-luci/gvports.on /etc/zapret2-luci/gvports.list /etc/zapret2-luci/gvports.srv /etc/zapret2-luci/gvports.auto /tmp/zapret2.d/gvp.pid /tmp/zapret2.d/gvp.log /tmp/zapret2.d/gvp.stat /tmp/zapret2.d/gvp.val /tmp/zapret2.d/gvp.fl /tmp/zapret2.d/gvp.acc /tmp/zapret2.d/gvp.next /tmp/zapret2.d/gvp.bad /tmp/zapret2.d/gvf.min /tmp/zapret2.d/gvf.cnt /tmp/zapret2.d/gvf.refused /tmp/zapret2.d/gvn.stamp /tmp/zapret2.d/gvn.chains /tmp/zapret2.d/gvn.refused /tmp/zapret2.d/gvn.names /tmp/zapret2.d/gvn.feed /tmp/zapret2.d/gvn.dban /tmp/zapret2-fastfail.syn /tmp/zapret2.d/fastfail.names /tmp/zapret2.d/yt-all /tmp/zapret2.d/ytauto.st /tmp/zapret2.d/ytauto.log /tmp/zapret2.d/yt.lock /tmp/zapret2.d/ucsock.log /tmp/zapret2.d/ucsock.pid /tmp/zapret2.d/tick.st /tmp/zapret2.d/tick.hour /tmp/zapret2.d/tick.warned /tmp/zapret2.d/tick.since /tmp/zapret2.d/tick.pid /tmp/zapret2.d/tick.cur /tmp/zapret2.d/tick.new /tmp/zapret2.d/tick.out

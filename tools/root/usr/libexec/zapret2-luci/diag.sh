@@ -2147,6 +2147,7 @@ do_tick()
 	tick_step watcher ff_tick
 	tick_step pins pin_tick
 	tick_step ytcheck yt_auto_tick
+	[ -x "$EXE_DIR/tg.sh" ] && tick_step telegram "$EXE_DIR/tg.sh" tick
 	took=$(( $( pd_now ) - now ))
 	read -r runs slow h 2>/dev/null < $TICK.hour
 	case "$runs$slow$h" in ''|*[!0-9]*) runs=0; slow=0; h=$now ;; esac

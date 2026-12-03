@@ -1,0 +1,143 @@
+'use strict';
+'require baseclass';
+'require fs';
+'require ui';
+'require view.zapret2.tools as tools';
+
+const TG = '/usr/libexec/zapret2-luci/tg.sh';
+const NL = String.fromCharCode(10);
+
+return baseclass.extend({
+    viewDef: function()
+    {
+        return {
+            load: function()
+            {
+                return tools.baseLoad(this, (data) => {
+                    return L.resolveDefault(fs.exec(TG, [ 'status' ]), null).then(res => {
+                        data.tg = (res && res.stdout) || '';
+                        return data;
+                    });
+                });
+            },
+
+            clear: function(el) { while (el.firstChild) el.removeChild(el.firstChild); },
+
+            size: function(n)
+            {
+                n = +n || 0;
+                if (n >= 1048576) return _('%s MB').format((n / 1048576).toFixed(1));
+                if (n >= 1024) return _('%s KB').format((n / 1024).toFixed(0));
+                return _('%d B').format(n);
+            },
+
+            show: function(txt)
+            {
+                let lines = (txt || '').split(NL).filter(l => l).map(l => l.split('|'));
+                let get = k => lines.find(f => f[0] == k) || [ ];
+                let on = get('state')[1] == 'on';
+                let sock = get('sock')[1] == 'ok';
+                let relay = get('relay')[1] == 'running';
+                let nft = get('nft')[1] == 'ok';
+                let ups = lines.filter(f => f[0] == 'up');
+                let st = get('stat');
+                this.on = on;
+
+                this.clear(this.segBox);
+                this.segBox.appendChild(tools.seg(this, on ? 'on' : 'off', m => this.act([ m ]), sock || on));
+
+                let text, color = '';
+                if (!sock) { text = _('Not available: the ucode socket module is not installed (OpenWrt 24.10 or newer is needed).'); color = '#c00'; }
+                else if (!on) text = _('Off.');
+                else if (relay && nft) { text = _('Works: Telegram of every device goes through Cloudflare (%d domains in use).').format(ups.length); color = '#2ea256'; }
+                else if (!ups.length) { text = _('On, but no Cloudflare domain answers now. It is tried again every minute.'); color = '#c60'; }
+                else { text = _('On, but the relay is not running. It is started again within a minute.'); color = '#c60'; }
+                this.stateLine.textContent = text;
+                this.stateLine.style.color = color;
+
+                this.clear(this.statBox);
+                if (on && st.length) {
+                    let dcs = lines.filter(f => f[0] == 'dc').map(f => _('DC%s: %d').format(f[1], +f[2])).join(', ');
+                    this.statBox.appendChild(E('div', { }, _('Connections: %d taken, %d opened, %d failed, %d not Telegram; open now: %d.').format(+st[1], +st[2], +st[3], +st[4], +st[7])));
+                    this.statBox.appendChild(E('div', { }, _('Data: %s sent, %s received.').format(this.size(st[5]), this.size(st[6]))));
+                    if (dcs) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('By data center: %s').format(dcs)));
+                    if (nft) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('Connections of devices caught by the firewall rule: %d').format(+get('nft')[2] || 0)));
+                }
+
+                this.clear(this.chkBox);
+                let chk = lines.filter(f => f[0] == 'chk');
+                if (chk.length) {
+                    this.chkBox.appendChild(E('table', { 'class': 'table' }, [
+                        E('tr', { 'class': 'tr table-titles' }, [ E('th', { 'class': 'th' }, _('Domain')), E('th', { 'class': 'th' }, _('Answer')) ])
+                    ].concat(chk.map(f => E('tr', { 'class': 'tr' }, [
+                        E('td', { 'class': 'td' }, f[1]),
+                        E('td', { 'class': 'td', 'style': 'color: ' + (f[2] == 'ok' ? '#2ea256' : '#c00') },
+                            f[2] == 'ok' ? _('Telegram answers (%s)').format(f[3]) : _('no answer (code %s)').format(f[3] || '000')),
+                    ])))));
+                }
+
+                let own = get('own')[1] || '';
+                if (document.activeElement !== this.domInput) this.domInput.value = own;
+                let lst = get('list');
+                this.listLine.textContent = own ? _('Only these domains are used.')
+                    : +lst[1] > 0 ? _('The public list is in use: %d domains, read %s.').format(+lst[1], lst[2] ? new Date(+lst[2] * 1000).toLocaleString() : '-')
+                    : _('The public list is not read yet.');
+            },
+
+            refresh: function()
+            {
+                return L.resolveDefault(fs.exec(TG, [ 'status' ]), null).then(res => this.show((res && res.stdout) || ''));
+            },
+
+            act: function(args)
+            {
+                this.stateLine.textContent = _('Working...');
+                this.stateLine.style.color = '';
+                return L.resolveDefault(fs.exec(TG, args), null).then(res => {
+                    let out = ((res && res.stdout) || '').trim();
+                    if (/^ERROR/.test(out)) ui.addNotification(null, E('p', { }, out));
+                    return this.refresh();
+                });
+            },
+
+            render: function(data)
+            {
+                if (!data) return;
+                let mk = (label, cls, fn) => { let b = E('button', { 'class': cls }, label); b.onclick = ui.createHandlerFn(this, fn); return b; };
+                this.segBox = E('span', { });
+                this.stateLine = E('span', { 'style': 'font-weight: bold;' }, '');
+                this.statBox = E('div', { 'style': 'margin-top: .6em;' });
+                this.chkBox = E('div', { 'style': 'margin-top: .6em;' });
+                this.listLine = E('span', { 'style': 'color:#888' }, '');
+                this.domInput = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'placeholder': 'example.com', 'style': 'max-width: 24em;' });
+                this.btn_check = mk(_('Check the domains'), tools.BTN.action, () => this.act([ 'check' ]));
+                this.btn_refresh = mk(_('Refresh'), tools.BTN.neutral, () => this.refresh());
+                this.btn_dom = mk(_('Save'), tools.BTN.action, () => {
+                    let v = (this.domInput.value || '').trim().toLowerCase().replace(/[ ;]+/g, ',');
+                    return this.act([ 'domain', v || '-' ]);
+                });
+                this.show(data.tg);
+                return E([
+                    E('h2', { 'class': 'fade-in' }, tools.AppName + ' - ' + _('Telegram')),
+                    E('div', { 'class': 'cbi-section fade-in' }, [
+                        E('p', { 'class': 'cbi-section-descr' }, [ _('For a provider that blocks the addresses of Telegram: the router takes the connections of the Telegram apps and carries them to Telegram through Cloudflare. Nothing is set up on the devices.'), ' ',
+                            tools.tip(_('A strategy cannot open an address that is blocked: the connection never starts. Telegram has an entry for web clients (WebSocket), and a domain behind Cloudflare can point at it. The router catches the TCP connections of the devices to the networks of Telegram, checks that it is the Telegram protocol, and passes the same bytes inside a WebSocket to such a domain. The messages stay encrypted by Telegram: neither the router nor Cloudflare can read them. Not covered: calls (they use UDP), the web version and links of t.me in a browser.')) ]),
+                        tools.btnRow(this.segBox, this.stateLine),
+                        this.statBox,
+                        E('div', { 'style': 'margin-top: .8em;' }, [ tools.btnRow(this.btn_check, this.btn_refresh) ]),
+                        this.chkBox,
+                    ]),
+                    E('div', { 'class': 'cbi-section fade-in' }, [
+                        E('h3', { }, [ _('Domains'), ' ',
+                            tools.tip(_('By default the public list of the tg-ws-proxy project is read from GitHub once a day and the first domains that answer are used. They are shared by many people and may stop answering. A domain of your own is steadier: add it to Cloudflare (proxied), set SSL/TLS to Flexible and make the records kws1 149.154.175.50, kws2 149.154.167.51, kws3 149.154.175.100, kws4 149.154.167.91, kws5 149.154.171.5, kws203 91.105.192.100. Several domains are written with commas. An empty field returns to the public list.')) ]),
+                        tools.btnRow(E('span', { }, _('My domain:')), this.domInput, this.btn_dom, this.listLine),
+                    ]),
+                ]);
+            },
+
+            handleSave     : null,
+            handleSaveApply: null,
+            handleReset    : null,
+        };
+    },
+});

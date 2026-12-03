@@ -21,6 +21,8 @@ Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 - **Strategy selection** - Autotune, strategy catalogs from open sources, Blockcheck. Profiles: general TLS,
   Google/YouTube, QUIC, Discord voice (UDP) and the Discord voice gateway (TLS on ports 2053-8443).
 - **YouTube** - the provider's cache, quick end of cut handshakes with a small window.
+- **Telegram** - where its addresses are blocked: the router carries the connections of the Telegram apps to
+  Telegram through Cloudflare; nothing is set up on the devices (OpenWrt 24.10 or newer; calls are not covered).
 - **Devices** - exclude a device from the bypass or give it a strategy of its own.
 - **Diagnostics** - sites, DNS, TCP 16-20, YouTube.
 - **External host lists** on a schedule.
@@ -90,7 +92,8 @@ This software is provided "as is", without warranty of any kind (see the license
 handles network traffic: a wrong setting can make sites or the whole connection unavailable; the Service page can
 roll the configuration back. The strategy tools contact third-party servers from the router to measure them: the
 sites of your lists, YouTube video servers, Discord voice servers, CDNs and the hosts of the TCP 16-20 test. It
-works only by changing packets of connections (DPI circumvention); it is not a VPN or a proxy and does not hide
-traffic. Laws on circumventing network filtering differ between countries: you are responsible for using it where
+works by changing packets of connections (DPI circumvention); it is not a VPN and does not hide traffic. The one
+exception is the Telegram switch (off by default): with it the connections of the Telegram apps go through
+Cloudflare and third-party domains, which see the addresses and the amount of data, not the messages. Laws on circumventing network filtering differ between countries: you are responsible for using it where
 and how it is allowed. Service names (Discord, YouTube, Google, Cloudflare, OpenWrt, GL.iNet and others) are
 trademarks of their owners; this project is not affiliated with or endorsed by any of them.

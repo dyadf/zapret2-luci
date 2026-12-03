@@ -21,11 +21,11 @@ const loaded = [];
 let ran = 0;
 const mk = (name) => ({ load: () => { loaded.push(name); return Promise.resolve({ name }); }, render: (d) => E('div', {}, [ E('h2', {}, 'Zapret2 - ' + d.name), E('p', {}, 'body of ' + d.name) ]) });
 const atui = { viewDef: m => mk(m) }, bc = { viewDef: () => mk('blockcheck') }, diag = { viewDef: () => mk('diagnost') }, yt = { viewDef: () => mk('youtube') };
-const mkView = () => new Function('ui', 'view', 'tools', 'atui', 'bc', 'yt', 'diag', '_', 'E', src)(ui, { extend: o => o }, { AppName: 'Zapret2', execDefferedAction: () => { ran++; } }, atui, bc, yt, diag, s => s, E);
+const mkView = () => new Function('ui', 'view', 'tools', 'atui', 'bc', 'yt', 'diag', 'tg', '_', 'E', src)(ui, { extend: o => o }, { AppName: 'Zapret2', execDefferedAction: () => { ran++; } }, atui, bc, yt, diag, { viewDef: () => mk('telegram') }, s => s, E);
 const BASE = '/cgi-bin/luci/admin/services/zapret2/';
 (async () => {
     let own = true;
-    for (const [ p, name ] of [ [ 'youtube', 'youtube' ], [ 'diagnost/', 'diagnost' ] ]) {
+    for (const [ p, name ] of [ [ 'youtube', 'youtube' ], [ 'telegram', 'telegram' ], [ 'diagnost/', 'diagnost' ] ]) {
         global.location = { pathname: BASE + p };
         loaded.length = 0; tabbed = null;
         const pv = mkView(), pg = pv.render(await pv.load());
@@ -43,7 +43,7 @@ const BASE = '/cgi-bin/luci/admin/services/zapret2/';
     await panesRef[2].on['cbi-tab-active']();
     await panesRef[2].on['cbi-tab-active']();
     for (const p of panesRef) await (p.on['cbi-tab-active']() || null);
-    const ok = ran == 1 && ownRan == 2 && own && none && first && loaded.join(',') == 'selection,autotune,catalog,blockcheck' && tabbed && tabbed.join(',') == 'selection=Selection,catalog=Strategy catalogs,autotune=Autotune,blockcheck=Blockcheck'
+    const ok = ran == 1 && ownRan == 3 && own && none && first && loaded.join(',') == 'selection,autotune,catalog,blockcheck' && tabbed && tabbed.join(',') == 'selection=Selection,catalog=Strategy catalogs,autotune=Autotune,blockcheck=Blockcheck'
         && (text(page).match(/Zapret2 - /g) || []).length == 1 && /Strategy tools/.test(text(page)) && /body of blockcheck/.test(text(page));
     console.log((ok ? 'OK ' : 'FAIL ') + 'pages of their own: ' + own + ', pending action runs: ' + ran + ' ' + JSON.stringify(tabbed) + ' | ' + text(page).replace(/\s+/g, ' '));
     process.exit(ok ? 0 : 1);

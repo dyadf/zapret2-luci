@@ -16,6 +16,7 @@ Serves, on 127.0.0.1:8099:
                                (flaky-<x>: catalog-test once, then HTTP 500)
 Asset urls in the JSON are rewritten to point back here.
 """
+import time
 import hashlib, http.server, json, os, re, socketserver, sys, threading, urllib.parse
 
 CACHE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
@@ -111,6 +112,46 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return d
         return ""
 
+    def _ws(self):
+        host = (self.headers.get("Host") or "").split(":")[0]
+        name, _, dom = host.partition(".")
+        if (self.headers.get("Upgrade") or "").lower() != "websocket" or not name.startswith("kws") or dom.startswith("tgbad"):
+            return self._send(403, b"no")
+        self.wfile.write(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+        self.close_connection = True
+        first = True
+        while True:
+            h = self.rfile.read(2)
+            if len(h) < 2:
+                return
+            n = h[1] & 0x7f
+            if n == 126:
+                n = int.from_bytes(self.rfile.read(2), "big")
+            elif n == 127:
+                n = int.from_bytes(self.rfile.read(8), "big")
+            mask = self.rfile.read(4) if h[1] & 0x80 else bytes(4)
+            data = bytes(b ^ mask[i % 4] for i, b in enumerate(self.rfile.read(n)))
+            op = h[0] & 0x0f
+            if op == 8:
+                return
+            if op == 10:
+                TOGGLE["tgpong"] = TOGGLE.get("tgpong", 0) + 1
+                continue
+            if op > 2:
+                continue
+            if first:
+                data = ("dc%s:" % name[3:]).encode() + data
+                first = False
+            out = bytes([0x89, 2]) + b"hi"
+            for part in (data[:3], data[3:]):
+                if not part:
+                    continue
+                out += bytes([0x82]) + (bytes([len(part)]) if len(part) < 126 else bytes([126]) + len(part).to_bytes(2, "big")) + part
+            self.wfile.write(out[:5])
+            self.wfile.flush()
+            time.sleep(0.05)
+            self.wfile.write(out[5:])
+
     def _send(self, code, body, ctype="application/json"):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -120,6 +161,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.unquote(self.path.split("?")[0])
+        if path == "/apiws":
+            return self._ws()
+        if path == "/tg/pongs":
+            return self._send(200, str(TOGGLE.get("tgpong", 0)).encode(), "text/plain")
+        if path == "/tg/domains.txt":
+            return self._send(200, b"tgbad.test\n# a note\ntgok.test\nyljsh.com\nnot a domain\n", "text/plain")
         if path == "/releases/latest":
             return self._send(200, json.dumps(LATEST).encode())
         if path == "/releases":

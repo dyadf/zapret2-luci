@@ -52,7 +52,8 @@ run()
 	[ -x /etc/init.d/zapret2 ] && { /etc/init.d/zapret2 stop; /etc/init.d/zapret2 disable; } >/dev/null 2>&1
 	killall nfqws2 2>/dev/null
 	[ -x "$LUCI_DIR/devices.sh" ] && "$LUCI_DIR/devices.sh" clear
-	for p in zapret2_autotune zapret2_bc_shield zapret2_luci_gv; do nft delete table inet $p 2>/dev/null; done
+	[ -x /usr/libexec/zapret2-luci/tg.sh ] && /usr/libexec/zapret2-luci/tg.sh clean >/dev/null 2>&1
+	for p in zapret2_autotune zapret2_bc_shield zapret2_luci_gv zapret2_luci_tg; do nft delete table inet $p 2>/dev/null; done
 	if [ "$mode" != purge ] && [ -d "$ZAPRET_BASE/ipset" ]; then
 		mkdir -p /etc/zapret2-luci
 		tar -czf /etc/zapret2-luci/ipset.saved.tar.gz -C "$ZAPRET_BASE" ipset 2>/dev/null && echo "host lists saved to /etc/zapret2-luci/ipset.saved.tar.gz"

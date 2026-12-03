@@ -1,0 +1,299 @@
+#!/bin/sh
+
+EXE_DIR=$(cd "$(dirname "$0")" 2>/dev/null || exit 1; pwd)
+[ -f "$EXE_DIR/comfunc.sh" ] || { echo "ERROR: file $EXE_DIR/comfunc.sh not found!"; exit 1; }
+. $EXE_DIR/comfunc.sh
+
+TG_ON=/etc/zapret2-luci/tg.on
+TG_DOM=/etc/zapret2-luci/tg.domain
+TG_LIST=/etc/zapret2-luci/tg.list
+TG_UC=/usr/share/zapret2-luci/tgws.uc
+TG_PID=/tmp/zapret2.d/tg.pid
+TG_STAT=/tmp/zapret2.d/tg.stat
+TG_ARGS=/tmp/zapret2.d/tg.args
+TG_UP=/tmp/zapret2.d/tg.up
+TG_CHK=/tmp/zapret2.d/tg.chk
+TG_LOCK=/tmp/zapret2.d/tg.lock
+TG_T=zapret2_luci_tg
+TG_URL=https://raw.githubusercontent.com/Flowseal/tg-ws-proxy/HEAD/.github/cfproxy-domains.txt
+TG_UPORT=80
+TG_FIXIP=
+TG_LIST_AGE=86400
+TG_UP_AGE=21600
+TG_MAXUP=4
+TG_NETS="149.154.160.0/20, 91.108.4.0/22, 91.108.8.0/22, 91.108.12.0/22, 91.108.16.0/22, 91.108.20.0/22, 91.108.56.0/22, 91.105.192.0/23, 95.161.64.0/20, 185.76.151.0/24"
+TG_LISTEN="L18481=1 L18482=2 L18483=3 L18484=4 L18485=5 L18486=203 H18491=1 H18492=2 H18493=3 H18494=4 H18495=5 H18480=0"
+[ -f /etc/zapret2-luci/tg.test ] && . /etc/zapret2-luci/tg.test
+
+tg_now() { date +%s; }
+tg_sock() { [ -f "$TG_UC" ] && ucode -l socket -e 'exit(0)' >/dev/null 2>&1; }
+tg_alive()
+{
+	local p
+	p=$( cat $TG_PID 2>/dev/null )
+	case "$p" in ''|*[!0-9]*) return 1 ;; esac
+	kill -0 "$p" 2>/dev/null && grep -q 'tgws.uc' /proc/$p/cmdline 2>/dev/null
+}
+tg_valid() { echo "$1" | grep -qE '^[a-z0-9]([a-z0-9-]{0,62}\.)+[a-z]{2,24}$'; }
+
+tg_decode()
+{
+	awk '
+	BEGIN { lo = "abcdefghijklmnopqrstuvwxyz"; up = "ABCDEFGHIJKLMNOPQRSTUVWXYZ" }
+	{
+		sub(/\r$/, ""); gsub(/^[ \t]+|[ \t]+$/, "")
+		if ($0 == "" || $0 ~ /^#/) next
+		if ($0 !~ /\.com$/) { print tolower($0); next }
+		p = substr($0, 1, length($0) - 4); n = 0
+		for (i = 1; i <= length(p); i++) if (substr(p, i, 1) ~ /[A-Za-z]/) n++
+		out = ""
+		for (i = 1; i <= length(p); i++) {
+			c = substr(p, i, 1)
+			k = index(lo, c)
+			if (k) { out = out substr(lo, ((k - 1 - n) % 26 + 26) % 26 + 1, 1); continue }
+			k = index(up, c)
+			if (k) { out = out substr(up, ((k - 1 - n) % 26 + 26) % 26 + 1, 1); continue }
+			out = out c
+		}
+		print tolower(out) ".co.uk"
+	}'
+}
+
+tg_fetch()
+{
+	local t=/tmp/zapret2.d/tg.list.new d n=0
+	curl -fsS -m 15 -o $t.raw "$TG_URL" 2>/dev/null || { rm -f $t.raw; return 1; }
+	echo "#$( tg_now )" > $t
+	head -c 8192 $t.raw | tg_decode | head -n 64 | while read -r d; do tg_valid "$d" && echo "$d"; done >> $t
+	rm -f $t.raw
+	n=$( grep -vc '^#' $t )
+	[ "$n" -ge 1 ] || { rm -f $t; return 1; }
+	mv -f $t $TG_LIST
+	return 0
+}
+
+tg_list_fresh()
+{
+	local s
+	s=$( sed -n '1s/^#//p' $TG_LIST 2>/dev/null )
+	case "$s" in ''|*[!0-9]*) return 1 ;; esac
+	[ $(( $( tg_now ) - s )) -lt $TG_LIST_AGE ]
+}
+
+tg_own() { [ -s $TG_DOM ] && tr ', ' '\n\n' < $TG_DOM | grep -v '^$' | while read -r d; do tg_valid "$d" && echo "$d"; done; }
+
+tg_domains()
+{
+	local own
+	own=$( tg_own )
+	if [ -n "$own" ]; then echo "$own"; return 0; fi
+	tg_list_fresh || tg_fetch
+	grep -v '^#' $TG_LIST 2>/dev/null
+}
+
+tg_probe()
+{
+	local out code ip
+	out=$( curl -4 -s -m 3 -o /dev/null ${TG_FIXIP:+--resolve "kws2.$1:$TG_UPORT:$TG_FIXIP"} -w '%{http_code} %{remote_ip}' \
+		-H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+		-H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H 'Sec-WebSocket-Protocol: binary' \
+		"http://kws2.$1:$TG_UPORT/apiws" 2>/dev/null )
+	code=${out%% *}; ip=${out#* }
+	echo "$ip" | grep -qE '^[0-9]+(\.[0-9]+){3}$' || ip=
+	echo "${code:-000} $ip"
+	[ "$code" = 101 ] && [ -n "$ip" ]
+}
+
+tg_up_build()
+{
+	local d r n=0
+	: > $TG_UP.new; : > $TG_CHK.new
+	for d in $( tg_domains ); do
+		r=$( tg_probe "$d" )
+		if [ $? = 0 ]; then
+			echo "$d ${r#* }" >> $TG_UP.new
+			echo "chk|$d|ok|${r#* }" >> $TG_CHK.new
+			n=$((n + 1))
+			[ $n -ge $TG_MAXUP ] && break
+		else
+			echo "chk|$d|fail|${r%% *}" >> $TG_CHK.new
+		fi
+	done
+	mv -f $TG_CHK.new $TG_CHK
+	if [ $n = 0 ]; then rm -f $TG_UP.new; return 1; fi
+	mv -f $TG_UP.new $TG_UP
+	return 0
+}
+
+tg_up_fresh()
+{
+	local m
+	[ -s $TG_UP ] || return 1
+	m=$( date -r $TG_UP +%s 2>/dev/null )
+	case "$m" in ''|*[!0-9]*) return 1 ;; esac
+	[ $(( $( tg_now ) - m )) -lt $TG_UP_AGE ] || return 1
+	if [ -s $TG_STAT ] && ! grep -q '^up [^ ]* [0-9]* 0$' $TG_STAT; then return 1; fi
+	return 0
+}
+
+tg_nft_ok() { nft list chain inet $TG_T luci_tgnat >/dev/null 2>&1; }
+tg_nft_down() { nft delete table inet $TG_T 2>/dev/null; return 0; }
+tg_nft_up()
+{
+	nft -f - <<-EOF
+	table inet $TG_T
+	delete table inet $TG_T
+	table inet $TG_T {
+		set tg4 {
+			type ipv4_addr
+			flags interval
+			elements = { $TG_NETS }
+		}
+		chain luci_tgdc {
+			meta nfproto ipv4 meta l4proto tcp redirect to :ip daddr map { 149.154.175.50-149.154.175.59 : 18481, 149.154.167.40-149.154.167.51 : 18482, 95.161.76.100 : 18482, 149.154.175.100 : 18483, 149.154.167.91-149.154.167.92 : 18484, 149.154.171.5 : 18485, 91.108.56.100-91.108.56.200 : 18485, 91.105.192.100 : 18486 }
+			meta nfproto ipv4 meta l4proto tcp redirect to :ip daddr map { 149.154.175.0-149.154.175.99 : 18491, 149.154.175.101-149.154.175.255 : 18493, 149.154.167.0-149.154.167.255 : 18492, 149.154.164.0-149.154.166.255 : 18494, 149.154.171.0-149.154.171.255 : 18495, 91.108.56.0-91.108.59.255 : 18495 }
+			meta nfproto ipv4 meta l4proto tcp redirect to :18480
+		}
+		chain luci_tgnat {
+			type nat hook prerouting priority -110; policy accept;
+			ip daddr @tg4 tcp dport { 80, 443, 5222 } counter jump luci_tgdc
+		}
+	}
+	EOF
+}
+
+tg_stop()
+{
+	if tg_alive; then kill "$( cat $TG_PID )" 2>/dev/null; fi
+	rm -f $TG_PID $TG_ARGS $TG_STAT
+}
+
+tg_start()
+{
+	local args="$TG_LISTEN P=$TG_UPORT" d ip
+	while read -r d ip; do [ -n "$ip" ] && args="$args D=$d@$ip"; done < $TG_UP
+	if tg_alive && [ "$( cat $TG_ARGS 2>/dev/null )" = "$args" ]; then return 0; fi
+	tg_stop
+	echo "$args" > $TG_ARGS
+	start-stop-daemon -S -b -m -p $TG_PID -x /usr/bin/ucode -- "$TG_UC" $TG_STAT $args
+	sleep 1
+	tg_alive
+}
+
+tg_off_now()
+{
+	local was=0
+	tg_nft_ok && was=1
+	tg_nft_down; tg_stop
+	[ $was = 1 ] && zap_log "Telegram: the relay through Cloudflare is stopped"
+	return 0
+}
+
+tg_apply()
+{
+	local was=0
+	if [ ! -f $TG_ON ]; then tg_off_now; echo "off"; return 0; fi
+	if ! tg_sock; then tg_off_now; echo "no ucode socket module"; return 1; fi
+	if ! mkdir $TG_LOCK 2>/dev/null; then
+		[ -n "$( find $TG_LOCK -maxdepth 0 -mmin +5 2>/dev/null )" ] && rmdir $TG_LOCK 2>/dev/null
+		echo "busy"; return 0
+	fi
+	if [ "$1" = force ] || ! tg_up_fresh; then
+		if ! tg_up_build; then
+			if [ ! -s $TG_UP ]; then
+				tg_nft_ok && zap_log "Telegram: no Cloudflare domain answers, the relay is stopped until one does"
+				tg_nft_down; tg_stop; rmdir $TG_LOCK 2>/dev/null
+				echo "no domain answers"; return 1
+			fi
+			touch $TG_UP
+		fi
+	fi
+	tg_nft_ok && tg_alive && was=1
+	if ! tg_start; then
+		tg_nft_down; rmdir $TG_LOCK 2>/dev/null
+		zap_log "Telegram: the relay did not start"
+		echo "the relay did not start"; return 1
+	fi
+	if ! tg_nft_ok; then
+		if ! tg_nft_up 2>/tmp/zapret2.d/tg.err; then
+			tg_stop; rmdir $TG_LOCK 2>/dev/null
+			zap_log "Telegram: the firewall table was not accepted: $( head -n 1 /tmp/zapret2.d/tg.err )"
+			echo "nft error"; return 1
+		fi
+	fi
+	rm -f /tmp/zapret2.d/tg.err
+	[ $was = 0 ] && zap_log "Telegram: the relay through Cloudflare runs ($( awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $1 }' $TG_UP ))"
+	rmdir $TG_LOCK 2>/dev/null
+	echo "on, $( grep -c . $TG_UP ) domain(s)"
+	return 0
+}
+
+tg_status()
+{
+	local s
+	echo "state|$( [ -f $TG_ON ] && echo on || echo off )"
+	echo "sock|$( tg_sock && echo ok || echo missing )"
+	echo "relay|$( tg_alive && echo running || echo stopped )"
+	if tg_nft_ok; then
+		echo "nft|ok|$( nft list chain inet $TG_T luci_tgnat 2>/dev/null | sed -n 's/.*counter packets \([0-9]*\).*/\1/p' | head -n 1 )"
+	else
+		echo "nft|missing"
+	fi
+	echo "own|$( tg_own | tr '\n' ',' | sed 's/,$//' )"
+	s=$( sed -n '1s/^#//p' $TG_LIST 2>/dev/null )
+	echo "list|$( awk '!/^#/ { n++ } END { print n + 0 }' $TG_LIST 2>/dev/null )|$s"
+	[ -s $TG_UP ] && awk '{ print "up|" $1 "|" $2 }' $TG_UP
+	if [ -s $TG_STAT ]; then
+		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%d|%d|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 }' $TG_STAT
+	fi
+	[ -s $TG_CHK ] && cat $TG_CHK
+	return 0
+}
+
+case "$1" in
+	status)
+		tg_status
+		;;
+	on)
+		mkdir -p /etc/zapret2-luci; : > $TG_ON
+		apply_cron_task_skipcache
+		tg_apply force
+		;;
+	off)
+		rm -f $TG_ON
+		apply_cron_task_skipcache
+		tg_apply
+		;;
+	domain)
+		if [ "$2" = "-" ] || [ -z "$2" ]; then
+			rm -f $TG_DOM
+		else
+			for d in $( echo "$2" | tr ',' ' ' ); do tg_valid "$d" || { echo "ERROR: bad domain: $d"; exit 1; }; done
+			mkdir -p /etc/zapret2-luci; echo "$2" | tr ',' '\n' | head -n 8 > $TG_DOM
+		fi
+		rm -f $TG_UP
+		[ -f $TG_ON ] && tg_apply force
+		;;
+	check)
+		[ -f $TG_ON ] || { tg_sock || { echo "no ucode socket module"; exit 1; }; tg_up_build; rm -f $TG_UP; tg_status | grep '^chk|'; exit 0; }
+		tg_apply force
+		tg_status | grep '^chk|'
+		;;
+	tick)
+		[ -f $TG_ON ] || { tg_nft_ok || tg_alive || exit 0; }
+		tg_apply
+		;;
+	upgraded)
+		tg_alive && tg_stop
+		[ -f $TG_ON ] && tg_apply
+		exit 0
+		;;
+	clean)
+		tg_nft_down; tg_stop
+		rm -f $TG_UP $TG_CHK /tmp/zapret2.d/tg.err; rmdir $TG_LOCK 2>/dev/null
+		;;
+	*)
+		echo "usage: tg.sh status|on|off|domain <name[,name]|->|check|tick"
+		exit 1
+		;;
+esac

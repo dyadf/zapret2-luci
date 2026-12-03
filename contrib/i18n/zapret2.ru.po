@@ -2536,6 +2536,9 @@ msgstr "Имена (%d)"
 msgid "No name yet."
 msgstr "Имён пока нет."
 
+msgid "Telegram"
+msgstr "Telegram"
+
 msgid "What this tab does"
 msgstr "Что делает эта вкладка"
 
@@ -2544,6 +2547,84 @@ msgstr "Загрузка..."
 
 msgid "Strategy tools"
 msgstr "Подбор стратегий"
+
+msgid "%s MB"
+msgstr "%s МБ"
+
+msgid "%s KB"
+msgstr "%s КБ"
+
+msgid "%d B"
+msgstr "%d Б"
+
+msgid "Not available: the ucode socket module is not installed (OpenWrt 24.10 or newer is needed)."
+msgstr "Недоступно: не установлен модуль ucode socket (нужен OpenWrt 24.10 или новее)."
+
+msgid "Works: Telegram of every device goes through Cloudflare (%d domains in use)."
+msgstr "Работает: Telegram всех устройств идёт через Cloudflare (доменов в работе: %d)."
+
+msgid "On, but no Cloudflare domain answers now. It is tried again every minute."
+msgstr "Включено, но сейчас не отвечает ни один домен Cloudflare. Попытка повторяется каждую минуту."
+
+msgid "On, but the relay is not running. It is started again within a minute."
+msgstr "Включено, но ретранслятор не запущен. Он будет запущен снова в течение минуты."
+
+msgid "DC%s: %d"
+msgstr "ДЦ%s: %d"
+
+msgid "Connections: %d taken, %d opened, %d failed, %d not Telegram; open now: %d."
+msgstr "Соединения: принято %d, открыто %d, не удалось %d, не Telegram %d; открыто сейчас: %d."
+
+msgid "Data: %s sent, %s received."
+msgstr "Данные: отправлено %s, получено %s."
+
+msgid "By data center: %s"
+msgstr "По дата-центрам: %s"
+
+msgid "Connections of devices caught by the firewall rule: %d"
+msgstr "Соединений устройств, пойманных правилом файрвола: %d"
+
+msgid "Domain"
+msgstr "Домен"
+
+msgid "Answer"
+msgstr "Ответ"
+
+msgid "Telegram answers (%s)"
+msgstr "Telegram отвечает (%s)"
+
+msgid "no answer (code %s)"
+msgstr "нет ответа (код %s)"
+
+msgid "Only these domains are used."
+msgstr "Используются только эти домены."
+
+msgid "The public list is in use: %d domains, read %s."
+msgstr "Используется общий список: доменов %d, прочитан %s."
+
+msgid "The public list is not read yet."
+msgstr "Общий список ещё не прочитан."
+
+msgid "Working..."
+msgstr "Выполняется..."
+
+msgid "Check the domains"
+msgstr "Проверить домены"
+
+msgid "Refresh"
+msgstr "Обновить"
+
+msgid "For a provider that blocks the addresses of Telegram: the router takes the connections of the Telegram apps and carries them to Telegram through Cloudflare. Nothing is set up on the devices."
+msgstr "Для провайдера, который блокирует адреса Telegram: роутер принимает соединения приложений Telegram и передаёт их в Telegram через Cloudflare. На устройствах ничего настраивать не нужно."
+
+msgid "A strategy cannot open an address that is blocked: the connection never starts. Telegram has an entry for web clients (WebSocket), and a domain behind Cloudflare can point at it. The router catches the TCP connections of the devices to the networks of Telegram, checks that it is the Telegram protocol, and passes the same bytes inside a WebSocket to such a domain. The messages stay encrypted by Telegram: neither the router nor Cloudflare can read them. Not covered: calls (they use UDP), the web version and links of t.me in a browser."
+msgstr "Стратегия не может открыть заблокированный адрес: соединение даже не начинается. У Telegram есть вход для веб-клиентов (WebSocket), и домен за Cloudflare может указывать на него. Роутер перехватывает TCP-соединения устройств к сетям Telegram, проверяет, что это протокол Telegram, и передаёт те же байты внутри WebSocket на такой домен. Сообщения остаются зашифрованы самим Telegram: ни роутер, ни Cloudflare прочитать их не могут. Не покрывается: звонки (они идут по UDP), веб-версия и ссылки t.me в браузере."
+
+msgid "By default the public list of the tg-ws-proxy project is read from GitHub once a day and the first domains that answer are used. They are shared by many people and may stop answering. A domain of your own is steadier: add it to Cloudflare (proxied), set SSL/TLS to Flexible and make the records kws1 149.154.175.50, kws2 149.154.167.51, kws3 149.154.175.100, kws4 149.154.167.91, kws5 149.154.171.5, kws203 91.105.192.100. Several domains are written with commas. An empty field returns to the public list."
+msgstr "По умолчанию раз в сутки с GitHub читается общий список проекта tg-ws-proxy, и берутся первые ответившие домены. Ими пользуется много людей, они могут перестать отвечать. Свой домен надёжнее: добавьте его в Cloudflare (с проксированием), выставьте SSL/TLS в режим Flexible и создайте записи kws1 149.154.175.50, kws2 149.154.167.51, kws3 149.154.175.100, kws4 149.154.167.91, kws5 149.154.171.5, kws203 91.105.192.100. Несколько доменов пишутся через запятую. Пустое поле возвращает общий список."
+
+msgid "My domain:"
+msgstr "Мой домен:"
 
 msgid "Off: every device uses the cache."
 msgstr "Выключено: все устройства ходят в кэш."
@@ -2832,9 +2913,6 @@ msgstr "zapret2 перезапустится, чтобы заново прове
 
 msgid "zapret2 may restart now (a few seconds without bypass for everybody). Go on?"
 msgstr "zapret2 может перезапуститься сейчас (несколько секунд без обхода для всех). Продолжить?"
-
-msgid "Refresh"
-msgstr "Обновить"
 
 msgid "The cache switch decides per device by itself (Auto); the quick end watches every device but the excluded ones. The numbers per device are in the tooltips and in the router's log (logread)."
 msgstr "Переключатель кэша сам решает для каждого устройства (Авто); быстрое завершение наблюдает за всеми устройствами, кроме исключённых. Числа по устройствам - в подсказках и в журнале роутера (logread)."
