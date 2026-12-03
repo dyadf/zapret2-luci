@@ -6,8 +6,8 @@ const MAXBUF = 262144, IDLE = 330, INIT_MS = 10000, UP_MS = 2500, CONN_MS = 600,
 const DCS = { '1': true, '2': true, '3': true, '4': true, '5': true, '203': true };
 const ORDER = [ 2, 4, 1, 5, 3, 203 ];
 const DCIP = { '1': '149.154.175.50', '2': '149.154.167.51', '3': '149.154.175.100', '4': '149.154.167.91', '5': '149.154.171.5', '203': '91.105.192.100' };
-let listeners = [], conns = [], ups = [], UPORT = 80, next = 0, pool = {}, WKS = [], wnext = 0;
-let stat = { accepted: 0, opened: 0, failed: 0, refused: 0, up: 0, down: 0, retries: 0, hsn: 0, hsms: 0, hsmax: 0, trials: 0, learned: 0, raw: 0, wmt: 0 }, bydc = {}, why = { short: 0, tls: 0, http: 0, tag: 0, test: 0, nodc: 0 };
+let listeners = [], conns = [], ups = [], UPORT = 80, next = 0, pool = {}, WKS = [], wnext = 0, warm = [], POOLN = 2, POOL_AGE = 12000;
+let stat = { accepted: 0, opened: 0, failed: 0, refused: 0, up: 0, down: 0, retries: 0, hsn: 0, hsms: 0, hsmax: 0, trials: 0, learned: 0, raw: 0, wmt: 0, warmed: 0, wused: 0 }, bydc = {}, why = { short: 0, tls: 0, http: 0, tag: 0, test: 0, nodc: 0 };
 
 function now() { let t = clock(true); return t[0] * 1000 + int(t[1] / 1000000); }
 
@@ -42,6 +42,8 @@ for (let i = 1; i < length(ARGV); i++) {
 		if (f) f.close();
 		continue;
 	}
+	m = match(ARGV[i], /^W=([0-9]+)$/);
+	if (m) { POOLN = +m[1]; continue; }
 	m = match(ARGV[i], /^P=([0-9]+)$/);
 	if (m) UPORT = +m[1];
 }
@@ -162,6 +164,7 @@ function save() {
 	for (let k in bydc) f.write(sprintf('dc %s %d\n', k, bydc[k]));
 	f.write(sprintf('why %d %d %d %d %d %d\n', why.short, why.tls, why.http, why.tag, why.test, why.nodc));
 	f.write(sprintf('hs %d %d %d %d\n', stat.hsn, stat.hsn ? int(stat.hsms / stat.hsn) : 0, stat.hsmax, stat.retries));
+	f.write(sprintf('pl %d %d\n', stat.warmed, stat.wused));
 	f.write(sprintf('tr %d %d\n', stat.trials, stat.learned));
 	f.write(sprintf('raw %d %d\n', stat.raw, stat.wmt));
 	for (let k in pool) if (pool[k].dc) f.write(sprintf('learn %s %d\n', k, pool[k].dc));
@@ -210,11 +213,17 @@ function upstream(c, t) {
 	if (!u) return false;
 	c.tries++;
 	c.up = u;
-	c.u = socket.create(socket.AF_INET, socket.SOCK_STREAM | socket.SOCK_NONBLOCK, 0);
-	if (!c.u) return false;
-	c.u.setopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1);
-	c.u.connect({ address: u.ips[(u.n + c.tries) % length(u.ips)], port: UPORT });
-	c.st = 'conn'; c.t0 = t; c.rbuf = ''; c.left = 0; c.op = 0; c.ctl = '';
+	let addr = u.ips[(u.n + c.tries) % length(u.ips)], wi = -1;
+	for (let i = 0; i < length(warm); i++) if (warm[i].ip == addr && warm[i].st == 'ready' && t - warm[i].t0 < POOL_AGE) { wi = i; break; }
+	if (wi >= 0) {
+		c.u = warm[wi].s; splice(warm, wi, 1); stat.wused++;
+	} else {
+		c.u = socket.create(socket.AF_INET, socket.SOCK_STREAM | socket.SOCK_NONBLOCK, 0);
+		if (!c.u) return false;
+		c.u.setopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1);
+		c.u.connect({ address: addr, port: UPORT });
+	}
+	c.st = wi >= 0 ? 'hs' : 'conn'; c.t0 = t; c.rbuf = ''; c.left = 0; c.op = 0; c.ctl = '';
 	c.cbuf = sprintf('GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\n\r\n', c.raw ? sprintf('/%s?h=%s&p=%d', u.key, c.rhost, c.rport) : '/apiws', c.raw ? u.domain : sprintf('kws%d.%s', c.dc, u.domain));
 	return true;
 }
@@ -311,6 +320,30 @@ function after(c, t) {
 	if (!upstream(c, t)) { stat.failed++; drop(c); }
 }
 
+function warm_targets() {
+	let r = {};
+	if (length(WKS)) r[WKS[wnext % length(WKS)].ips[0]] = true;
+	if (length(ups)) { let u = ups[next % length(ups)]; r[u.ips[(u.n + 1) % length(u.ips)]] = true; }
+	return r;
+}
+
+function warm_keep(t) {
+	if (!POOLN) return;
+	warm = filter(warm, w => { if (t - w.t0 < POOL_AGE && !w.dead) return true; w.s.close(); return false; });
+	let want = warm_targets();
+	for (let ip in want) {
+		let n = length(filter(warm, w => w.ip == ip));
+		while (n < POOLN) {
+			let s = socket.create(socket.AF_INET, socket.SOCK_STREAM | socket.SOCK_NONBLOCK, 0);
+			if (!s) break;
+			s.setopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1);
+			s.connect({ address: ip, port: UPORT });
+			push(warm, { s, ip, st: 'conn', t0: t + n * 3000, dead: false });
+			stat.warmed++; n++;
+		}
+	}
+}
+
 function flush(to, buf) {
 	if (!length(buf)) return buf;
 	let n = to.send(buf, socket.MSG_DONTWAIT | socket.MSG_NOSIGNAL);
@@ -323,6 +356,7 @@ save();
 while (true) {
 	let set = [], who = [], t = now(), fast = false;
 	for (let l in listeners) { push(set, [ l.s, socket.POLLIN ]); push(who, { l }); }
+	for (let w in warm) { push(set, [ w.s, w.st == 'conn' ? socket.POLLOUT : socket.POLLIN ]); push(who, { w }); }
 	for (let c in conns) {
 		if (c.dead) continue;
 		if (c.st == 'init') { if (c.inf) fast = true; push(set, [ c.c, socket.POLLIN ]); push(who, { c, side: 'c' }); continue; }
@@ -341,6 +375,13 @@ while (true) {
 	for (let i = 0; i < length(r); i++) {
 		let ev = r[i][1], w = who[i];
 		if (!ev || !w) continue;
+		if (w.w) {
+			let x = w.w;
+			if (x.dead || index(warm, x) < 0) continue;
+			if (x.st == 'conn' && (ev & socket.POLLOUT) && !(ev & (socket.POLLERR | socket.POLLHUP)) && !x.s.getopt(socket.SOL_SOCKET, socket.SO_ERROR)) x.st = 'ready';
+			else x.dead = true;
+			continue;
+		}
 		if (w.l) {
 			let a = w.l.s.accept();
 			if (!a) continue;
@@ -451,5 +492,6 @@ while (true) {
 		if ((c.ceof && !length(c.cbuf)) || (c.ueof && !length(c.ubuf)) || t - c.seen > IDLE * 1000) drop(c);
 	}
 	conns = filter(conns, x => !x.dead);
+	warm_keep(t);
 	if (t - last >= 5000) { last = t; save(); }
 }

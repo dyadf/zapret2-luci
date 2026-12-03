@@ -66,6 +66,7 @@ const HEALTH = {
     'mem-low':        v => _('Low memory: nfqws2 takes %s MB, %s MB of %s MB are free; the host lists have %s entries. When memory runs out the kernel kills nfqws2: use smaller host lists.').format(v[0], v[1], v[2], v[3]),
     'mem-lists':      v => _('The host lists have %s entries: loaded into nfqws2 they take about %s MB of the %s MB this router has. Use smaller lists.').format(v[0], v[1], v[2]),
     'mem-ok':         v => _('Memory: nfqws2 takes %s MB, %s MB of %s MB are free; host lists: %s entries.').format(v[0], v[1], v[2], v[3]),
+    'podkop-list':    v => _('Podkop answers the DNS of the router, yet it does not send these names of its own list through its proxy - they get their real addresses: %s. That happens when Podkop did not take its list at its last start. Restart Podkop; if it stays, check the list on the pages of Podkop.').format(v[0]),
     'dns-router':     v => _('The provider replaces DNS answers and the router passes them on (checked: %s): sites resolve to wrong addresses and no strategy helps. Use an encrypted resolver (DoH/DoT) on the router.').format(v[0]) +
                            (v[1] ? ' ' + _('GL.iNet panel: Network - DNS - Encrypted DNS.') : ''),
     'dns-isp':        v => _('The provider replaces plain DNS answers (checked: %s), the router does not use them%s. Devices with a plain DNS server set by hand (8.8.8.8) still get the wrong ones.').format(v[0], v[1] ? ' (' + v[1] + ')' : ''),
@@ -117,6 +118,7 @@ const FIXES = {
     'pin':     () => _('Pin a working address'),
     'kmod':    () => _('Install kmod-nft-queue'),
     'ipv6':    () => _('Enable IPv6'),
+    'podkop':  () => _('Restart Podkop'),
 };
 const LEVEL = {
     ok:   { mark: '✓', color: '#2ea256' },

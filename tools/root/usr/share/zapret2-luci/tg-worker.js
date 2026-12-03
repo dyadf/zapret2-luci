@@ -7,11 +7,6 @@ const NETS = [
   ["91.108.16.0", 22], ["91.108.20.0", 22], ["91.108.56.0", 22], ["91.105.192.0", 23],
   ["95.161.64.0", 20], ["185.76.151.0", 24],
 ];
-const NAMES = [
-  "t.me", "telegram.org", "telegram.me", "telegram.dog", "tdesktop.com", "telesco.pe",
-  "telegra.ph", "graph.org", "cdn-telegram.org", "telegram-cdn.org", "fragment.com",
-];
-
 function ip4(s) {
   const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(s);
   if (!m) return null;
@@ -21,8 +16,7 @@ function ip4(s) {
 function allowed(host) {
   const a = ip4(host);
   if (a !== null) return NETS.some(([n, bits]) => ((a ^ ip4(n)) >>> (32 - bits)) === 0);
-  const h = host.toLowerCase();
-  return NAMES.some((n) => h === n || h.endsWith("." + n));
+  return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(host);
 }
 
 export default {

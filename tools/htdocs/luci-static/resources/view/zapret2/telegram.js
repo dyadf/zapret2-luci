@@ -40,6 +40,23 @@ return baseclass.extend({
                 this.wkBox.appendChild(row);
             },
 
+            stRow: function(v)
+            {
+                let inp = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'placeholder': 'instagram.com', 'style': 'max-width: 24em; width: 100%;', 'input': () => { this.stDirty = true; } });
+                inp.value = v || '';
+                let row = E('div', { 'style': 'display: flex; gap: .5em; align-items: center; margin: .25em 0;' }, [ inp ]);
+                let del = E('button', { 'class': tools.BTN.neutral, 'title': _('Remove this site') }, String.fromCharCode(8722));
+                del.onclick = ui.createHandlerFn(this, () => {
+                    this.stDirty = true;
+                    this.stRows = this.stRows.filter(r => r.row !== row);
+                    this.stBox.removeChild(row);
+                    if (!this.stRows.length) this.stRow('');
+                });
+                row.appendChild(del);
+                this.stRows.push({ row: row, inp: inp });
+                this.stBox.appendChild(row);
+            },
+
             size: function(n)
             {
                 n = +n || 0;
@@ -108,6 +125,17 @@ return baseclass.extend({
                     : wok ? _('Connected (%d of %d): Telegram goes through it. Connections of the apps: %d, of browsers to the sites of Telegram: %d.').format(wok, wks.length, +(raw[2] || 0), +(raw[1] || 0))
                     : _('The Worker does not answer now: the public domains are used. It is asked again every minute.');
                 this.wkLine.style.color = !wks.length || !on ? '' : wok == wks.length ? '#2ea256' : '#c60';
+                let sl = lines.filter(f => f[0] == 'site').map(f => f[1]), ss = get('sites');
+                if (!this.stDirty) {
+                    this.clear(this.stBox);
+                    this.stRows = [ ];
+                    (sl.length ? sl : [ '' ]).forEach(h => this.stRow(h));
+                }
+                this.stLine.textContent = ss[1] == 'nonftset' ? _('Not available: dnsmasq on this router cannot fill a firewall set (the package dnsmasq-full is needed).')
+                    : !sl.length ? '' : !wok ? _('Needs a Worker of your own that answers (the section above).')
+                    : !on ? _('Saved. It works when the switch above is on.')
+                    : ss[1] == 'on' ? _('On: addresses of these sites seen: %d, connections sent through the Worker: %d.').format(+ss[2] || 0, +ss[3] || 0) : _('Waiting for the Worker.');
+                this.stLine.style.color = ss[1] == 'nonftset' ? '#c00' : '';
                 let own = get('own')[1] || '';
                 if (document.activeElement !== this.domInput) this.domInput.value = own;
                 let lst = get('list');
@@ -150,6 +178,17 @@ return baseclass.extend({
                     return this.act([ 'domain', v || '-' ]);
                 });
                 this.wkBox = E('div', { });
+                this.stBox = E('div', { });
+                this.stRows = [ ];
+                this.stDirty = false;
+                this.stLine = E('span', { 'style': 'font-weight: bold;' }, '');
+                this.btn_stadd = mk('+', tools.BTN.neutral, () => { this.stDirty = true; this.stRow(''); });
+                this.btn_stadd.title = _('Add one more site');
+                this.btn_st = mk(_('Save'), tools.BTN.action, () => {
+                    let v = this.stRows.map(r => (r.inp.value || '').trim()).filter(x => x);
+                    this.stDirty = false;
+                    return this.act([ 'sites', v.join(',') || '-' ]);
+                });
                 this.wkRows = [ ];
                 this.wkDirty = false;
                 this.wkLine = E('span', { 'style': 'font-weight: bold;' }, '');
@@ -206,6 +245,13 @@ return baseclass.extend({
                         tools.btnRow(this.btn_code, this.copyLine),
                         this.codeArea,
                         E('div', { 'style': 'margin-top: .8em;' }, [ E('div', { }, _('Addresses of my Workers:')), this.wkBox, tools.btnRow(this.btn_wkadd, this.btn_wk, this.wkLine) ]),
+                    ]),
+                    E('div', { 'class': 'cbi-section fade-in' }, [
+                        E('h3', { }, [ _('Other sites through my Worker'), ' ',
+                            tools.tip(_('For a site blocked by its address, which no strategy can open. The router learns the addresses of these names from the answers of its DNS and sends the HTTPS connections of the devices to them through your Worker; the Worker connects to the site by its name from abroad. HTTP/3 (QUIC) to these addresses is refused, so that a browser uses HTTPS over TCP. Not covered: devices with a DNS of their own (secure DNS in a browser), sites that are themselves behind Cloudflare. The free plan of Cloudflare allows 100,000 connections through Workers a day. After an update of the plugin copy the code of the Worker again.')) ]),
+                        E('p', { 'class': 'cbi-section-descr' }, _('One name per row; its subdomains are included (instagram.com covers www.instagram.com).')),
+                        this.stBox,
+                        tools.btnRow(this.btn_stadd, this.btn_st, this.stLine),
                     ]),
                 ]);
             },

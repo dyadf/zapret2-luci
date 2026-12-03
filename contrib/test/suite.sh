@@ -2180,6 +2180,18 @@ $LUCI/sync_config.sh -o /tmp/pk.cand > /dev/null 2>&1; $LUCI/devices.sh apply > 
 check "kill switch off again: the config and the firewall are as before" "! grep -q 'podkop_kill\|pkill.lua' /tmp/pk.cand && ! nft list table inet zapret2_luci_dev 2>/dev/null | grep -q 0x00800000"
 : > /tmp/pk.none; PK_PODKOP=/tmp/nosuch $PKS status > /tmp/pks.log 2>&1
 check "kill switch: without Podkop the status says so (the page shows no switch)" "grep -qx 'podkop|none' /tmp/pks.log"
+PKH_HAD=0; [ -f /etc/config/podkop ] && { PKH_HAD=1; cp /etc/config/podkop /tmp/podkop.keep; }
+printf '%s\n' "config main 'main'" "	option connection_type 'proxy'" "	option user_domain_list_type 'text'" "	option user_domains_text 'routed.test" "lost.test # a note" "*.wild.test'" > /etc/config/podkop
+rm -rf /tmp/pkdns; for d in fakeip.podkop.fyi routed.test lost.test wild.test; do mkdir -p /tmp/pkdns/127.0.0.1; done
+echo 198.18.0.1 > /tmp/pkdns/127.0.0.1/fakeip.podkop.fyi; echo 198.18.0.9 > /tmp/pkdns/127.0.0.1/routed.test; echo 203.0.113.7 > /tmp/pkdns/127.0.0.1/lost.test; echo 198.18.0.10 > /tmp/pkdns/127.0.0.1/wild.test
+PKF() { sh -c ". $LUCI/comfunc.sh; eval \"\$(sed -n '/^is_ipv4()/p;/^is_fakeip()/,/^}/p;/^resolve_plain()/,/^}/p;/^first()/p;/^H()/,/^}/p;/^podkop_user_names()/,/^}/p;/^health_podkop()/,/^}/p' $LUCI/diag.sh)\"; health_podkop"; }
+PH1=$(DIAG_DNS_TEST=/tmp/pkdns DIAG_PK_PIDOF=true PKF)
+echo 203.0.113.8 > /tmp/pkdns/127.0.0.1/fakeip.podkop.fyi; PH2=$(DIAG_DNS_TEST=/tmp/pkdns DIAG_PK_PIDOF=true PKF)
+echo 198.18.0.1 > /tmp/pkdns/127.0.0.1/fakeip.podkop.fyi; PH3=$(DIAG_DNS_TEST=/tmp/pkdns DIAG_PK_PIDOF=false PKF)
+echo 198.18.0.11 > /tmp/pkdns/127.0.0.1/lost.test; PH4=$(DIAG_DNS_TEST=/tmp/pkdns DIAG_PK_PIDOF=true PKF)
+rm -f /etc/config/podkop; [ $PKH_HAD = 1 ] && mv /tmp/podkop.keep /etc/config/podkop; rm -rf /tmp/pkdns
+echo "    a name of the hand-made list with its real address: '$PH1'; Podkop not answering DNS: '$PH2'; sing-box stopped: '$PH3'; all routed: '$PH4'"
+check "health: a name of Podkop's own hand-made list that gets its real address while Podkop answers the DNS is named, with the restart of Podkop as the fix; nothing when Podkop does not run, does not answer the DNS, or routes every name" "[ '$PH1' = '@warn|podkop-list|podkop|lost.test|3' ] && [ -z '$PH2' ] && [ -z '$PH3' ] && [ -z '$PH4' ]"
 printf '%s
 ' '#!/bin/sh' 'echo "$1" >> /tmp/pk.initd' > /tmp/pk-initd.sh; chmod 755 /tmp/pk-initd.sh; rm -f /tmp/pk.initd /tmp/pk.sum
 export PK_SUM=/tmp/pk.sum PK_INITD=/tmp/pk-initd.sh PK_SETTLE=0
@@ -3320,6 +3332,17 @@ check "telegram: a Worker is taken only when it answers to the key of this route
 check "telegram: with a Worker a TLS connection of a browser to an address of Telegram is carried to the site named in it, unchanged" "[ '$TW1' = 'raw:t.me:443: same' ] && grep -q '^raw|1|' /tmp/tg-st3.log"
 check "telegram: with a Worker the apps go through it too, straight to the address of their data center, and not through the public domains" "[ '$TW2' = 'raw:149.154.167.51:443: same' ] && grep -q '^raw|1|[1-9]' /tmp/tg-st3.log"
 check "telegram: with a Worker the data center of an address is still found through the public domains (only there a wrong data center says 'no such key')" "[ '$TW3' = 'dc4: same' ] && grep -qE '^tr\|[1-9]' /tmp/tg-st3.log"
+printf '%s\n' "TG_DNSVER='Dnsmasq version 2.90 Compile time options: IPv6 nftset'" 'TG_CONFDIR=/tmp/tgdns' 'TG_DNSCALLS=/tmp/tgdns.calls' >> /etc/zapret2-luci/tg.test; rm -rf /tmp/tgdns /tmp/tgdns.calls; mkdir -p /tmp/tgdns
+$TGS sites 'bad;name' > /tmp/tg-s0.log 2>&1; rcs0=$?
+$TGS sites 'https://www.Instagram.com/p/x, cdninstagram.com' > /tmp/tg-s1.log 2>&1; rcs1=$?; SD1=$(cat /tmp/tgdns/zapret2-luci-tgsites.conf 2>/dev/null); SC1=$(grep -c . /tmp/tgdns.calls 2>/dev/null)
+$TGS tick >/dev/null 2>&1; SC2=$(grep -c . /tmp/tgdns.calls 2>/dev/null)
+TS1=$(ucode /tmp/tgc.uc 18487 160301003c010000380303000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f00000213010100000d000000090007000004742e6d65 '' 78 13 2>&1); sleep 6; $TGS status > /tmp/tg-st5.log 2>&1
+$TGS sites - >/dev/null 2>&1; SD0=$(ls /tmp/tgdns/zapret2-luci-tgsites.conf 2>/dev/null | wc -l); SC3=$(grep -c . /tmp/tgdns.calls 2>/dev/null)
+echo "    a bad name: rc $rcs0; two sites: rc $rcs1, drop-in '$SD1', dnsmasq restarts $SC1 then $SC2 after a minute step; a TLS hello at the port of the sites: '$TS1'; $(grep -E '^(site|sites)' /tmp/tg-st5.log | tr '\n' ' '); removed: drop-in $SD0, restarts $SC3"
+check "telegram sites: names are taken as links or names (without www), a bad one is refused; dnsmasq gets one nftset line for them and is restarted once, not again while nothing changed" "[ $rcs0 != 0 ] && [ $rcs1 = 0 ] && [ '$SD1' = 'nftset=/cdninstagram.com/instagram.com/4#inet#zapret2_luci_tg#wks4' ] && [ '$SC1' = 1 ] && [ '$SC2' = 1 ] && grep -q '^site|instagram.com$' /tmp/tg-st5.log && grep -q '^sites|on|' /tmp/tg-st5.log"
+check "telegram sites: HTTPS to their addresses is redirected to the relay, QUIC to them refused, the fake addresses of Podkop left alone; a TLS connection there goes through the Worker to the name in its hello" "nft list chain inet zapret2_luci_tg luci_tgnat | grep -q 'ip daddr @wks4 ip daddr != 198.18.0.0/15 tcp dport 443 counter packets [0-9]* bytes [0-9]* redirect to :18487' && nft list chain inet zapret2_luci_tg luci_tgq | grep -q 'udp dport 443 counter packets [0-9]* bytes [0-9]* reject' && [ '$TS1' = 'raw:t.me:443: same' ]"
+check "telegram sites: an empty list takes the drop-in out with one more restart of dnsmasq" "[ $SD0 = 0 ] && [ '$SC3' = 2 ]"
+rm -rf /tmp/tgdns /tmp/tgdns.calls
 TGC=$($TGS workercode); $TGS worker - >/dev/null 2>&1
 check "telegram: the code of the Worker is given with the key of the router in it; without a Worker nothing of it is left running" "echo \"\$TGC\" | grep -q 'const KEY = \\\"suitekey0123456789ab\\\";' && ! echo \"\$TGC\" | grep -q __KEY__ && ! $TGS status | grep -q '^worker|' && [ ! -e /tmp/zapret2.d/tg.wk ]"
 : > /etc/zapret2-luci/tg.calls; ip rule add fwmark 0x10000000/0x10000000 lookup 251 priority 9951; ip route replace local default dev lo table 251; : > /tmp/zapret2.d/tg.turn

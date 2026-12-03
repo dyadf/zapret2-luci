@@ -529,6 +529,31 @@ health_dns()
 	fi
 }
 
+podkop_user_names()
+{
+	local s
+	for s in $( uci -q show podkop 2>/dev/null | sed -n "s/^podkop\.\([A-Za-z0-9_]*\)\.connection_type='proxy'$/\1/p" ); do
+		uci -q get podkop.$s.user_domains_text; uci -q get podkop.$s.custom_domains_text
+		uci -q get podkop.$s.user_domains | tr ' ' '\n'; uci -q get podkop.$s.custom_domains | tr ' ' '\n'
+	done | tr 'A-Z\r' 'a-z\n' | sed 's/[#;].*$//; s#//.*$##' | tr ', \t' '\n\n\n' | sed 's/^\*\.//; s/^\.//; s/\.$//' | grep -E '^[a-z0-9_-]+(\.[a-z0-9_-]+)*\.[a-z]{2,}$' | head -n ${DIAG_PK_MAX:-6}
+}
+
+health_podkop()
+{
+	local d a bad= n=0
+	[ -f /etc/config/podkop ] || return 0
+	${DIAG_PK_PIDOF:-pidof} sing-box >/dev/null 2>&1 || return 0
+	is_fakeip "$( first "$( resolve_plain fakeip.podkop.fyi 127.0.0.1 )" )" || return 0
+	for d in $( podkop_user_names ); do
+		a=$( first "$( resolve_plain "$d" 127.0.0.1 )" )
+		[ -n "$a" ] || continue
+		n=$((n + 1))
+		is_fakeip "$a" || bad="$bad $d"
+	done
+	[ -n "$bad" ] && H warn podkop-list podkop "$bad" $n
+	return 0
+}
+
 site_round()
 {
 	local f d r
@@ -578,6 +603,7 @@ do_health()
 		health_ipv6
 		health_memory
 		health_dns
+		health_podkop
 		health_sites
 	else
 		health_offload
@@ -619,6 +645,11 @@ do_fix()
 			apply_cron_task_skipcache
 			echo "working addresses: on"
 			pin_round
+			;;
+		podkop)
+			[ -x /etc/init.d/podkop ] || { echo "ERROR: no Podkop"; return 1; }
+			/etc/init.d/podkop restart >/dev/null 2>&1
+			echo "Podkop restarted"
 			;;
 		ipv6)
 			uci set $ZAPRET_CFG_SEC.DISABLE_IPV6=0
@@ -2155,7 +2186,7 @@ do_tick()
 	if [ $(( now - h )) -ge 3600 ]; then
 		ws=; [ -s $FF_WSAB ] && ws="; window scaling: $( cat $FF_WSAB )"
 		zap_log "minute step: $runs runs in the last hour, the longest $slow s; cache: $( tick_note cache ); watcher: $( tick_note watcher )$ws$( pm_note )"
-		at_running || find /tmp/zapret2.d -maxdepth 1 -name 'bclist.*' -mmin +120 -exec rm -f {} + 2>/dev/null
+		at_running || { find /tmp/zapret2.d -maxdepth 1 -name 'bclist.*' -mmin +120 -exec rm -f {} + 2>/dev/null; find /tmp/zapret2.d/autotune /tmp/zapret2.d/lab -type f ! -name stage -mmin +120 -exec rm -f {} + 2>/dev/null; }
 		runs=0; slow=0; h=$now
 	fi
 	echo "$runs $slow $h" > $TICK.hour

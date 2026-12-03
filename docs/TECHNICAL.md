@@ -458,9 +458,11 @@ connections away from netfilter (MediaTek HNAT, Shortcut-FE, NSS ECM), IPv6 in
 use while `DISABLE_IPV6=1`, memory against the size of the host lists, DNS
 spoofing by the provider (plain 8.8.8.8 vs DoH, and whether the router passes
 the spoofed answers on), sites blocked by IP address, another DPI bypass
-running, a wrong clock. Findings are `@level|code|fix|values`; the texts are in
+running, a wrong clock, and - with Podkop running and answering the DNS of the router (its
+own name `fakeip.podkop.fyi` gets a fake address) - names of Podkop's hand-made list that get their real
+addresses, that is a list Podkop did not take at its last start (fix: restart Podkop). Findings are `@level|code|fix|values`; the texts are in
 `diagnost.js` (translatable). A fix runs only from its button
-(`diag.sh fix start|restart|offload|ipv6`).
+(`diag.sh fix start|restart|offload|ipv6|pin|kmod|podkop`).
 
 **GL.iNet firmware** is recognised (`/etc/glversion`, `gl_*` services): the
 findings name the GL panel settings, and a firewall table removed by the
@@ -1166,9 +1168,9 @@ unavailable - the Service page can roll the configuration back. The strategy too
 third-party servers from the router to measure them (the sites you enter, YouTube video servers,
 Discord voice servers, CDN files, the hosts of the TCP 16-20 test). It works by changing
 packets of connections (DPI circumvention); it is not a VPN and does not hide traffic. The one
-exception is the Telegram switch (off by default): with it the connections of the Telegram apps go
-through Cloudflare and third-party domains, which see the addresses and the amount of data, not the
-messages.
+exception is the Telegram switch (off by default): with it the connections of the Telegram apps, and of
+the sites added to the Worker, go through Cloudflare and third-party domains, which see the addresses and
+the amount of data; the content stays encrypted between the device and Telegram or the site.
 Laws on circumventing network filtering differ between countries: you are responsible for using
 it where and how it is allowed. Service names (Discord, YouTube, Google, Cloudflare, OpenWrt,
 GL.iNet and others) are trademarks of their owners; this project is not affiliated with or
@@ -1235,6 +1237,20 @@ Several Workers can be given (`tg.sh worker a,b`, the same code and key in each)
 key, those that answer are used in turn, and one that fails a connection is set aside for a minute.
 
 Calls are not carried: the call servers of Telegram take UDP only, and a Worker carries TCP.
+
+Other sites through the Worker (`tg.sh sites <name[,name]|->`, `/etc/zapret2-luci/tg.sites`, up to 64 names, their
+subdomains included). For a site blocked by its address. With the Telegram switch on and a Worker that answers, a
+dnsmasq drop-in (`zapret2-luci-tgsites.conf`, `nftset=/<names>/4#inet#zapret2_luci_tg#wks4`; needs dnsmasq with
+nftset) puts every address the router's DNS answers for those names into the set `wks4` (6 h). The table sends TCP 443
+to them to the relay port 18487 and refuses UDP 443 (QUIC) so that browsers use HTTPS over TCP; the fake addresses of
+Podkop (198.18.0.0/15) are left alone. The relay reads the server name of the TLS hello and asks the Worker for a TCP
+connection to that name; the TLS session stays between the browser and the site. The Worker accepts any host name
+(and only the networks of Telegram as addresses) from the router that holds its key. Not covered: devices with a DNS
+of their own and sites that are themselves behind Cloudflare (a Worker cannot connect to Cloudflare's addresses).
+
+Warm connections. The relay keeps two TCP connections to the Cloudflare address it would use next (of the Worker and of
+the public domains) open in advance, each for at most 12 s, and gives a new connection one of them, so that the
+opening does not wait for a TCP handshake to Cloudflare (`W=<n>` sets the number; the status line `pl|made|used`).
 
 `tg.sh status|on|off|domain|worker|workercode|check|relearn|tick`. The minute step calls `tick`: a relay that died or a table that was
 removed is put back. State: `/etc/zapret2-luci/tg.on`, `tg.domain`; counters `/tmp/zapret2.d/tg.stat` (connections

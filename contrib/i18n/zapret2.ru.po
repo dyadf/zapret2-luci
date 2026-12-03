@@ -2029,6 +2029,9 @@ msgstr "В списках хостов %s записей: загруженные
 msgid "Memory: nfqws2 takes %s MB, %s MB of %s MB are free; host lists: %s entries."
 msgstr "Память: nfqws2 занимает %s МБ, свободно %s МБ из %s МБ; в списках хостов %s записей."
 
+msgid "Podkop answers the DNS of the router, yet it does not send these names of its own list through its proxy - they get their real addresses: %s. That happens when Podkop did not take its list at its last start. Restart Podkop; if it stays, check the list on the pages of Podkop."
+msgstr "Podkop отвечает на DNS роутера, но не отправляет через свой прокси эти имена из своего списка — они получают настоящие адреса: %s. Так бывает, когда Podkop при последнем запуске не подхватил свой список. Перезапустите Podkop; если не поможет, проверьте список на страницах Podkop."
+
 msgid "The provider replaces DNS answers and the router passes them on (checked: %s): sites resolve to wrong addresses and no strategy helps. Use an encrypted resolver (DoH/DoT) on the router."
 msgstr "Провайдер подменяет ответы DNS, и роутер передаёт их дальше (проверено: %s): сайты получают неверные адреса, и никакая стратегия не поможет. Включите на роутере шифрованный DNS (DoH/DoT)."
 
@@ -2163,6 +2166,9 @@ msgstr "Установить kmod-nft-queue"
 
 msgid "Enable IPv6"
 msgstr "Включить IPv6"
+
+msgid "Restart Podkop"
+msgstr "Перезапустить Podkop"
 
 msgid "Health"
 msgstr "Состояние"
@@ -2545,6 +2551,9 @@ msgstr "Подбор стратегий"
 msgid "Remove this address"
 msgstr "Убрать этот адрес"
 
+msgid "Remove this site"
+msgstr "Убрать этот сайт"
+
 msgid "%s MB"
 msgstr "%s МБ"
 
@@ -2611,6 +2620,21 @@ msgstr "Подключён (%d из %d): Telegram идёт через него. 
 msgid "The Worker does not answer now: the public domains are used. It is asked again every minute."
 msgstr "Worker сейчас не отвечает: используются общие домены. Попытка повторяется каждую минуту."
 
+msgid "Not available: dnsmasq on this router cannot fill a firewall set (the package dnsmasq-full is needed)."
+msgstr "Недоступно: dnsmasq на этом роутере не умеет заполнять наборы файрвола (нужен пакет dnsmasq-full)."
+
+msgid "Needs a Worker of your own that answers (the section above)."
+msgstr "Нужен свой отвечающий Worker (раздел выше)."
+
+msgid "Saved. It works when the switch above is on."
+msgstr "Сохранено. Работает, когда переключатель выше включён."
+
+msgid "On: addresses of these sites seen: %d, connections sent through the Worker: %d."
+msgstr "Включено: адресов этих сайтов замечено: %d, соединений отправлено через Worker: %d."
+
+msgid "Waiting for the Worker."
+msgstr "Ожидание Worker."
+
 msgid "Only these domains are used."
 msgstr "Используются только эти домены."
 
@@ -2631,6 +2655,9 @@ msgstr "Проверить домены"
 
 msgid "Refresh"
 msgstr "Обновить"
+
+msgid "Add one more site"
+msgstr "Добавить ещё один сайт"
 
 msgid "Copy the code of the Worker"
 msgstr "Скопировать код Worker"
@@ -2679,6 +2706,15 @@ msgstr "Вставьте адрес в поле ниже и нажмите «С�
 
 msgid "Addresses of my Workers:"
 msgstr "Адреса моих Worker:"
+
+msgid "Other sites through my Worker"
+msgstr "Другие сайты через мой Worker"
+
+msgid "For a site blocked by its address, which no strategy can open. The router learns the addresses of these names from the answers of its DNS and sends the HTTPS connections of the devices to them through your Worker; the Worker connects to the site by its name from abroad. HTTP/3 (QUIC) to these addresses is refused, so that a browser uses HTTPS over TCP. Not covered: devices with a DNS of their own (secure DNS in a browser), sites that are themselves behind Cloudflare. The free plan of Cloudflare allows 100,000 connections through Workers a day. After an update of the plugin copy the code of the Worker again."
+msgstr "Для сайта, заблокированного по адресу, который не открыть никакой стратегией. Роутер узнаёт адреса этих имён из ответов своего DNS и отправляет HTTPS-соединения устройств к ним через ваш Worker; Worker подключается к сайту по имени из-за границы. HTTP/3 (QUIC) к этим адресам отклоняется, чтобы браузер использовал HTTPS по TCP. Не покрываются: устройства со своим DNS (безопасный DNS в браузере) и сайты, которые сами стоят за Cloudflare. Бесплатный тариф Cloudflare допускает 100 000 соединений через Workers в сутки. После обновления плагина скопируйте код Worker заново."
+
+msgid "One name per row; its subdomains are included (instagram.com covers www.instagram.com)."
+msgstr "Одно имя в строке; поддомены включаются (instagram.com покрывает www.instagram.com)."
 
 msgid "Off: every device uses the cache."
 msgstr "Выключено: все устройства ходят в кэш."

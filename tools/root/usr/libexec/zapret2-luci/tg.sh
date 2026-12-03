@@ -22,8 +22,13 @@ TG_LIST_AGE=86400
 TG_UP_AGE=21600
 TG_MAXUP=4
 TG_NETS="149.154.160.0/20, 91.108.4.0/22, 91.108.8.0/22, 91.108.12.0/22, 91.108.16.0/22, 91.108.20.0/22, 91.108.56.0/22, 91.105.192.0/23, 95.161.64.0/20, 185.76.151.0/24"
-TG_LISTEN="L18481=1 L18482=2 L18483=3 L18484=4 L18485=5 L18486=203 H18480=0 H18491=1 H18492=2 H18493=3 H18494=4 H18495=5 U18700-18707 U18710-18717=1 U18720-18727=2 U18730-18737=3 U18740-18747=4 U18750-18757=5"
+TG_LISTEN="L18481=1 L18482=2 L18483=3 L18484=4 L18485=5 L18486=203 H18480=0 H18491=1 H18492=2 H18493=3 H18494=4 H18495=5 U18700-18707 U18710-18717=1 U18720-18727=2 U18730-18737=3 U18740-18747=4 U18750-18757=5 L18487=0"
 TG_POOL=/tmp/zapret2.d/tg.pool
+TG_SITES=/etc/zapret2-luci/tg.sites
+TG_SDROP=zapret2-luci-tgsites.conf
+TG_DNSVER=
+TG_CONFDIR=
+TG_DNSCALLS=
 TG_WK=/etc/zapret2-luci/tg.worker
 TG_WKEY=/etc/zapret2-luci/tg.wkey
 TG_WKRUN=/tmp/zapret2.d/tg.wk
@@ -192,7 +197,7 @@ tg_calls_gone()
 	rm -f /etc/zapret2-luci/tg.calls /tmp/zapret2.d/tgudp.pid /tmp/zapret2.d/tgudp.stat /tmp/zapret2.d/tgudp.args /tmp/zapret2.d/tg.turn /tmp/zapret2.d/tg.turnerr /tmp/zapret2.d/tg.tpno /tmp/zapret2.d/tg.tperr
 	return 0
 }
-tg_nft_ok() { nft list chain inet $TG_T luci_tgnat >/dev/null 2>&1; }
+tg_nft_ok() { nft list chain inet $TG_T luci_tgq >/dev/null 2>&1; }
 tg_nft_down() { nft delete table inet $TG_T 2>/dev/null; return 0; }
 tg_dcport() { case "$1" in 1|2|3|4|5) echo $(( 18480 + $1 )) ;; 203) echo 18486 ;; esac; }
 tg_hint()
@@ -269,9 +274,20 @@ tg_nft_up()
 			update @tgunk { ip daddr } meta nfproto ipv4 meta l4proto tcp redirect to :ip daddr map { 149.154.160.0-149.154.163.255 : 18492, 149.154.164.0-149.154.166.255 : 18494, 149.154.167.0-149.154.167.255 : 18492, 149.154.171.0-149.154.171.255 : 18495, 149.154.175.0-149.154.175.99 : 18491, 149.154.175.101-149.154.175.255 : 18493, 91.108.56.0-91.108.59.255 : 18495 }
 			meta nfproto ipv4 meta l4proto tcp redirect to :18480
 		}
+		set wks4 {
+			type ipv4_addr
+			flags timeout
+			timeout 6h
+			size 4096
+		}
 		chain luci_tgnat {
 			type nat hook prerouting priority -110; policy accept;
 			ip daddr @tg4 tcp dport { 80, 443, 5222 } counter jump luci_tgdc
+			ip daddr @wks4 ip daddr != 198.18.0.0/15 tcp dport 443 counter redirect to :18487
+		}
+		chain luci_tgq {
+			type filter hook forward priority -5; policy accept;
+			ip daddr @wks4 ip daddr != 198.18.0.0/15 udp dport 443 counter reject
 		}
 	}
 	EOF
@@ -297,11 +313,37 @@ tg_start()
 	tg_alive
 }
 
+tg_site_list() { [ -s $TG_SITES ] && tr 'A-Z' 'a-z' < $TG_SITES | while read -r d; do tg_valid "$d" && echo "$d"; done | head -n 64; }
+tg_nftset() { if [ -n "$TG_DNSVER" ]; then echo "$TG_DNSVER"; else dnsmasq --version 2>/dev/null; fi | grep -qiE '(^|[[:space:]])nftset([[:space:]]|$)'; }
+tg_dirs() { if [ -n "$TG_CONFDIR" ]; then echo "$TG_CONFDIR"; return 0; fi; sed -n 's/^[[:space:]]*conf-dir=\([^,]*\).*/\1/p' /tmp/etc/dnsmasq.conf.* 2>/dev/null | sort -u; }
+tg_dns_restart() { if [ -n "$TG_DNSCALLS" ]; then echo restart >> "$TG_DNSCALLS"; return 0; fi; /etc/init.d/dnsmasq restart >/dev/null 2>&1; }
+tg_sites_apply()
+{
+	local d txt= c=0 l
+	l=$( tg_site_list | tr '\n' '/' )
+	if [ -f $TG_ON ] && [ -s $TG_WKRUN ] && [ -n "$l" ] && tg_nftset && tg_nft_ok; then txt="nftset=/${l}4#inet#$TG_T#wks4"; fi
+	for d in $( tg_dirs ); do
+		[ -d "$d" ] || continue
+		if [ -n "$txt" ]; then
+			[ "$( cat "$d/$TG_SDROP" 2>/dev/null )" = "$txt" ] && continue
+			echo "$txt" > "$d/$TG_SDROP"; chmod 644 "$d/$TG_SDROP"; c=1
+		elif [ -f "$d/$TG_SDROP" ]; then
+			rm -f "$d/$TG_SDROP"; c=1
+		fi
+	done
+	[ $c = 1 ] || return 0
+	nft flush set inet $TG_T wks4 2>/dev/null
+	tg_dns_restart
+	if [ -n "$txt" ]; then zap_log "Telegram: sites through the Worker: $( tg_site_list | tr '\n' ' ' )"; else zap_log "Telegram: no sites go through the Worker"; fi
+	return 0
+}
+
 tg_off_now()
 {
 	local was=0
 	tg_nft_ok && was=1
 	tg_nft_down; tg_stop; rm -f $TG_WKRUN
+	tg_sites_apply
 	[ $was = 1 ] && zap_log "Telegram: the relay through Cloudflare is stopped"
 	return 0
 }
@@ -343,6 +385,7 @@ tg_apply()
 		tg_tgl
 	fi
 	rm -f /tmp/zapret2.d/tg.err
+	tg_sites_apply
 	[ $was = 0 ] && zap_log "Telegram: the relay through Cloudflare runs ($( awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $1 }' $TG_UP ))"
 	rmdir $TG_LOCK 2>/dev/null
 	echo "on, $( grep -c . $TG_UP ) domain(s)$( [ -s $TG_WKRUN ] && echo ", $( grep -c . $TG_WKRUN ) Worker(s)" )"
@@ -366,8 +409,10 @@ tg_status()
 	echo "list|$( awk '!/^#/ { n++ } END { print n + 0 }' $TG_LIST 2>/dev/null )|$s"
 	[ -s $TG_UP ] && awk '{ print "up|" $1 "|" $2 }' $TG_UP
 	if [ -s $TG_STAT ]; then
-		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%d|%d|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 } $1 == "why" || $1 == "hs" || $1 == "tr" || $1 == "raw" { gsub(/ /, "|"); print }' $TG_STAT
+		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%d|%d|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 } $1 == "why" || $1 == "hs" || $1 == "tr" || $1 == "raw" || $1 == "pl" { gsub(/ /, "|"); print }' $TG_STAT
 	fi
+	tg_site_list | sed 's/^/site|/'
+	echo "sites|$( if ! tg_nftset; then echo nonftset; elif [ -n "$( for d in $( tg_dirs ); do [ -f "$d/$TG_SDROP" ] && echo y; done )" ]; then echo on; else echo off; fi )|$( nft list set inet $TG_T wks4 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | wc -l )|$( nft list chain inet $TG_T luci_tgnat 2>/dev/null | sed -n 's/.*wks4.*counter packets \([0-9]*\).*/\1/p' | head -n 1 )"
 	[ -s $TG_LEARNED ] && awk '{ print "learned|" $1 "|" $2 }' $TG_LEARNED
 	[ -s $TG_POOL ] && awk '$3 == "" { print "pool|" $1 "|" $2 }' $TG_POOL
 	[ -s $TG_CHK ] && cat $TG_CHK
@@ -442,6 +487,23 @@ case "$1" in
 		rm -f $TG_WKRUN
 		if [ -f $TG_ON ]; then tg_stop; tg_apply; fi
 		;;
+	sites)
+		if [ "$2" = "-" ] || [ -z "$2" ]; then
+			rm -f $TG_SITES
+		else
+			: > $TG_SITES.new
+			for a in $( echo "$2" | tr 'A-Z,;' 'a-z  ' ); do
+				h=$( echo "$a" | sed 's|^[a-z]*://||; s|[/?#].*$||; s|:.*$||; s|^\*\.||; s|^www\.||' )
+				tg_valid "$h" || { rm -f $TG_SITES.new; echo "ERROR: bad name: $a"; exit 1; }
+				echo "$h" >> $TG_SITES.new
+			done
+			sort -u $TG_SITES.new | head -n 64 > $TG_SITES.tmp; mv -f $TG_SITES.tmp $TG_SITES.new
+			[ -s $TG_SITES.new ] || { rm -f $TG_SITES.new; echo "ERROR: no name"; exit 1; }
+			mkdir -p /etc/zapret2-luci; mv -f $TG_SITES.new $TG_SITES
+		fi
+		tg_sites_apply
+		tg_nftset || echo "no nftset in dnsmasq (dnsmasq-full is needed)"
+		;;
 	relearn)
 		rm -f $TG_LEARNED
 		tg_stop; tg_nft_down
@@ -449,10 +511,11 @@ case "$1" in
 		;;
 	clean)
 		tg_nft_down; tg_stop; tg_calls_gone
+		for d in $( tg_dirs ); do [ -f "$d/$TG_SDROP" ] && { rm -f "$d/$TG_SDROP"; tg_dns_restart; }; done
 		rm -f $TG_UP $TG_CHK /tmp/zapret2.d/tg.err; rmdir $TG_LOCK 2>/dev/null
 		;;
 	*)
-		echo "usage: tg.sh status|on|off|domain <name[,name]|->|worker <address[,address]|->|workercode|check|relearn|tick"
+		echo "usage: tg.sh status|on|off|domain <name[,name]|->|worker <address[,address]|->|workercode|sites <name[,name]|->|check|relearn|tick"
 		exit 1
 		;;
 esac
