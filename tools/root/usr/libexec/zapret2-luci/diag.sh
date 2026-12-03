@@ -3011,6 +3011,8 @@ pin_search()
 	echo "- - $n"
 }
 
+pin_worker() { [ -x "$EXE_DIR/tg.sh" ] && [ -z "$DIAG_PIN_PROBE$DIAG_DNS_TEST" -o -n "$DIAG_PIN_WORKER" ] && "$EXE_DIR/tg.sh" "auto-$1" "$2" >/dev/null 2>&1; return 0; }
+
 pin_check()
 {
 	local d=$1 l src ip since dns why now w= best
@@ -3023,6 +3025,7 @@ pin_check()
 		set -- $( pin_try "$d" "$ip" 2 )
 		if [ "${1:-0}" -ge 1 ]; then
 			pin_put "$d" "$src" "$now" "$ip" "$since" "$dns" "$why"
+			pin_worker del "$d"
 			echo "$d: $ip (pinned) answers ($1/$2)"
 			return 0
 		fi
@@ -3041,6 +3044,7 @@ pin_check()
 		set -- $( pin_try "$d" "$dns" 3 )
 		if [ "${1:-0}" -ge 2 ]; then
 			pin_put "$d" "$src" "$now" - "" "$dns" "the address from DNS works ($1/$2)"
+			pin_worker del "$d"
 			echo "$d: the address from DNS $dns works ($1/$2)"; return 0
 		fi
 		w="the address from DNS $dns answered ${1:-0}/${2:-3}"
@@ -3051,15 +3055,18 @@ pin_check()
 		why="$w, $1 answered 3/3 ($2 ms)"
 		pin_put "$d" "$src" "$now" "$1" "$now" "$dns" "$why"
 		zap_log "working addresses: $d -> $1 ($why)"
+		pin_worker del "$d"
 		echo "$d: pinned to $1 - $why"
 	elif [ -n "$ip" ]; then
 		why="$w and no other address answered ($3 tried): left to DNS"
 		pin_put "$d" "$src" "$now" - "" "$dns" "$why"
+		pin_worker add "$d"
 		zap_log "working addresses: $d unpinned ($why)"
 		echo "$d: unpinned - $why"
 	else
 		why="$w, no other address of the service answered ($3 tried)"
 		pin_put "$d" "$src" "$now" - "" "$dns" "$why"
+		pin_worker add "$d"
 		echo "$d: $why"
 	fi
 }

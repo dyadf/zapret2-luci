@@ -2620,6 +2620,9 @@ msgstr "Подключён (%d из %d): Telegram идёт через него. 
 msgid "The Worker does not answer now: the public domains are used. It is asked again every minute."
 msgstr "Worker сейчас не отвечает: используются общие домены. Попытка повторяется каждую минуту."
 
+msgid "Added by themselves (blocked by address, no working address found; taken out again when they open directly): %s"
+msgstr "Добавлены сами (заблокированы по адресу, рабочего адреса не нашлось; убираются снова, когда начинают открываться напрямую): %s"
+
 msgid "Not available: dnsmasq on this router cannot fill a firewall set (the package dnsmasq-full is needed)."
 msgstr "Недоступно: dnsmasq на этом роутере не умеет заполнять наборы файрвола (нужен пакет dnsmasq-full)."
 
@@ -2713,8 +2716,8 @@ msgstr "Другие сайты через мой Worker"
 msgid "For a site blocked by its address, which no strategy can open. The router learns the addresses of these names from the answers of its DNS and sends the HTTPS connections of the devices to them through your Worker; the Worker connects to the site by its name from abroad. HTTP/3 (QUIC) to these addresses is refused, so that a browser uses HTTPS over TCP. Not covered: devices with a DNS of their own (secure DNS in a browser), sites that are themselves behind Cloudflare. The free plan of Cloudflare allows 100,000 connections through Workers a day. After an update of the plugin copy the code of the Worker again."
 msgstr "Для сайта, заблокированного по адресу, который не открыть никакой стратегией. Роутер узнаёт адреса этих имён из ответов своего DNS и отправляет HTTPS-соединения устройств к ним через ваш Worker; Worker подключается к сайту по имени из-за границы. HTTP/3 (QUIC) к этим адресам отклоняется, чтобы браузер использовал HTTPS по TCP. Не покрываются: устройства со своим DNS (безопасный DNS в браузере) и сайты, которые сами стоят за Cloudflare. Бесплатный тариф Cloudflare допускает 100 000 соединений через Workers в сутки. После обновления плагина скопируйте код Worker заново."
 
-msgid "One name per row; its subdomains are included (instagram.com covers www.instagram.com)."
-msgstr "Одно имя в строке; поддомены включаются (instagram.com покрывает www.instagram.com)."
+msgid "One name per row; its subdomains are included (instagram.com covers www.instagram.com). A site the check of blocked addresses (Diagnostics) finds blocked by its address, with no working address to put in its place, is added by itself."
+msgstr "Одно имя в строке; поддомены включаются (instagram.com покрывает www.instagram.com). Сайт, который проверка заблокированных адресов (Диагностика) находит заблокированным по адресу и для которого нет рабочего адреса на замену, добавляется сам."
 
 msgid "Off: every device uses the cache."
 msgstr "Выключено: все устройства ходят в кэш."

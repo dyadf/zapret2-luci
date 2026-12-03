@@ -6,7 +6,7 @@ const MAXBUF = 262144, IDLE = 330, INIT_MS = 10000, UP_MS = 2500, CONN_MS = 600,
 const DCS = { '1': true, '2': true, '3': true, '4': true, '5': true, '203': true };
 const ORDER = [ 2, 4, 1, 5, 3, 203 ];
 const DCIP = { '1': '149.154.175.50', '2': '149.154.167.51', '3': '149.154.175.100', '4': '149.154.167.91', '5': '149.154.171.5', '203': '91.105.192.100' };
-let listeners = [], conns = [], ups = [], UPORT = 80, next = 0, pool = {}, WKS = [], wnext = 0, warm = [], POOLN = 2, POOL_AGE = 12000;
+let listeners = [], conns = [], ups = [], UPORT = 80, next = 0, pool = {}, WKS = [], wnext = 0, cls = {}, big = 0, warm = [], POOLN = 2, POOL_AGE = 12000;
 let stat = { accepted: 0, opened: 0, failed: 0, refused: 0, up: 0, down: 0, retries: 0, hsn: 0, hsms: 0, hsmax: 0, trials: 0, learned: 0, raw: 0, wmt: 0, warmed: 0, wused: 0 }, bydc = {}, why = { short: 0, tls: 0, http: 0, tag: 0, test: 0, nodc: 0 };
 
 function now() { let t = clock(true); return t[0] * 1000 + int(t[1] / 1000000); }
@@ -165,6 +165,8 @@ function save() {
 	f.write(sprintf('why %d %d %d %d %d %d\n', why.short, why.tls, why.http, why.tag, why.test, why.nodc));
 	f.write(sprintf('hs %d %d %d %d\n', stat.hsn, stat.hsn ? int(stat.hsms / stat.hsn) : 0, stat.hsmax, stat.retries));
 	f.write(sprintf('pl %d %d\n', stat.warmed, stat.wused));
+	for (let k in cls) f.write(sprintf('cl %s %d\n', k, cls[k]));
+	f.write(sprintf('big %d\n', big));
 	f.write(sprintf('tr %d %d\n', stat.trials, stat.learned));
 	f.write(sprintf('raw %d %d\n', stat.raw, stat.wmt));
 	for (let k in pool) if (pool[k].dc) f.write(sprintf('learn %s %d\n', k, pool[k].dc));
@@ -179,6 +181,14 @@ function drop(c) {
 	c.dead = true;
 	if (c.c) c.c.close();
 	if (c.u) c.u.close();
+}
+
+function ended(c, why) {
+	if (c.dead || c.st != 'relay') return drop(c);
+	let k = (c.raw ? (c.mt ? 'wk-' : 'site-') : 'pub-') + why;
+	cls[k] = (cls[k] ?? 0) + 1;
+	if (why != 'client' && why != 'idle' && (c.dn ?? 0) > big) big = c.dn;
+	drop(c);
 }
 
 function frame(d) {
@@ -245,7 +255,7 @@ function unframe(c) {
 			let n = length(c.rbuf);
 			if (!n) return true;
 			if (n > c.left) n = c.left;
-			if (c.op == 2 || c.op == 0) { c.ubuf += substr(c.rbuf, 0, n); stat.down += n; c.got = true; }
+			if (c.op == 2 || c.op == 0) { c.ubuf += substr(c.rbuf, 0, n); stat.down += n; c.dn = (c.dn ?? 0) + n; c.got = true; }
 			else if (c.op != 1 && length(c.ctl) < 256) c.ctl += substr(c.rbuf, 0, n);
 			c.rbuf = substr(c.rbuf, n);
 			c.left -= n;
@@ -253,7 +263,7 @@ function unframe(c) {
 		}
 		if (c.hdr) {
 			c.hdr = false;
-			if (c.op == 8) { if (c.trial && !c.got && index(c.ctl, '-404') >= 0) c.next = true; else c.ueof = true; return true; }
+			if (c.op == 8) { if (c.trial && !c.got && index(c.ctl, '-404') >= 0) c.next = true; else { c.ueof = true; c.cc = length(c.ctl) >= 2 ? sprintf('%d%s', (ord(c.ctl, 0) << 8) | ord(c.ctl, 1), length(c.ctl) > 2 ? '-' + replace(substr(c.ctl, 2, 24), /[^A-Za-z0-9]+/g, '_') : '') : 'none'; } return true; }
 			if (c.op == 9) c.cbuf += chr(0x8a, 0x80 | length(c.ctl), 0, 0, 0, 0) + c.ctl;
 			c.ctl = '';
 		}
@@ -394,7 +404,7 @@ while (true) {
 		let c = w.c;
 		if (c.dead) continue;
 		if (ev & (socket.POLLERR | socket.POLLNVAL)) {
-			if (w.side == 'u' && c.st != 'relay') retry(c, t); else drop(c);
+			if (w.side == 'u' && c.st != 'relay') retry(c, t); else ended(c, 'error-' + w.side);
 			continue;
 		}
 		if (c.st == 'init') {
@@ -489,7 +499,9 @@ while (true) {
 		}
 		if (c.st == 'conn') { if (t - c.t0 > CONN_MS) retry(c, t, true); continue; }
 		if (c.st != 'relay') { if (t - c.t0 > UP_MS) retry(c, t); continue; }
-		if ((c.ceof && !length(c.cbuf)) || (c.ueof && !length(c.ubuf)) || t - c.seen > IDLE * 1000) drop(c);
+		if (c.ceof && !length(c.cbuf)) ended(c, 'client');
+		else if (c.ueof && !length(c.ubuf)) ended(c, 'server-' + (c.cc ?? 'tcp'));
+		else if (t - c.seen > IDLE * 1000) ended(c, 'idle');
 	}
 	conns = filter(conns, x => !x.dead);
 	warm_keep(t);

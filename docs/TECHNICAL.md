@@ -1247,10 +1247,16 @@ Podkop (198.18.0.0/15) are left alone. The relay reads the server name of the TL
 connection to that name; the TLS session stays between the browser and the site. The Worker accepts any host name
 (and only the networks of Telegram as addresses) from the router that holds its key. Not covered: devices with a DNS
 of their own and sites that are themselves behind Cloudflare (a Worker cannot connect to Cloudflare's addresses).
+A name the check of blocked addresses finds blocked by its address, with no other address of the service that
+answers, is added by itself (`tg.sh auto-add`, `/etc/zapret2-luci/tg.sites.auto`, up to 32; status `autosite|`); it is
+taken out again (`auto-del`) when its address from DNS or a pinned one answers. YouTube's names are never added.
 
 Warm connections. The relay keeps two TCP connections to the Cloudflare address it would use next (of the Worker and of
 the public domains) open in advance, each for at most 12 s, and gives a new connection one of them, so that the
 opening does not wait for a TCP handshake to Cloudflare (`W=<n>` sets the number; the status line `pl|made|used`).
+The status also counts how relayed connections ended (`cl|<path>-<how>|n`: path `pub` = public domains, `wk` = the
+apps through the Worker, `site` = a browser through the Worker; how = `client`, `server-<close code and reason>`,
+`idle`, `error-c|u`) and the largest amount received by a connection that the far side ended (`big|bytes`).
 
 `tg.sh status|on|off|domain|worker|workercode|check|relearn|tick`. The minute step calls `tick`: a relay that died or a table that was
 removed is put back. State: `/etc/zapret2-luci/tg.on`, `tg.domain`; counters `/tmp/zapret2.d/tg.stat` (connections

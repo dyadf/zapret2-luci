@@ -125,14 +125,15 @@ return baseclass.extend({
                     : wok ? _('Connected (%d of %d): Telegram goes through it. Connections of the apps: %d, of browsers to the sites of Telegram: %d.').format(wok, wks.length, +(raw[2] || 0), +(raw[1] || 0))
                     : _('The Worker does not answer now: the public domains are used. It is asked again every minute.');
                 this.wkLine.style.color = !wks.length || !on ? '' : wok == wks.length ? '#2ea256' : '#c60';
-                let sl = lines.filter(f => f[0] == 'site').map(f => f[1]), ss = get('sites');
+                let sl = lines.filter(f => f[0] == 'site').map(f => f[1]), al = lines.filter(f => f[0] == 'autosite').map(f => f[1]), ss = get('sites');
+                this.autoLine.textContent = al.length ? _('Added by themselves (blocked by address, no working address found; taken out again when they open directly): %s').format(al.join(', ')) : '';
                 if (!this.stDirty) {
                     this.clear(this.stBox);
                     this.stRows = [ ];
                     (sl.length ? sl : [ '' ]).forEach(h => this.stRow(h));
                 }
                 this.stLine.textContent = ss[1] == 'nonftset' ? _('Not available: dnsmasq on this router cannot fill a firewall set (the package dnsmasq-full is needed).')
-                    : !sl.length ? '' : !wok ? _('Needs a Worker of your own that answers (the section above).')
+                    : !sl.length && !al.length ? '' : !wok ? _('Needs a Worker of your own that answers (the section above).')
                     : !on ? _('Saved. It works when the switch above is on.')
                     : ss[1] == 'on' ? _('On: addresses of these sites seen: %d, connections sent through the Worker: %d.').format(+ss[2] || 0, +ss[3] || 0) : _('Waiting for the Worker.');
                 this.stLine.style.color = ss[1] == 'nonftset' ? '#c00' : '';
@@ -182,6 +183,7 @@ return baseclass.extend({
                 this.stRows = [ ];
                 this.stDirty = false;
                 this.stLine = E('span', { 'style': 'font-weight: bold;' }, '');
+                this.autoLine = E('div', { 'style': 'color:#888; margin-top: .4em;' }, '');
                 this.btn_stadd = mk('+', tools.BTN.neutral, () => { this.stDirty = true; this.stRow(''); });
                 this.btn_stadd.title = _('Add one more site');
                 this.btn_st = mk(_('Save'), tools.BTN.action, () => {
@@ -249,9 +251,10 @@ return baseclass.extend({
                     E('div', { 'class': 'cbi-section fade-in' }, [
                         E('h3', { }, [ _('Other sites through my Worker'), ' ',
                             tools.tip(_('For a site blocked by its address, which no strategy can open. The router learns the addresses of these names from the answers of its DNS and sends the HTTPS connections of the devices to them through your Worker; the Worker connects to the site by its name from abroad. HTTP/3 (QUIC) to these addresses is refused, so that a browser uses HTTPS over TCP. Not covered: devices with a DNS of their own (secure DNS in a browser), sites that are themselves behind Cloudflare. The free plan of Cloudflare allows 100,000 connections through Workers a day. After an update of the plugin copy the code of the Worker again.')) ]),
-                        E('p', { 'class': 'cbi-section-descr' }, _('One name per row; its subdomains are included (instagram.com covers www.instagram.com).')),
+                        E('p', { 'class': 'cbi-section-descr' }, _('One name per row; its subdomains are included (instagram.com covers www.instagram.com). A site the check of blocked addresses (Diagnostics) finds blocked by its address, with no working address to put in its place, is added by itself.')),
                         this.stBox,
                         tools.btnRow(this.btn_stadd, this.btn_st, this.stLine),
+                        this.autoLine,
                     ]),
                 ]);
             },

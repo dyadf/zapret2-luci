@@ -3309,6 +3309,7 @@ check "telegram: an address of a range with a usual data center goes there until
 check "telegram: until the data center of an address is known a connection without a key is refused, afterwards it goes to the learned one; a key no data center knows ends closed" "[ '$TL3' = closed ] && [ '$TL2' = 'dc4: same' ] && [ '$TL4' = closed ]"
 check "telegram: the learned address is kept in /etc and goes into the table with the port of its data center" "grep -q '^203.0.113.9 4 ' /etc/zapret2-luci/tg.learned && grep -q '^learned|203.0.113.9|4$' /tmp/tg-st2.log && nft list map inet zapret2_luci_tg tgl | grep -q '203.0.113.9 : 18484'"
 TGP=$(cat /tmp/zapret2.d/tg.pid); $TGS tick >/dev/null 2>&1
+check "telegram: the status counts how relayed connections ended (by the app, by the server with its close code, idle, error)" "grep -qE '^cl[|]pub-(client|server-[0-9a-z_-]+)[|][1-9]' /tmp/tg-st.log && grep -q '^big[|]' /tmp/tg-st.log"
 check "telegram: the status says why connections were refused, how long the opening took" "grep -q '^why|0|1|0|0|0|1$' /tmp/tg-st.log && grep -qE '^hs\|5\|[0-9]+\|[0-9]+\|0$' /tmp/tg-st.log"
 check "telegram: the minute step leaves a running relay alone" "[ \"\$(cat /tmp/zapret2.d/tg.pid)\" = '$TGP' ]"
 kill $TGP; nft delete table inet zapret2_luci_tg; sleep 1; $TGS tick >/dev/null 2>&1
@@ -3337,11 +3338,15 @@ $TGS sites 'bad;name' > /tmp/tg-s0.log 2>&1; rcs0=$?
 $TGS sites 'https://www.Instagram.com/p/x, cdninstagram.com' > /tmp/tg-s1.log 2>&1; rcs1=$?; SD1=$(cat /tmp/tgdns/zapret2-luci-tgsites.conf 2>/dev/null); SC1=$(grep -c . /tmp/tgdns.calls 2>/dev/null)
 $TGS tick >/dev/null 2>&1; SC2=$(grep -c . /tmp/tgdns.calls 2>/dev/null)
 TS1=$(ucode /tmp/tgc.uc 18487 160301003c010000380303000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f00000213010100000d000000090007000004742e6d65 '' 78 13 2>&1); sleep 6; $TGS status > /tmp/tg-st5.log 2>&1
+$TGS auto-add WWW.Example.ORG; $TGS auto-add example.org; $TGS auto-add instagram.com; SA1=$(cat /etc/zapret2-luci/tg.sites.auto 2>/dev/null | tr '\n' ' '); SD2=$(cat /tmp/tgdns/zapret2-luci-tgsites.conf 2>/dev/null)
+$TGS status > /tmp/tg-st6.log 2>&1; $TGS auto-del example.org; SA2=$(ls /etc/zapret2-luci/tg.sites.auto 2>/dev/null | wc -l); SD3=$(cat /tmp/tgdns/zapret2-luci-tgsites.conf 2>/dev/null)
+echo "    added by itself: '$SA1', drop-in '$SD2'; taken out: file $SA2, drop-in '$SD3'"
+check "telegram sites: a site found blocked by address is added by itself once (not when listed by hand), joins the drop-in, is shown apart, and goes again when it opens directly" "[ '$SA1' = 'example.org ' ] && [ '$SD2' = 'nftset=/cdninstagram.com/example.org/instagram.com/4#inet#zapret2_luci_tg#wks4' ] && grep -q '^autosite|example.org$' /tmp/tg-st6.log && [ $SA2 = 0 ] && [ '$SD3' = 'nftset=/cdninstagram.com/instagram.com/4#inet#zapret2_luci_tg#wks4' ]"
 $TGS sites - >/dev/null 2>&1; SD0=$(ls /tmp/tgdns/zapret2-luci-tgsites.conf 2>/dev/null | wc -l); SC3=$(grep -c . /tmp/tgdns.calls 2>/dev/null)
 echo "    a bad name: rc $rcs0; two sites: rc $rcs1, drop-in '$SD1', dnsmasq restarts $SC1 then $SC2 after a minute step; a TLS hello at the port of the sites: '$TS1'; $(grep -E '^(site|sites)' /tmp/tg-st5.log | tr '\n' ' '); removed: drop-in $SD0, restarts $SC3"
 check "telegram sites: names are taken as links or names (without www), a bad one is refused; dnsmasq gets one nftset line for them and is restarted once, not again while nothing changed" "[ $rcs0 != 0 ] && [ $rcs1 = 0 ] && [ '$SD1' = 'nftset=/cdninstagram.com/instagram.com/4#inet#zapret2_luci_tg#wks4' ] && [ '$SC1' = 1 ] && [ '$SC2' = 1 ] && grep -q '^site|instagram.com$' /tmp/tg-st5.log && grep -q '^sites|on|' /tmp/tg-st5.log"
 check "telegram sites: HTTPS to their addresses is redirected to the relay, QUIC to them refused, the fake addresses of Podkop left alone; a TLS connection there goes through the Worker to the name in its hello" "nft list chain inet zapret2_luci_tg luci_tgnat | grep -q 'ip daddr @wks4 ip daddr != 198.18.0.0/15 tcp dport 443 counter packets [0-9]* bytes [0-9]* redirect to :18487' && nft list chain inet zapret2_luci_tg luci_tgq | grep -q 'udp dport 443 counter packets [0-9]* bytes [0-9]* reject' && [ '$TS1' = 'raw:t.me:443: same' ]"
-check "telegram sites: an empty list takes the drop-in out with one more restart of dnsmasq" "[ $SD0 = 0 ] && [ '$SC3' = 2 ]"
+check "telegram sites: an empty list takes the drop-in out with one more restart of dnsmasq" "[ $SD0 = 0 ] && [ '$SC3' = 4 ]"
 rm -rf /tmp/tgdns /tmp/tgdns.calls
 TGC=$($TGS workercode); $TGS worker - >/dev/null 2>&1
 check "telegram: the code of the Worker is given with the key of the router in it; without a Worker nothing of it is left running" "echo \"\$TGC\" | grep -q 'const KEY = \\\"suitekey0123456789ab\\\";' && ! echo \"\$TGC\" | grep -q __KEY__ && ! $TGS status | grep -q '^worker|' && [ ! -e /tmp/zapret2.d/tg.wk ]"

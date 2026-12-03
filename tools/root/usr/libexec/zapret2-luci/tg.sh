@@ -25,6 +25,7 @@ TG_NETS="149.154.160.0/20, 91.108.4.0/22, 91.108.8.0/22, 91.108.12.0/22, 91.108.
 TG_LISTEN="L18481=1 L18482=2 L18483=3 L18484=4 L18485=5 L18486=203 H18480=0 H18491=1 H18492=2 H18493=3 H18494=4 H18495=5 U18700-18707 U18710-18717=1 U18720-18727=2 U18730-18737=3 U18740-18747=4 U18750-18757=5 L18487=0"
 TG_POOL=/tmp/zapret2.d/tg.pool
 TG_SITES=/etc/zapret2-luci/tg.sites
+TG_AUTO=/etc/zapret2-luci/tg.sites.auto
 TG_SDROP=zapret2-luci-tgsites.conf
 TG_DNSVER=
 TG_CONFDIR=
@@ -313,7 +314,7 @@ tg_start()
 	tg_alive
 }
 
-tg_site_list() { [ -s $TG_SITES ] && tr 'A-Z' 'a-z' < $TG_SITES | while read -r d; do tg_valid "$d" && echo "$d"; done | head -n 64; }
+tg_site_list() { cat $TG_SITES $TG_AUTO 2>/dev/null | tr 'A-Z' 'a-z' | while read -r d; do tg_valid "$d" && echo "$d"; done | sort -u | head -n 96; }
 tg_nftset() { if [ -n "$TG_DNSVER" ]; then echo "$TG_DNSVER"; else dnsmasq --version 2>/dev/null; fi | grep -qiE '(^|[[:space:]])nftset([[:space:]]|$)'; }
 tg_dirs() { if [ -n "$TG_CONFDIR" ]; then echo "$TG_CONFDIR"; return 0; fi; sed -n 's/^[[:space:]]*conf-dir=\([^,]*\).*/\1/p' /tmp/etc/dnsmasq.conf.* 2>/dev/null | sort -u; }
 tg_dns_restart() { if [ -n "$TG_DNSCALLS" ]; then echo restart >> "$TG_DNSCALLS"; return 0; fi; /etc/init.d/dnsmasq restart >/dev/null 2>&1; }
@@ -409,9 +410,10 @@ tg_status()
 	echo "list|$( awk '!/^#/ { n++ } END { print n + 0 }' $TG_LIST 2>/dev/null )|$s"
 	[ -s $TG_UP ] && awk '{ print "up|" $1 "|" $2 }' $TG_UP
 	if [ -s $TG_STAT ]; then
-		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%d|%d|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 } $1 == "why" || $1 == "hs" || $1 == "tr" || $1 == "raw" || $1 == "pl" { gsub(/ /, "|"); print }' $TG_STAT
+		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%d|%d|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 } $1 == "why" || $1 == "hs" || $1 == "tr" || $1 == "raw" || $1 == "pl" || $1 == "cl" || $1 == "big" { gsub(/ /, "|"); print }' $TG_STAT
 	fi
-	tg_site_list | sed 's/^/site|/'
+	[ -s $TG_SITES ] && sed 's/^/site|/' $TG_SITES
+	[ -s $TG_AUTO ] && sed 's/^/autosite|/' $TG_AUTO
 	echo "sites|$( if ! tg_nftset; then echo nonftset; elif [ -n "$( for d in $( tg_dirs ); do [ -f "$d/$TG_SDROP" ] && echo y; done )" ]; then echo on; else echo off; fi )|$( nft list set inet $TG_T wks4 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | wc -l )|$( nft list chain inet $TG_T luci_tgnat 2>/dev/null | sed -n 's/.*wks4.*counter packets \([0-9]*\).*/\1/p' | head -n 1 )"
 	[ -s $TG_LEARNED ] && awk '{ print "learned|" $1 "|" $2 }' $TG_LEARNED
 	[ -s $TG_POOL ] && awk '$3 == "" { print "pool|" $1 "|" $2 }' $TG_POOL
@@ -503,6 +505,22 @@ case "$1" in
 		fi
 		tg_sites_apply
 		tg_nftset || echo "no nftset in dnsmasq (dnsmasq-full is needed)"
+		;;
+	auto-add|auto-del)
+		h=$( echo "$2" | tr 'A-Z' 'a-z' | sed 's|^www\.||' )
+		tg_valid "$h" || { echo "ERROR: bad name"; exit 1; }
+		if [ "$1" = auto-add ]; then
+			grep -qx "$h" $TG_AUTO 2>/dev/null && exit 0
+			grep -qx "$h" $TG_SITES 2>/dev/null && exit 0
+			[ "$( grep -c . $TG_AUTO 2>/dev/null || echo 0 )" -lt 32 ] || exit 0
+			mkdir -p /etc/zapret2-luci; echo "$h" >> $TG_AUTO
+			zap_log "Telegram: $h is blocked by its address and no working address was found - it goes through the Worker"
+		else
+			grep -qx "$h" $TG_AUTO 2>/dev/null || exit 0
+			grep -vx "$h" $TG_AUTO > $TG_AUTO.new; mv -f $TG_AUTO.new $TG_AUTO; [ -s $TG_AUTO ] || rm -f $TG_AUTO
+			zap_log "Telegram: $h opens directly again - taken out of the Worker"
+		fi
+		tg_sites_apply
 		;;
 	relearn)
 		rm -f $TG_LEARNED
