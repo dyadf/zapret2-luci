@@ -64,6 +64,8 @@ return baseclass.extend({
                     if (+hs[1] > 0) this.statBox.appendChild(E('div', { }, _('Opening a connection: %d ms on average, %d ms the longest; tried again: %d.').format(+hs[2], +hs[3], +hs[4])));
                     if (why.length && +st[4] > 0) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('Not Telegram: no data %d, TLS %d, HTTP %d, another protocol %d, test data center %d, data center unknown %d.').format(+why[1], +why[2], +why[3], +why[4], +why[5], +why[6])));
                     if (udp.length && +udp[1] > 0) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('UDP to Telegram (calls): %d packets sent, %d came back.').format(+udp[1], +udp[2])));
+                    let nl = lines.filter(f => f[0] == 'learned').length, np = lines.filter(f => f[0] == 'pool').length;
+                    if (nl || np) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('Addresses outside the table: %d learned, %d being learned; wrong data centers tried: %d.').format(nl, np, +(get('tr')[1] || 0))));
                     if (dcs) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('By data center: %s').format(dcs)));
                     if (nft) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('Connections of devices caught by the firewall rule: %d').format(+get('nft')[2] || 0)));
                 }

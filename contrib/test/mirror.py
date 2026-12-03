@@ -139,6 +139,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 continue
             if op > 2:
                 continue
+            if first and b"RIGHTDC=" in data and not data.endswith(b"RIGHTDC=" + name[3:].encode()):
+                self.wfile.write(bytes([0x88, 13, 3, 0xe8]) + b"       -404")
+                return
             if first:
                 data = ("dc%s:" % name[3:]).encode() + data
                 first = False

@@ -2587,6 +2587,9 @@ msgstr "Не Telegram: без данных %d, TLS %d, HTTP %d, другой п�
 msgid "UDP to Telegram (calls): %d packets sent, %d came back."
 msgstr "UDP к Telegram (звонки): отправлено пакетов %d, вернулось %d."
 
+msgid "Addresses outside the table: %d learned, %d being learned; wrong data centers tried: %d."
+msgstr "Адреса вне таблицы: выучено %d, изучается %d; перебрано неверных дата-центров: %d."
+
 msgid "By data center: %s"
 msgstr "По дата-центрам: %s"
 

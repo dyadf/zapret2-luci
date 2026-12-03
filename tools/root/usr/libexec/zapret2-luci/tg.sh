@@ -22,7 +22,12 @@ TG_LIST_AGE=86400
 TG_UP_AGE=21600
 TG_MAXUP=4
 TG_NETS="149.154.160.0/20, 91.108.4.0/22, 91.108.8.0/22, 91.108.12.0/22, 91.108.16.0/22, 91.108.20.0/22, 91.108.56.0/22, 91.105.192.0/23, 95.161.64.0/20, 185.76.151.0/24"
-TG_LISTEN="L18481=1 L18482=2 L18483=3 L18484=4 L18485=5 L18486=203 H18491=1 H18492=2 H18493=3 H18494=4 H18495=5 H18480=0"
+TG_LISTEN="L18481=1 L18482=2 L18483=3 L18484=4 L18485=5 L18486=203 H18480=0 U18700-18731"
+TG_POOL=/tmp/zapret2.d/tg.pool
+TG_LEARNED=/etc/zapret2-luci/tg.learned
+TG_POOL0=18700
+TG_POOLN=32
+TG_LEARN_AGE=2592000
 [ -f /etc/zapret2-luci/tg.test ] && . /etc/zapret2-luci/tg.test
 
 tg_now() { date +%s; }
@@ -138,6 +143,44 @@ tg_up_fresh()
 
 tg_nft_ok() { nft list chain inet $TG_T luci_tgudp >/dev/null 2>&1; }
 tg_nft_down() { nft delete table inet $TG_T 2>/dev/null; return 0; }
+tg_dcport() { case "$1" in 1|2|3|4|5) echo $(( 18480 + $1 )) ;; 203) echo 18486 ;; esac; }
+tg_ip() { echo "$1" | grep -qE '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'; }
+tg_tgl()
+{
+	local ip a b now
+	now=$( tg_now )
+	if [ -s $TG_LEARNED ]; then
+		awk -v N="$now" -v A=$TG_LEARN_AGE 'N - $3 < A' $TG_LEARNED > $TG_LEARNED.new 2>/dev/null && mv -f $TG_LEARNED.new $TG_LEARNED
+		while read -r ip a b; do tg_ip "$ip" && [ -n "$( tg_dcport "$a" )" ] && nft add element inet $TG_T tgl "{ $ip : $( tg_dcport "$a" ) }" 2>/dev/null; done < $TG_LEARNED
+	fi
+	[ -s $TG_POOL ] && while read -r ip a b; do tg_ip "$ip" && [ -z "$b" ] && nft add element inet $TG_T tgl "{ $ip : $a }" 2>/dev/null; done < $TG_POOL
+	return 0
+}
+
+tg_learn()
+{
+	local port dc ip n
+	tg_nft_ok && tg_alive || return 0
+	[ -s $TG_STAT ] && [ -s $TG_POOL ] && awk '$1 == "learn" { print $2, $3 }' $TG_STAT | while read -r port dc; do
+		ip=$( awk -v P="$port" '$2 == P && $3 == "" { print $1 }' $TG_POOL )
+		tg_ip "$ip" && [ -n "$( tg_dcport "$dc" )" ] || continue
+		mkdir -p /etc/zapret2-luci
+		grep -q "^$ip " $TG_LEARNED 2>/dev/null || echo "$ip $dc $( tg_now )" >> $TG_LEARNED
+		nft delete element inet $TG_T tgl "{ $ip }" 2>/dev/null
+		nft add element inet $TG_T tgl "{ $ip : $( tg_dcport "$dc" ) }" 2>/dev/null
+		sed -i "s/^$ip $port$/$ip $port done/" $TG_POOL
+		zap_log "Telegram: the address $ip is of data center $dc (learned from the answers of Telegram)"
+	done
+	nft list set inet $TG_T tgunk 2>/dev/null | tr ',{' '\n\n' | sed -n -E 's/^[^0-9]*([0-9]+(\.[0-9]+){3}).*/\1/p' | while read -r ip; do
+		grep -q "^$ip " $TG_LEARNED 2>/dev/null && continue
+		grep -q "^$ip " $TG_POOL 2>/dev/null && continue
+		n=$( grep -c . $TG_POOL 2>/dev/null ); n=${n:-0}
+		[ "$n" -lt $TG_POOLN ] || break
+		echo "$ip $(( TG_POOL0 + n ))" >> $TG_POOL
+		nft add element inet $TG_T tgl "{ $ip : $(( TG_POOL0 + n )) }" 2>/dev/null
+	done
+	return 0
+}
 tg_nft_up()
 {
 	nft -f - <<-EOF
@@ -149,10 +192,19 @@ tg_nft_up()
 			flags interval
 			elements = { $TG_NETS }
 		}
+		set tgunk {
+			type ipv4_addr
+			size 256
+			timeout 1h
+		}
+		map tgl {
+			type ipv4_addr : inet_service
+			size 1024
+		}
 		chain luci_tgdc {
-			meta nfproto ipv4 meta l4proto tcp redirect to :ip daddr map { 149.154.175.50-149.154.175.59 : 18481, 149.154.167.40-149.154.167.51 : 18482, 95.161.76.100 : 18482, 149.154.175.100 : 18483, 149.154.167.91-149.154.167.92 : 18484, 149.154.171.5 : 18485, 91.108.56.100-91.108.56.200 : 18485, 91.105.192.100 : 18486 }
-			meta nfproto ipv4 meta l4proto tcp redirect to :ip daddr map { 149.154.175.0-149.154.175.99 : 18491, 149.154.175.101-149.154.175.255 : 18493, 149.154.167.0-149.154.167.255 : 18492, 149.154.164.0-149.154.166.255 : 18494, 149.154.171.0-149.154.171.255 : 18495, 91.108.56.0-91.108.59.255 : 18495 }
-			meta nfproto ipv4 meta l4proto tcp redirect to :18480
+			meta nfproto ipv4 meta l4proto tcp redirect to :ip daddr map { 149.154.175.50-149.154.175.59 : 18481, 149.154.167.41-149.154.167.51 : 18482, 95.161.76.100 : 18482, 149.154.175.100 : 18483, 149.154.167.91-149.154.167.92 : 18484, 149.154.171.5 : 18485, 91.108.56.100-91.108.56.200 : 18485, 91.105.192.100 : 18486 }
+			meta nfproto ipv4 meta l4proto tcp redirect to :ip daddr map @tgl
+			update @tgunk { ip daddr } meta nfproto ipv4 meta l4proto tcp redirect to :18480
 		}
 		set tgudp {
 			type ipv4_addr . inet_service
@@ -175,7 +227,7 @@ tg_nft_up()
 tg_stop()
 {
 	if tg_alive; then kill "$( cat $TG_PID )" 2>/dev/null; fi
-	rm -f $TG_PID $TG_ARGS $TG_STAT
+	rm -f $TG_PID $TG_ARGS $TG_STAT $TG_POOL
 }
 
 tg_start()
@@ -186,6 +238,7 @@ tg_start()
 	tg_stop
 	echo "$args" > $TG_ARGS
 	start-stop-daemon -S -b -m -p $TG_PID -x /usr/bin/ucode -- "$TG_UC" $TG_STAT $args
+	rm -f $TG_POOL; tg_nft_down
 	sleep 1
 	tg_alive
 }
@@ -230,6 +283,7 @@ tg_apply()
 			zap_log "Telegram: the firewall table was not accepted: $( head -n 1 /tmp/zapret2.d/tg.err )"
 			echo "nft error"; return 1
 		fi
+		tg_tgl
 	fi
 	rm -f /tmp/zapret2.d/tg.err
 	[ $was = 0 ] && zap_log "Telegram: the relay through Cloudflare runs ($( awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $1 }' $TG_UP ))"
@@ -254,10 +308,12 @@ tg_status()
 	echo "list|$( awk '!/^#/ { n++ } END { print n + 0 }' $TG_LIST 2>/dev/null )|$s"
 	[ -s $TG_UP ] && awk '{ print "up|" $1 "|" $2 }' $TG_UP
 	if [ -s $TG_STAT ]; then
-		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%d|%d|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 } $1 == "why" || $1 == "hs" { gsub(/ /, "|"); print }' $TG_STAT
+		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%d|%d|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 } $1 == "why" || $1 == "hs" || $1 == "tr" { gsub(/ /, "|"); print }' $TG_STAT
 	fi
 	nft list chain inet $TG_T luci_tgudp 2>/dev/null | awk '/counter packets/ { for (i = 1; i <= NF; i++) if ($i == "packets") n[++k] = $(i + 1) } END { if (k) print "udp|" n[1] + 0 "|" n[2] + 0 }'
 	nft list set inet $TG_T tgudp 2>/dev/null | tr ',{' '\n\n' | sed -n -E 's/^[^0-9]*([0-9]+(\.[0-9]+){3}) \. ([0-9]+).*/udpdst|\1|\3/p' | head -n 20
+	[ -s $TG_LEARNED ] && awk '{ print "learned|" $1 "|" $2 }' $TG_LEARNED
+	[ -s $TG_POOL ] && awk '$3 == "" { print "pool|" $1 "|" $2 }' $TG_POOL
 	[ -s $TG_CHK ] && cat $TG_CHK
 	return 0
 }
@@ -293,7 +349,9 @@ case "$1" in
 		;;
 	tick)
 		[ -f $TG_ON ] || { tg_nft_ok || tg_alive || exit 0; }
-		tg_apply
+		tg_apply; rc=$?
+		tg_learn
+		exit $rc
 		;;
 	upgraded)
 		tg_alive && tg_stop
@@ -301,12 +359,17 @@ case "$1" in
 		[ -f $TG_ON ] && tg_apply
 		exit 0
 		;;
+	relearn)
+		rm -f $TG_LEARNED
+		tg_stop; tg_nft_down
+		[ -f $TG_ON ] && tg_apply
+		;;
 	clean)
 		tg_nft_down; tg_stop
 		rm -f $TG_UP $TG_CHK /tmp/zapret2.d/tg.err; rmdir $TG_LOCK 2>/dev/null
 		;;
 	*)
-		echo "usage: tg.sh status|on|off|domain <name[,name]|->|check|tick"
+		echo "usage: tg.sh status|on|off|domain <name[,name]|->|check|relearn|tick"
 		exit 1
 		;;
 esac

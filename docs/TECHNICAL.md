@@ -1185,7 +1185,8 @@ centers makes Cloudflare carry that WebSocket. With the switch on:
 
 - the table `zapret2_luci_tg` (nat, prerouting, priority -110) catches the TCP connections of the devices to the
   networks of Telegram on ports 80, 443 and 5222 and redirects each to a local port of the relay: a port per data
-  center for the addresses and ranges whose data center is known, one port for the rest. The rule has a counter;
+  center for the addresses whose data center is known, a port of its own for an address that is being learned, one
+  common port for an address seen for the first time. The rule has a counter;
 - the relay `tgws.uc` (ucode, one process, needs the ucode socket module) reads the first 64 bytes, decrypts the
   last 8 with the key the packet itself carries (AES-256-CTR, one block) and goes on only when they hold a Telegram
   transport tag - anything else (a TLS hello, a browser) is closed. The data center is the number the app wrote
@@ -1205,7 +1206,17 @@ day into `/etc/zapret2-luci/tg.list`. At a start and every six hours the domains
 upgrade for `kws2`); the first four through which Telegram answers are used. When none answers the table is
 removed, so that devices are not sent into a relay that cannot reach Telegram.
 
-`tg.sh status|on|off|domain|check|tick`. The minute step calls `tick`: a relay that died or a table that was
+Addresses that are not in the table are learned. An address called through the common port is noted in the set
+`tgunk`; the minute step gives it a port of its own (map `tgl`, 32 ports). On such a port the relay looks at the
+first packet after the 64 bytes: a connection that carries a key (the `auth_key_id` is not zero) is sent to the
+data centers in turn. A data center that does not know the key closes the WebSocket with the reason `-404`; the
+relay then repeats the same bytes to the next one, and the app sees none of it. The data center that answers
+with data is the one of the address: the relay uses it at once, the minute step writes it to
+`/etc/zapret2-luci/tg.learned` and moves the address to the port of that data center. Until then a connection
+without a key from an app that names no data center is refused. A learned address is kept for 30 days and then
+learned again; `tg.sh relearn` forgets all of them.
+
+`tg.sh status|on|off|domain|check|relearn|tick`. The minute step calls `tick`: a relay that died or a table that was
 removed is put back. State: `/etc/zapret2-luci/tg.on`, `tg.domain`; counters `/tmp/zapret2.d/tg.stat` (connections
 taken, opened, failed, refused as not Telegram with the reason, bytes, per data center, the time an opening took
 and the repeats). The table also counts UDP of the devices to the networks of Telegram and what came back (set

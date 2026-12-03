@@ -3274,17 +3274,30 @@ TG3=$(ucode /tmp/tgc.uc 18484 f4ddeac98a081df41c27f9690c3c4945159f4c722d508db8e4
 TG4=$(ucode /tmp/tgc.uc 18480 f4ddeac98a081df41c27f9690c3c4945159f4c722d508db8e4b9a51f0540e133da3316d3082c1a985a9f2854694bf1e79db8ab901c425f2c68bfb9a8e49c4afc HELLO 0 2>&1)
 TG5=$(ucode /tmp/tgc.uc 18482 tls 2>&1)
 TG7=$(ucode /tmp/tgc.uc 18484 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 73 2>&1)
-TG6=$(ucode /tmp/tgc.uc 18493 f4ddeac98a081df41c27f9690c3c4945159f4c722d508db8e4b9a51f0540e133da3316d3082c1a985a9f2854694bf1e79db8ab901c425f2c68bfb9a8e49c4afc HELLO 73 2>&1)
+TG6=$(ucode /tmp/tgc.uc 18483 f4ddeac98a081df41c27f9690c3c4945159f4c722d508db8e4b9a51f0540e133da3316d3082c1a985a9f2854694bf1e79db8ab901c425f2c68bfb9a8e49c4afc HELLO 73 2>&1)
 sleep 6; $TGS status > /tmp/tg-st.log 2>&1
 echo "    port of DC2: '$TG1'; port without a DC, DC2 in the first packet: '$TG2'; port of DC4, no DC in the packet: '$TG3'; no DC anywhere: '$TG4'; a TLS hello: '$TG5'; the port of DC3, no DC in the packet: '$TG6'; the port of DC4, DC2 in the packet: '$TG7'; $(grep '^stat' /tmp/tg-st.log); pongs $(curl -s -m 3 http://127.0.0.1:8099/tg/pongs)"
 check "telegram: for real - the bytes of a Telegram connection go through the relay inside a WebSocket to the name of its data center and the answer comes back unchanged (split frames put together, a ping answered and not passed on)" "[ '$TG1' = 'dc2: same' ] && [ \"\$(curl -s -m 3 http://127.0.0.1:8099/tg/pongs)\" -ge 1 ]"
 check "telegram: the data center is the one the app wrote into its first packet, whatever address it called; a packet that names none goes by the address" "[ '$TG2' = 'dc2: same' ] && [ '$TG7' = 'dc2: same' ] && [ '$TG3' = 'dc4: same' ] && [ '$TG6' = 'dc3: same' ]"
 check "telegram: what is not the Telegram protocol (a TLS hello) or names no data center is refused, and the status counts it" "[ '$TG4' = closed ] && [ '$TG5' = closed ] && awk -F'|' ' \$1 ==\"stat\" { exit !(\$3 == 5 && \$5 == 2) }' /tmp/tg-st.log"
+nft add element inet zapret2_luci_tg tgunk '{ 203.0.113.9 }'; $TGS tick >/dev/null 2>&1
+TGPL=$($TGS status | grep -c '^pool|203.0.113.9|18700$'); TGM1=$(nft list map inet zapret2_luci_tg tgl | grep -c '203.0.113.9 : 18700')
+TL3=$(ucode /tmp/tgc.uc 18700 f8442a15cfe4940a2319085407c28e82fab375b94f14465406dddc56cde754d346f79eebe5f2a7f936546c808a1a00353404d893d614171343c37dbd786d49ba362207c4ab5cfd680d781517531555e44e3d7ac58de6a9d0ab13a6aca5b10b2b5a '' 0 2>&1)
+TL1=$(ucode /tmp/tgc.uc 18700 5ef4bb35e876e60c47fd18da1504bc1e268938e75728a7ad8f1d01794d5951fd7d3249a269c74d12670d5895958202d6f2d0557277b295a73fca896e8de7479bed1ed0a26c594836c001a905aa83ba6c7838d2baf6f123bcd7081861340ed61bd1 RIGHTDC=4 110 2>&1)
+TL2=$(ucode /tmp/tgc.uc 18700 f8442a15cfe4940a2319085407c28e82fab375b94f14465406dddc56cde754d346f79eebe5f2a7f936546c808a1a00353404d893d614171343c37dbd786d49ba362207c4ab5cfd680d781517531555e44e3d7ac58de6a9d0ab13a6aca5b10b2b5a '' 101 2>&1)
+TL4=$(ucode /tmp/tgc.uc 18701 5ef4bb35e876e60c47fd18da1504bc1e268938e75728a7ad8f1d01794d5951fd7d3249a269c74d12670d5895958202d6f2d0557277b295a73fca896e8de7479bed1ed0a26c594836c001a905aa83ba6c7838d2baf6f123bcd7081861340ed61bd1 RIGHTDC=9 0 2>&1)
+sleep 6; $TGS tick >/dev/null 2>&1; $TGS status > /tmp/tg-st2.log 2>&1
+echo "    an address not in the table: its own port $TGPL (map $TGM1); a new key before anything is known: '$TL3'; a key Telegram knows only in DC4: '$TL1'; a new key after that: '$TL2'; a key no data center knows: '$TL4'; $(grep -E '^(tr|learned)' /tmp/tg-st2.log | tr '\n' ' ')"
+check "telegram: an address that is not in the table gets a port of its own at the minute step" "[ $TGPL = 1 ] && [ $TGM1 = 1 ]"
+check "telegram: for such an address the relay asks the data centers in turn with the connection of an app that has a key - the one that does not answer 'no such key' is the right one, the app sees only its answer" "[ '$TL1' = 'dc4: same' ] && grep -qE '^tr\|[1-9][0-9]*\|1$' /tmp/tg-st2.log"
+check "telegram: until the data center of an address is known a connection without a key is refused, afterwards it goes to the learned one; a key no data center knows ends closed" "[ '$TL3' = closed ] && [ '$TL2' = 'dc4: same' ] && [ '$TL4' = closed ]"
+check "telegram: the learned address is kept in /etc and goes into the table with the port of its data center" "grep -q '^203.0.113.9 4 ' /etc/zapret2-luci/tg.learned && grep -q '^learned|203.0.113.9|4$' /tmp/tg-st2.log && nft list map inet zapret2_luci_tg tgl | grep -q '203.0.113.9 : 18484'"
 TGP=$(cat /tmp/zapret2.d/tg.pid); $TGS tick >/dev/null 2>&1
 check "telegram: the status says why connections were refused, how long the opening took, and has a counter of UDP to the networks of Telegram" "grep -q '^why|0|1|0|0|0|1$' /tmp/tg-st.log && grep -qE '^hs\|5\|[0-9]+\|[0-9]+\|0$' /tmp/tg-st.log && grep -q '^udp|0|0$' /tmp/tg-st.log"
 check "telegram: the minute step leaves a running relay alone" "[ \"\$(cat /tmp/zapret2.d/tg.pid)\" = '$TGP' ]"
 kill $TGP; nft delete table inet zapret2_luci_tg; sleep 1; $TGS tick >/dev/null 2>&1
 check "telegram: a relay that died and a table that was removed are put back by the minute step" "$TGS status | grep -q '^relay|running$' && nft list chain inet zapret2_luci_tg luci_tgnat && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" != '$TGP' ]"
+check "telegram: after a restart of the relay the learned address is in the table again" "nft list map inet zapret2_luci_tg tgl | grep -q '203.0.113.9 : 18484'"
 $TGS domain 'x;id' > /tmp/tg-d0.log 2>&1; rc0=$?
 $TGS domain tgbad.test > /tmp/tg-d1.log 2>&1
 check "telegram: a domain of one's own replaces the list; a bad name is refused; when it does not answer nothing is caught (devices are not sent into a dead relay)" "[ $rc0 != 0 ] && grep -q 'no domain answers' /tmp/tg-d1.log && $TGS status | grep -q '^own|tgbad.test$' && ! nft list table inet zapret2_luci_tg && $TGS status | grep -q '^relay|stopped$'"
@@ -3292,7 +3305,7 @@ $TGS domain - > /tmp/tg-d2.log 2>&1
 check "telegram: an empty domain returns to the list and the relay runs again" "grep -q '^on, 2 domain' /tmp/tg-d2.log && $TGS status | grep -q '^relay|running$' && nft list chain inet zapret2_luci_tg luci_tgnat"
 $TGS off >/dev/null 2>&1
 check "telegram: off - no relay process, no table, no pid file" "! nft list table inet zapret2_luci_tg && ! pgrep -f 'tgws.u[c]' && [ ! -e /tmp/zapret2.d/tg.pid ] && [ ! -e /etc/zapret2-luci/tg.on ]"
-rm -f /etc/zapret2-luci/tg.test /etc/zapret2-luci/tg.list /tmp/tgc.uc
+rm -f /etc/zapret2-luci/tg.test /etc/zapret2-luci/tg.list /etc/zapret2-luci/tg.learned /tmp/tgc.uc
 }
 
 sec_27()
