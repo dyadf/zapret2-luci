@@ -2578,6 +2578,15 @@ msgstr "Соединения: принято %d, открыто %d, не уда�
 msgid "Data: %s sent, %s received."
 msgstr "Данные: отправлено %s, получено %s."
 
+msgid "Opening a connection: %d ms on average, %d ms the longest; tried again: %d."
+msgstr "Открытие соединения: в среднем %d мс, самое долгое %d мс; повторных попыток: %d."
+
+msgid "Not Telegram: no data %d, TLS %d, HTTP %d, another protocol %d, test data center %d, data center unknown %d."
+msgstr "Не Telegram: без данных %d, TLS %d, HTTP %d, другой протокол %d, тестовый дата-центр %d, дата-центр неизвестен %d."
+
+msgid "UDP to Telegram (calls): %d packets sent, %d came back."
+msgstr "UDP к Telegram (звонки): отправлено пакетов %d, вернулось %d."
+
 msgid "By data center: %s"
 msgstr "По дата-центрам: %s"
 

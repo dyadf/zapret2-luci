@@ -3281,6 +3281,7 @@ check "telegram: for real - the bytes of a Telegram connection go through the re
 check "telegram: the data center is the one the app wrote into its first packet, whatever address it called; a packet that names none goes by the address" "[ '$TG2' = 'dc2: same' ] && [ '$TG7' = 'dc2: same' ] && [ '$TG3' = 'dc4: same' ] && [ '$TG6' = 'dc3: same' ]"
 check "telegram: what is not the Telegram protocol (a TLS hello) or names no data center is refused, and the status counts it" "[ '$TG4' = closed ] && [ '$TG5' = closed ] && awk -F'|' ' \$1 ==\"stat\" { exit !(\$3 == 5 && \$5 == 2) }' /tmp/tg-st.log"
 TGP=$(cat /tmp/zapret2.d/tg.pid); $TGS tick >/dev/null 2>&1
+check "telegram: the status says why connections were refused, how long the opening took, and has a counter of UDP to the networks of Telegram" "grep -q '^why|0|1|0|0|0|1$' /tmp/tg-st.log && grep -qE '^hs\|5\|[0-9]+\|[0-9]+\|0$' /tmp/tg-st.log && grep -q '^udp|0|0$' /tmp/tg-st.log"
 check "telegram: the minute step leaves a running relay alone" "[ \"\$(cat /tmp/zapret2.d/tg.pid)\" = '$TGP' ]"
 kill $TGP; nft delete table inet zapret2_luci_tg; sleep 1; $TGS tick >/dev/null 2>&1
 check "telegram: a relay that died and a table that was removed are put back by the minute step" "$TGS status | grep -q '^relay|running$' && nft list chain inet zapret2_luci_tg luci_tgnat && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" != '$TGP' ]"

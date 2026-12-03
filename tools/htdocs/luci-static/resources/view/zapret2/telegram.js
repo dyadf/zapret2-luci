@@ -60,6 +60,10 @@ return baseclass.extend({
                     let dcs = lines.filter(f => f[0] == 'dc').map(f => _('DC%s: %d').format(f[1], +f[2])).join(', ');
                     this.statBox.appendChild(E('div', { }, _('Connections: %d taken, %d opened, %d failed, %d not Telegram; open now: %d.').format(+st[1], +st[2], +st[3], +st[4], +st[7])));
                     this.statBox.appendChild(E('div', { }, _('Data: %s sent, %s received.').format(this.size(st[5]), this.size(st[6]))));
+                    let hs = get('hs'), why = get('why'), udp = get('udp');
+                    if (+hs[1] > 0) this.statBox.appendChild(E('div', { }, _('Opening a connection: %d ms on average, %d ms the longest; tried again: %d.').format(+hs[2], +hs[3], +hs[4])));
+                    if (why.length && +st[4] > 0) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('Not Telegram: no data %d, TLS %d, HTTP %d, another protocol %d, test data center %d, data center unknown %d.').format(+why[1], +why[2], +why[3], +why[4], +why[5], +why[6])));
+                    if (udp.length && +udp[1] > 0) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('UDP to Telegram (calls): %d packets sent, %d came back.').format(+udp[1], +udp[2])));
                     if (dcs) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('By data center: %s').format(dcs)));
                     if (nft) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('Connections of devices caught by the firewall rule: %d').format(+get('nft')[2] || 0)));
                 }

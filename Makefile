@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-zapret2
 PKG_VERSION:=1.0.20261014
-PKG_RELEASE:=174
+PKG_RELEASE:=175
 PKG_LICENSE:=MIT
 
 LUCI_TITLE:=LuCI support for zapret2 (Full: service, settings, logs and the strategy tools)

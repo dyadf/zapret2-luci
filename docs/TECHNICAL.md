@@ -1189,8 +1189,8 @@ centers makes Cloudflare carry that WebSocket. With the switch on:
 - the relay `tgws.uc` (ucode, one process, needs the ucode socket module) reads the first 64 bytes, decrypts the
   last 8 with the key the packet itself carries (AES-256-CTR, one block) and goes on only when they hold a Telegram
   transport tag - anything else (a TLS hello, a browser) is closed. The data center is the number the app wrote
-  into that packet (the Telegram apps write theirs; a test data center is refused); a packet that names none goes
-  by the port, that is by the address the device called;
+  into that packet when it names one (an app that leaves the field random names none, as a rule); otherwise the
+  one of the port, that is of the address the device called. A test data center is refused;
 - it opens `ws://kws<N>.<domain>/apiws` to Cloudflare over port 80, waits for `101`, and passes the bytes both ways
   in binary frames, unchanged. A domain that does not answer within 2.5 s is set aside for a minute and the next
   one is tried, three tries per connection.
@@ -1207,7 +1207,9 @@ removed, so that devices are not sent into a relay that cannot reach Telegram.
 
 `tg.sh status|on|off|domain|check|tick`. The minute step calls `tick`: a relay that died or a table that was
 removed is put back. State: `/etc/zapret2-luci/tg.on`, `tg.domain`; counters `/tmp/zapret2.d/tg.stat` (connections
-taken, opened, failed, refused as not Telegram, bytes, per data center). A test setup reads
+taken, opened, failed, refused as not Telegram with the reason, bytes, per data center, the time an opening took
+and the repeats). The table also counts UDP of the devices to the networks of Telegram and what came back (set
+`tgudp`: the addresses and ports called in the last 30 minutes) - calls use it and the relay does not carry it. A test setup reads
 `/etc/zapret2-luci/tg.test` (`TG_URL`, `TG_UPORT`, `TG_FIXIP`).
 
 ## Podkop kill switch

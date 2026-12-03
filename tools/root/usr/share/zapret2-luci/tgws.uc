@@ -5,7 +5,7 @@ const STAT = ARGV[0];
 const MAXBUF = 262144, IDLE = 330, INIT_MS = 10000, UP_MS = 2500, MAXCONN = 384, TRIES = 3, BAD_MS = 60000;
 const DCS = { '1': true, '2': true, '3': true, '4': true, '5': true, '203': true };
 let listeners = [], conns = [], ups = [], UPORT = 80, next = 0;
-let stat = { accepted: 0, opened: 0, failed: 0, refused: 0, up: 0, down: 0 }, bydc = {};
+let stat = { accepted: 0, opened: 0, failed: 0, refused: 0, up: 0, down: 0, retries: 0, hsn: 0, hsms: 0, hsmax: 0 }, bydc = {}, why = { short: 0, tls: 0, http: 0, tag: 0, test: 0, nodc: 0 };
 
 function now() { let t = clock(true); return t[0] * 1000 + int(t[1] / 1000000); }
 
@@ -101,6 +101,8 @@ function save() {
 	let live = length(filter(conns, x => !x.dead && x.st == 'relay'));
 	f.write(sprintf('%d %d %d %d %d %d %d %d\n', time(), stat.accepted, stat.opened, stat.failed, stat.refused, stat.up, stat.down, live));
 	for (let k in bydc) f.write(sprintf('dc %s %d\n', k, bydc[k]));
+	f.write(sprintf('why %d %d %d %d %d %d\n', why.short, why.tls, why.http, why.tag, why.test, why.nodc));
+	f.write(sprintf('hs %d %d %d %d\n', stat.hsn, stat.hsn ? int(stat.hsms / stat.hsn) : 0, stat.hsmax, stat.retries));
 	for (let u in ups) f.write(sprintf('up %s %d %d\n', u.domain, u.n, u.bad ? 1 : 0));
 	f.close();
 	fs.rename(STAT + '.new', STAT);
@@ -147,6 +149,7 @@ function upstream(c, t) {
 function retry(c, t) {
 	if (c.u) { c.u.close(); c.u = null; }
 	if (c.up) { c.up.bad = t + BAD_MS; next = (next + 1) % length(ups); }
+	stat.retries++;
 	if (c.tries >= TRIES || !upstream(c, t)) { stat.failed++; drop(c); }
 }
 
@@ -239,9 +242,15 @@ while (true) {
 			c.craw += d;
 			if (length(c.craw) < 64) continue;
 			let inf = init_info(c.craw);
-			if (!inf || inf.dc >= 10000) { stat.refused++; drop(c); continue; }
+			if (!inf) {
+				let b0 = ord(c.craw, 0), h4 = substr(c.craw, 0, 4);
+				if (b0 == 22) why.tls++; else if (h4 == 'GET ' || h4 == 'POST' || h4 == 'HEAD' || h4 == 'OPTI') why.http++; else why.tag++;
+				stat.refused++; drop(c); continue;
+			}
+			if (inf.dc >= 10001 && inf.dc <= 10005) { why.test++; stat.refused++; drop(c); continue; }
 			c.dc = DCS['' + inf.dc] ? inf.dc : c.ldc;
-			if (!DCS['' + c.dc]) { stat.refused++; drop(c); continue; }
+			if (!DCS['' + c.dc]) { why.nodc++; stat.refused++; drop(c); continue; }
+			c.ti = t;
 			if (!upstream(c, t)) { stat.failed++; drop(c); }
 			continue;
 		}
@@ -265,6 +274,7 @@ while (true) {
 				c.up.bad = 0; c.up.n++;
 				c.st = 'relay'; c.seen = t;
 				stat.opened++; bydc['' + c.dc] = (bydc['' + c.dc] ?? 0) + 1;
+				{ let ms = t - c.ti; stat.hsn++; stat.hsms += ms; if (ms > stat.hsmax) stat.hsmax = ms; }
 				stat.up += length(c.craw);
 				c.cbuf = frame(c.craw); c.craw = '';
 				if (!unframe(c)) drop(c);
@@ -294,7 +304,7 @@ while (true) {
 	}
 	for (let c in conns) {
 		if (c.dead) continue;
-		if (c.st == 'init') { if (t - c.t0 > INIT_MS) { stat.refused++; drop(c); } continue; }
+		if (c.st == 'init') { if (t - c.t0 > INIT_MS) { why.short++; stat.refused++; drop(c); } continue; }
 		if (c.st != 'relay') { if (t - c.t0 > UP_MS) retry(c, t); continue; }
 		if ((c.ceof && !length(c.cbuf)) || (c.ueof && !length(c.ubuf)) || t - c.seen > IDLE * 1000) drop(c);
 	}

@@ -136,7 +136,7 @@ tg_up_fresh()
 	return 0
 }
 
-tg_nft_ok() { nft list chain inet $TG_T luci_tgnat >/dev/null 2>&1; }
+tg_nft_ok() { nft list chain inet $TG_T luci_tgudp >/dev/null 2>&1; }
 tg_nft_down() { nft delete table inet $TG_T 2>/dev/null; return 0; }
 tg_nft_up()
 {
@@ -153,6 +153,16 @@ tg_nft_up()
 			meta nfproto ipv4 meta l4proto tcp redirect to :ip daddr map { 149.154.175.50-149.154.175.59 : 18481, 149.154.167.40-149.154.167.51 : 18482, 95.161.76.100 : 18482, 149.154.175.100 : 18483, 149.154.167.91-149.154.167.92 : 18484, 149.154.171.5 : 18485, 91.108.56.100-91.108.56.200 : 18485, 91.105.192.100 : 18486 }
 			meta nfproto ipv4 meta l4proto tcp redirect to :ip daddr map { 149.154.175.0-149.154.175.99 : 18491, 149.154.175.101-149.154.175.255 : 18493, 149.154.167.0-149.154.167.255 : 18492, 149.154.164.0-149.154.166.255 : 18494, 149.154.171.0-149.154.171.255 : 18495, 91.108.56.0-91.108.59.255 : 18495 }
 			meta nfproto ipv4 meta l4proto tcp redirect to :18480
+		}
+		set tgudp {
+			type ipv4_addr . inet_service
+			size 128
+			timeout 30m
+		}
+		chain luci_tgudp {
+			type filter hook forward priority -5; policy accept;
+			ip daddr @tg4 meta l4proto udp counter add @tgudp { ip daddr . udp dport }
+			ip saddr @tg4 meta l4proto udp counter
 		}
 		chain luci_tgnat {
 			type nat hook prerouting priority -110; policy accept;
@@ -244,8 +254,10 @@ tg_status()
 	echo "list|$( awk '!/^#/ { n++ } END { print n + 0 }' $TG_LIST 2>/dev/null )|$s"
 	[ -s $TG_UP ] && awk '{ print "up|" $1 "|" $2 }' $TG_UP
 	if [ -s $TG_STAT ]; then
-		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%d|%d|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 }' $TG_STAT
+		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%d|%d|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 } $1 == "why" || $1 == "hs" { gsub(/ /, "|"); print }' $TG_STAT
 	fi
+	nft list chain inet $TG_T luci_tgudp 2>/dev/null | awk '/counter packets/ { for (i = 1; i <= NF; i++) if ($i == "packets") n[++k] = $(i + 1) } END { if (k) print "udp|" n[1] + 0 "|" n[2] + 0 }'
+	nft list set inet $TG_T tgudp 2>/dev/null | tr ',{' '\n\n' | sed -n -E 's/^[^0-9]*([0-9]+(\.[0-9]+){3}) \. ([0-9]+).*/udpdst|\1|\3/p' | head -n 20
 	[ -s $TG_CHK ] && cat $TG_CHK
 	return 0
 }
@@ -285,6 +297,7 @@ case "$1" in
 		;;
 	upgraded)
 		tg_alive && tg_stop
+		tg_nft_down
 		[ -f $TG_ON ] && tg_apply
 		exit 0
 		;;
