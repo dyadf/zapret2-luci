@@ -444,7 +444,7 @@ return view.extend({
         });
         let btn_updlog      = create_btn('btn_updlog', btn_style_neutral, _('Auto update log'));
         btn_updlog.onclick  = ui.createHandlerFn(this, () => { updater.openAutoUpdateLogDialog() });
-        layout_append(_('zapret2 update'),
+        layout_append(_('Update of bol-van/zapret2'),
                       _('zapret2 itself, from the releases of github.com/bol-van/zapret2. On: the router looks for a newer release every night and installs it by itself. Off: only the button here.'),
                       [ btn_update, btn_updlog ] );
         control.lastChild.querySelector('.cbi-value-field').appendChild(updater.zapAutoBox());

@@ -1236,13 +1236,17 @@ key, those that answer are used in turn, and one that fails a connection is set 
 
 Calls (an experiment, `tg.sh calls on|off`, needs a Worker). The call servers of Telegram are reached over UDP,
 which is blocked like the rest, and a Worker opens TCP only; the servers also speak TCP with the same packets in
-another framing. With the switch on the table redirects the UDP of the devices to the networks of Telegram to the
-bridge `tgudp.uc`. For a new source it reads the address and port the device called from `/proc/net/nf_conntrack`,
-opens a TCP connection to that address and port through the Worker, and translates: a reflector packet becomes
-`0xeeeeeeee` once and then a 4-byte length and the packet (the UDP hello, peer tag and twelve `0xff`, becomes the TCP
-hello, peer tag and four zero bytes); a STUN or TURN message goes as it is, padded to four bytes. The answers are cut
-back into datagrams and sent to the device from the address it called. `tg.sh status` shows every such connection
-(`uflow|...`: the device, the server, the kind, the state, packets, the first bytes of the first answer).
+another framing. With the switch on the chain `luci_tgtp` hands the UDP of the devices to the networks of Telegram to the
+bridge `tgudp.uc` by tproxy (mark 0x10000000, routing table 251), so that every packet comes with the address and
+port it was sent to; a device may talk to several call servers from one port. For every pair of device and server
+the bridge opens a TCP connection to that server through the Worker - first at the port of the UDP packet, then,
+when nothing listens there, at a list of other ports, and it remembers the one that opened. It translates: a
+reflector packet becomes `0xeeeeeeee` once and then a 4-byte length and the packet (the UDP hello, peer tag and
+twelve `0xff`, becomes the TCP hello, peer tag and four zero bytes); a STUN or TURN message goes as it is, padded
+to four bytes. The answers are cut back into datagrams and sent to the device from the address it called (a
+socket bound to that address). `tg.sh status` shows every such connection (`uflow|...`: the device, the server,
+the kind, the state, packets, the first bytes of the first answer, a note, the TCP port tried last, the first
+bytes of the first packet of the device). A firewall without tproxy: the status says `calls|on|unavailable`.
 
 `tg.sh status|on|off|domain|worker|workercode|calls|check|relearn|tick`. The minute step calls `tick`: a relay that died or a table that was
 removed is put back. State: `/etc/zapret2-luci/tg.on`, `tg.domain`; counters `/tmp/zapret2.d/tg.stat` (connections

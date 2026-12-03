@@ -3343,11 +3343,11 @@ if (ARGV[0] == 'refl') {
 }
 TGUEOF
 echo 'TG_UDPDEF=203.0.113.50:598' >> /etc/zapret2-luci/tg.test; $TGS calls on >/dev/null 2>&1; sleep 1
-TGN1=$(nft list chain inet zapret2_luci_tg luci_tgnat | grep -c 'meta l4proto udp counter.*redirect to :18790'); TU1=$(ucode /tmp/tgu.uc refl 2>&1)
-sed -i 's/^TG_UDPDEF=.*/TG_UDPDEF=203.0.113.51:1400/' /etc/zapret2-luci/tg.test; $TGS calls off >/dev/null 2>&1; TGN0=$(nft list chain inet zapret2_luci_tg luci_tgnat | grep -c 'redirect to :18790'); TUP0=$(pgrep -f 'tgudp.u[c]' | wc -l)
+TGN1=$(nft list chain inet zapret2_luci_tg luci_tgtp 2>/dev/null | grep -c 'meta l4proto udp counter.*tproxy ip to 127.0.0.1:18790'); TGR1=$(ip rule list | grep -c 'lookup 251'); TU1=$(ucode /tmp/tgu.uc refl 2>&1)
+sed -i 's/^TG_UDPDEF=.*/TG_UDPDEF=203.0.113.51:1400/' /etc/zapret2-luci/tg.test; $TGS calls off >/dev/null 2>&1; TGN0=$(nft list chain inet zapret2_luci_tg luci_tgtp 2>/dev/null | grep -c tproxy); TGR0=$(ip rule list | grep -c 'lookup 251'); TUP0=$(pgrep -f 'tgudp.u[c]' | wc -l)
 $TGS calls on >/dev/null 2>&1; sleep 1; TU2=$(ucode /tmp/tgu.uc turn 2>&1); sleep 4; $TGS status > /tmp/tg-st4.log 2>&1
-echo "    calls on: UDP rule $TGN1; a reflector hello and a data packet: '$TU1'; calls off: rule $TGN0, process $TUP0; a STUN message and channel data: '$TU2'; $(grep -E '^(calls|ustat|uflow)' /tmp/tg-st4.log | tr '\n' ' ')"
-check "telegram calls: with the switch on and a Worker the UDP of the devices to the networks of Telegram is sent to the bridge; off - the rule and the process are gone" "[ $TGN1 = 1 ] && [ $TGN0 = 0 ] && [ $TUP0 = 0 ] && grep -q '^calls|on|running$' /tmp/tg-st4.log"
+echo "    calls on: UDP rule $TGN1, routing rule $TGR1; a reflector hello and a data packet: '$TU1'; calls off: rule $TGN0, routing rule $TGR0, process $TUP0; a STUN message and channel data: '$TU2'; $(grep -E '^(calls|ustat|uflow)' /tmp/tg-st4.log | tr '\n' ' ')"
+check "telegram calls: with the switch on and a Worker the UDP of the devices to the networks of Telegram is handed to the bridge with the address it was sent to; off - the rule, the routing rule and the process are gone" "[ $TGN1 = 1 ] && [ $TGR1 = 1 ] && [ $TGN0 = 0 ] && [ $TGR0 = 0 ] && [ $TUP0 = 0 ] && grep -q '^calls|on|running$' /tmp/tg-st4.log"
 check "telegram calls: a packet for a call server goes to it over TCP through the Worker in the framing of that server (the UDP hello turned into the TCP one) and the answer comes back as a datagram" "[ '$TU1' = 'hello-ok data-ok' ]"
 check "telegram calls: STUN and channel data go as a TCP stream (padded to four bytes) and come back cut into the same datagrams; the status counts the connection" "[ '$TU2' = 'stun-ok chan-ok' ] && grep -qE '^ustat\|1\|1\|0\|2\|2\|' /tmp/tg-st4.log && grep -q '^uflow|.*|203.0.113.51:1400|turn|open|' /tmp/tg-st4.log"
 $TGS calls off >/dev/null 2>&1

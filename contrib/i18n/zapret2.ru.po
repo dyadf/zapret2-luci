@@ -130,8 +130,8 @@ msgstr "Обновить…"
 msgid "Auto update log"
 msgstr "Журнал автообновления"
 
-msgid "zapret2 update"
-msgstr "Обновление zapret2"
+msgid "Update of bol-van/zapret2"
+msgstr "Обновление bol-van/zapret2"
 
 msgid "zapret2 itself, from the releases of github.com/bol-van/zapret2. On: the router looks for a newer release every night and installs it by itself. Off: only the button here."
 msgstr "Сам zapret2, из выпусков github.com/bol-van/zapret2. Вкл: роутер каждую ночь ищет новый выпуск и ставит его сам. Выкл: только кнопкой здесь."
@@ -1039,8 +1039,8 @@ msgstr "Обновление ещё не запускалось."
 msgid "by itself, on its schedule"
 msgstr "само, по расписанию"
 
-msgid "Plugin update"
-msgstr "Обновление плагина"
+msgid "Update of zapret2-luci"
+msgstr "Обновление zapret2-luci"
 
 msgid "This LuCI application is updated from the releases of github.com/dyadf/zapret2-luci. zapret2 itself is not touched or restarted and the settings stay. On: the router looks for a newer release every night and installs it by itself; a release that does not work after its install is taken back and is not installed by itself again. Off: only the buttons here."
 msgstr "Это приложение LuCI обновляется из выпусков github.com/dyadf/zapret2-luci. Сам zapret2 не трогается и не перезапускается, настройки остаются. Вкл: роутер каждую ночь ищет новый выпуск и ставит его сам; выпуск, который не заработал после установки, возвращается назад и сам больше не ставится. Выкл: только кнопками здесь."
@@ -2542,6 +2542,9 @@ msgstr "Загрузка..."
 msgid "Strategy tools"
 msgstr "Подбор стратегий"
 
+msgid "Remove this address"
+msgstr "Убрать этот адрес"
+
 msgid "%s MB"
 msgstr "%s МБ"
 
@@ -2611,6 +2614,9 @@ msgstr "Подключён (%d из %d): Telegram идёт через него. 
 msgid "The Worker does not answer now: the public domains are used. It is asked again every minute."
 msgstr "Worker сейчас не отвечает: используются общие домены. Попытка повторяется каждую минуту."
 
+msgid "Not available: the firewall of this router has no tproxy (the package kmod-nft-tproxy)."
+msgstr "Недоступно: в файрволе этого роутера нет tproxy (пакет kmod-nft-tproxy)."
+
 msgid "Waiting for the Worker."
 msgstr "Ожидание Worker."
 
@@ -2650,6 +2656,9 @@ msgstr "Скопировано. Вставьте в редактор Worker."
 msgid "Not copied by the browser: the code is selected below, press Ctrl+C."
 msgstr "Браузер не дал скопировать: код выделен ниже, нажмите Ctrl+C."
 
+msgid "Add one more Worker"
+msgstr "Добавить ещё один Worker"
+
 msgid "For a provider that blocks the addresses of Telegram: the router takes the connections of the Telegram apps and carries them to Telegram through Cloudflare. Nothing is set up on the devices."
 msgstr "Для провайдера, который блокирует адреса Telegram: роутер принимает соединения приложений Telegram и передаёт их в Telegram через Cloudflare. На устройствах ничего настраивать не нужно."
 
@@ -2680,11 +2689,11 @@ msgstr "Нажмите ниже кнопку «Скопировать код Wor
 msgid "Press Deploy and copy the address of the Worker (name.account.workers.dev)."
 msgstr "Нажмите Deploy и скопируйте адрес Worker (имя.аккаунт.workers.dev)."
 
-msgid "Paste the address into the field below and press Save. Several Workers (for example in different accounts, with the same code) are written with commas: they are used in turn, and one that stops answering is left out."
-msgstr "Вставьте адрес в поле ниже и нажмите «Сохранить». Несколько Worker (например, в разных аккаунтах, с тем же кодом) пишутся через запятую: они используются по очереди, а переставший отвечать пропускается."
+msgid "Paste the address into the field below and press Save. One more Worker (for example in another account, with the same code) is added with the + button, each in a line of its own: they are used in turn, and one that stops answering is left out."
+msgstr "Вставьте адрес в поле ниже и нажмите «Сохранить». Ещё один Worker (например, в другом аккаунте, с тем же кодом) добавляется кнопкой «+», каждый в своей строке: они используются по очереди, а переставший отвечать пропускается."
 
-msgid "Address of my Worker:"
-msgstr "Адрес моего Worker:"
+msgid "Addresses of my Workers:"
+msgstr "Адреса моих Worker:"
 
 msgid "Calls through the Worker (experiment):"
 msgstr "Звонки через Worker (опыт):"

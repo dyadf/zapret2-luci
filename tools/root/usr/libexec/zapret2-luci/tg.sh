@@ -34,6 +34,8 @@ TG_UPID=/tmp/zapret2.d/tgudp.pid
 TG_USTAT=/tmp/zapret2.d/tgudp.stat
 TG_UARGS=/tmp/zapret2.d/tgudp.args
 TG_UDPDEF=
+TG_TPM=0x10000000
+TG_TPT=251
 TG_LEARNED=/etc/zapret2-luci/tg.learned
 TG_POOL0=18700
 TG_POOLN=8
@@ -196,25 +198,42 @@ tg_udp_alive()
 	case "$p" in ''|*[!0-9]*) return 1 ;; esac
 	kill -0 "$p" 2>/dev/null && grep -q 'tgudp.uc' /proc/$p/cmdline 2>/dev/null
 }
+tg_tp_has() { nft list chain inet $TG_T luci_tgtp >/dev/null 2>&1; }
+tg_tp_down()
+{
+	if tg_tp_has; then nft flush chain inet $TG_T luci_tgtp 2>/dev/null; nft delete chain inet $TG_T luci_tgtp 2>/dev/null; fi
+	while ip rule del fwmark $TG_TPM/$TG_TPM lookup $TG_TPT 2>/dev/null; do :; done
+	ip route flush table $TG_TPT 2>/dev/null
+	return 0
+}
+tg_tp_up()
+{
+	if ! tg_tp_has; then
+		printf '%s\n' "table inet $TG_T {" "chain luci_tgtp {" "type filter hook prerouting priority -150; policy accept;" \
+			"ip daddr @tg4 meta l4proto udp counter tproxy ip to 127.0.0.1:18790 meta mark set meta mark or $TG_TPM accept" "}" "}" | nft -f - 2>/tmp/zapret2.d/tg.tperr || return 1
+	fi
+	ip rule list 2>/dev/null | grep -q "lookup $TG_TPT" || ip rule add fwmark $TG_TPM/$TG_TPM lookup $TG_TPT priority 9951 2>/dev/null || return 1
+	ip route replace local default dev lo table $TG_TPT 2>/dev/null
+}
 tg_udp_stop() { if tg_udp_alive; then kill "$( cat $TG_UPID )" 2>/dev/null; fi; rm -f $TG_UPID $TG_UARGS $TG_USTAT; }
 tg_udp_apply()
 {
 	local args
-	if ! tg_calls_want; then tg_udp_stop; return 0; fi
+	if ! tg_calls_want; then tg_udp_stop; tg_tp_down; rm -f /tmp/zapret2.d/tg.tpno; return 0; fi
+	if ! tg_tp_up; then
+		[ -f /tmp/zapret2.d/tg.tpno ] || zap_log "Telegram calls: the firewall cannot hand the packets over (tproxy): $( head -n 1 /tmp/zapret2.d/tg.tperr 2>/dev/null )"
+		: > /tmp/zapret2.d/tg.tpno
+		tg_udp_stop; tg_tp_down
+		return 0
+	fi
+	rm -f /tmp/zapret2.d/tg.tpno /tmp/zapret2.d/tg.tperr
 	args="Wf=$TG_WKRUN P=$TG_UPORT${TG_UDPDEF:+ O=$TG_UDPDEF} $( cut -d' ' -f1 $TG_WKRUN | tr '\n' ',' )"
 	if tg_udp_alive && [ "$( cat $TG_UARGS 2>/dev/null )" = "$args" ]; then return 0; fi
 	tg_udp_stop
 	echo "$args" > $TG_UARGS
 	start-stop-daemon -S -b -m -p $TG_UPID -x /usr/bin/ucode -- "$TG_UUC" $TG_USTAT Wf=$TG_WKRUN P=$TG_UPORT ${TG_UDPDEF:+O=$TG_UDPDEF}
 }
-tg_nft_ok()
-{
-	local has=0 want=0
-	nft list chain inet $TG_T luci_tgudp >/dev/null 2>&1 || return 1
-	nft list chain inet $TG_T luci_tgnat 2>/dev/null | grep -q 'redirect to :18790' && has=1
-	tg_calls_want && want=1
-	[ $has = $want ]
-}
+tg_nft_ok() { nft list chain inet $TG_T luci_tgudp >/dev/null 2>&1; }
 tg_nft_down() { nft delete table inet $TG_T 2>/dev/null; return 0; }
 tg_dcport() { case "$1" in 1|2|3|4|5) echo $(( 18480 + $1 )) ;; 203) echo 18486 ;; esac; }
 tg_hint()
@@ -304,7 +323,6 @@ tg_nft_up()
 		chain luci_tgnat {
 			type nat hook prerouting priority -110; policy accept;
 			ip daddr @tg4 tcp dport { 80, 443, 5222 } counter jump luci_tgdc
-			$( tg_calls_want && echo 'ip daddr @tg4 meta l4proto udp counter redirect to :18790' )
 		}
 	}
 	EOF
@@ -334,7 +352,7 @@ tg_off_now()
 {
 	local was=0
 	tg_nft_ok && was=1
-	tg_nft_down; tg_stop; tg_udp_stop; rm -f $TG_WKRUN
+	tg_tp_down; tg_nft_down; tg_stop; tg_udp_stop; rm -f $TG_WKRUN
 	[ $was = 1 ] && zap_log "Telegram: the relay through Cloudflare is stopped"
 	return 0
 }
@@ -404,7 +422,7 @@ tg_status()
 	fi
 	nft list chain inet $TG_T luci_tgudp 2>/dev/null | awk '/counter packets/ { for (i = 1; i <= NF; i++) if ($i == "packets") n[++k] = $(i + 1) } END { if (k) print "udp|" n[1] + 0 "|" n[2] + 0 }'
 	nft list set inet $TG_T tgudp 2>/dev/null | tr ',{' '\n\n' | sed -n -E 's/^[^0-9]*([0-9]+(\.[0-9]+){3}) \. ([0-9]+).*/udpdst|\1|\3/p' | head -n 20
-	echo "calls|$( [ -f $TG_CALLS ] && echo on || echo off )|$( tg_udp_alive && echo running || echo stopped )"
+	echo "calls|$( [ -f $TG_CALLS ] && echo on || echo off )|$( if [ -f /tmp/zapret2.d/tg.tpno ]; then echo unavailable; elif tg_udp_alive; then echo running; else echo stopped; fi )"
 	[ -s $TG_USTAT ] && awk 'NR == 1 { printf "ustat|%d|%d|%d|%d|%d|%d\n", $2, $3, $4, $5, $6, $7 } $1 == "flow" { gsub(/ /, "|"); print "u" $0 }' $TG_USTAT | head -n 24
 	[ -s $TG_LEARNED ] && awk '{ print "learned|" $1 "|" $2 }' $TG_LEARNED
 	[ -s $TG_POOL ] && awk '$3 == "" { print "pool|" $1 "|" $2 }' $TG_POOL
@@ -449,7 +467,7 @@ case "$1" in
 		;;
 	upgraded)
 		tg_alive && tg_stop
-		tg_udp_stop
+		tg_udp_stop; tg_tp_down
 		tg_nft_down
 		[ -f $TG_ON ] && tg_apply
 		exit 0
@@ -494,7 +512,7 @@ case "$1" in
 		[ -f $TG_ON ] && tg_apply
 		;;
 	clean)
-		tg_nft_down; tg_stop; tg_udp_stop
+		tg_tp_down; tg_nft_down; tg_stop; tg_udp_stop
 		rm -f $TG_UP $TG_CHK /tmp/zapret2.d/tg.err; rmdir $TG_LOCK 2>/dev/null
 		;;
 	*)

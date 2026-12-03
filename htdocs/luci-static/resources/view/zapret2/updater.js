@@ -427,7 +427,7 @@ return baseclass.extend({
         this.self_busy = false;
         this.selfCall([ 'status' ]).then(kv => this.selfDraw(kv));
         return E('div', { 'class': 'cbi-value' }, [
-            E('label', { 'class': 'cbi-value-title' }, [ _('Plugin update'), ' ', tools.tip(
+            E('label', { 'class': 'cbi-value-title' }, [ _('Update of zapret2-luci'), ' ', tools.tip(
                 _('This LuCI application is updated from the releases of github.com/dyadf/zapret2-luci. zapret2 itself is not touched or restarted and the settings stay. On: the router looks for a newer release every night and installs it by itself; a release that does not work after its install is taken back and is not installed by itself again. Off: only the buttons here.')) ]),
             E('div', { 'class': 'cbi-value-field' }, this.self_box),
         ]);
