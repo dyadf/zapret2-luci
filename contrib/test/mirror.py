@@ -135,6 +135,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
             if (h[0] & 0x0f) > 2:
                 continue
+            port = q.get("p", [""])[0]
+            if port == "598":
+                if data.startswith(bytes([0xee] * 4)):
+                    data = data[4:]
+                first = False
+            elif port == "1400":
+                first = False
             if first:
                 data = tag + data
                 first = False

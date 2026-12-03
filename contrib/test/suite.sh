@@ -3309,22 +3309,53 @@ $TGS domain tgbad.test > /tmp/tg-d1.log 2>&1
 check "telegram: a domain of one's own replaces the list; a bad name is refused; when it does not answer nothing is caught (devices are not sent into a dead relay)" "[ $rc0 != 0 ] && grep -q 'no domain answers' /tmp/tg-d1.log && $TGS status | grep -q '^own|tgbad.test$' && ! nft list table inet zapret2_luci_tg && $TGS status | grep -q '^relay|stopped$'"
 $TGS domain - > /tmp/tg-d2.log 2>&1
 check "telegram: an empty domain returns to the list and the relay runs again" "grep -q '^on, 2 domain' /tmp/tg-d2.log && $TGS status | grep -q '^relay|running$' && nft list chain inet zapret2_luci_tg luci_tgnat"
-$TGS worker tgwk.test wrongkey0123456789ab > /tmp/tg-w0.log 2>&1; rcw0=$?
-$TGS worker https://tgwk.test/ suitekey0123456789ab > /tmp/tg-w1.log 2>&1; rcw1=$?
+$TGS workerkey wrongkey0123456789ab; $TGS worker tgwk.test > /tmp/tg-w0.log 2>&1; rcw0=$?
+$TGS workerkey suitekey0123456789ab; $TGS worker 'https://tgwk.test/, tgwk2.test' > /tmp/tg-w1.log 2>&1; rcw1=$?
 TW1=$(ucode /tmp/tgc.uc 18482 160301003c010000380303000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f00000213010100000d000000090007000004742e6d65 '' 78 13 2>&1)
 TW2=$(ucode /tmp/tgc.uc 18482 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 92 23 2>&1)
 TW3=$(ucode /tmp/tgc.uc 18702 5ef4bb35e876e60c47fd18da1504bc1e268938e75728a7ad8f1d01794d5951fd7d3249a269c74d12670d5895958202d6f2d0557277b295a73fca896e8de7479bed1ed0a26c594836c001a905aa83ba6c7838d2baf6f123bcd7081861340ed61bd1 RIGHTDC=4 110 2>&1)
 sleep 6; $TGS status > /tmp/tg-st3.log 2>&1
 echo "    a Worker with another key: rc $rcw0; with the key of the router: rc $rcw1 ($(grep '^worker' /tmp/tg-st3.log)); a TLS hello for t.me: '$TW1'; an app connection: '$TW2'; a key known only in DC4 on an address that is not learned: '$TW3'; $(grep -E '^(raw|tr)' /tmp/tg-st3.log | tr '\n' ' ')"
-check "telegram: a Worker is taken only when it answers to the key of this router; its address is given as a link or a name; the key is not shown in the status and its files are readable by root only" "[ $rcw0 != 0 ] && grep -q 'does not answer to the key' /tmp/tg-w0.log && [ $rcw1 = 0 ] && grep -q '^worker|tgwk.test|ok$' /tmp/tg-st3.log && ! grep -q suitekey /tmp/tg-st3.log && [ \"\$(ls -ln /etc/zapret2-luci/tg.wkey | cut -c1-10)\" = '-rw-------' ] && [ \"\$(ls -ln /tmp/zapret2.d/tg.wk | cut -c1-10)\" = '-rw-------' ]"
+check "telegram: a Worker is taken only when it answers to the key of this router; addresses are given as links or names, several at once; the key is not shown in the status and its files are readable by root only" "[ $rcw0 != 0 ] && grep -q 'does not answer to the key' /tmp/tg-w0.log && [ $rcw1 = 0 ] && grep -q '^worker|tgwk.test|ok$' /tmp/tg-st3.log && grep -q '^worker|tgwk2.test|ok$' /tmp/tg-st3.log && [ \"\$(grep -c . /tmp/zapret2.d/tg.wk)\" = 2 ] && ! grep -q suitekey /tmp/tg-st3.log && [ \"\$(ls -ln /etc/zapret2-luci/tg.wkey | cut -c1-10)\" = '-rw-------' ] && [ \"\$(ls -ln /tmp/zapret2.d/tg.wk | cut -c1-10)\" = '-rw-------' ]"
 check "telegram: with a Worker a TLS connection of a browser to an address of Telegram is carried to the site named in it, unchanged" "[ '$TW1' = 'raw:t.me:443: same' ] && grep -q '^raw|1|' /tmp/tg-st3.log"
 check "telegram: with a Worker the apps go through it too, straight to the address of their data center, and not through the public domains" "[ '$TW2' = 'raw:149.154.167.51:443: same' ] && grep -q '^raw|1|[1-9]' /tmp/tg-st3.log"
 check "telegram: with a Worker the data center of an address is still found through the public domains (only there a wrong data center says 'no such key')" "[ '$TW3' = 'dc4: same' ] && grep -qE '^tr\|[1-9]' /tmp/tg-st3.log"
+cat > /tmp/tgu.uc <<'TGUEOF'
+import * as socket from 'socket';
+let s = socket.create(socket.AF_INET, socket.SOCK_DGRAM, 0);
+function hex(d) { let o = ''; for (let i = 0; i < length(d); i++) o += sprintf('%02x', ord(d, i)); return o; }
+function ask(p) {
+	s.send(p, 0, { address: '127.0.0.1', port: 18790 });
+	let r = socket.poll(4000, [ s, socket.POLLIN ]);
+	if (!r || !r[0] || !r[0][1]) return 'none';
+	return hex(s.recv(2048));
+}
+let tag = 'AAAAAAAAAAAABBBB';
+if (ARGV[0] == 'refl') {
+	let ff = chr(255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 254, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 123);
+	let h = ask(tag + ff), d = tag + 'SNDR' + chr(0, 0, 0, 5) + 'hello' + chr(0, 0, 0);
+	print(h == hex(tag + chr(0, 0, 0, 0)) ? 'hello-ok ' : 'hello-bad:' + h + ' ');
+	print(ask(d) == hex(d) ? 'data-ok' : 'data-bad');
+} else {
+	let b = chr(0, 1, 0, 0, 0x21, 0x12, 0xa4, 0x42) + '0123456789ab', c = chr(0x40, 0, 0, 5) + 'hello';
+	print(ask(b) == hex(b) ? 'stun-ok ' : 'stun-bad ');
+	print(ask(c) == hex(c) ? 'chan-ok' : 'chan-bad');
+}
+TGUEOF
+echo 'TG_UDPDEF=203.0.113.50:598' >> /etc/zapret2-luci/tg.test; $TGS calls on >/dev/null 2>&1; sleep 1
+TGN1=$(nft list chain inet zapret2_luci_tg luci_tgnat | grep -c 'meta l4proto udp counter.*redirect to :18790'); TU1=$(ucode /tmp/tgu.uc refl 2>&1)
+sed -i 's/^TG_UDPDEF=.*/TG_UDPDEF=203.0.113.51:1400/' /etc/zapret2-luci/tg.test; $TGS calls off >/dev/null 2>&1; TGN0=$(nft list chain inet zapret2_luci_tg luci_tgnat | grep -c 'redirect to :18790'); TUP0=$(pgrep -f 'tgudp.u[c]' | wc -l)
+$TGS calls on >/dev/null 2>&1; sleep 1; TU2=$(ucode /tmp/tgu.uc turn 2>&1); sleep 4; $TGS status > /tmp/tg-st4.log 2>&1
+echo "    calls on: UDP rule $TGN1; a reflector hello and a data packet: '$TU1'; calls off: rule $TGN0, process $TUP0; a STUN message and channel data: '$TU2'; $(grep -E '^(calls|ustat|uflow)' /tmp/tg-st4.log | tr '\n' ' ')"
+check "telegram calls: with the switch on and a Worker the UDP of the devices to the networks of Telegram is sent to the bridge; off - the rule and the process are gone" "[ $TGN1 = 1 ] && [ $TGN0 = 0 ] && [ $TUP0 = 0 ] && grep -q '^calls|on|running$' /tmp/tg-st4.log"
+check "telegram calls: a packet for a call server goes to it over TCP through the Worker in the framing of that server (the UDP hello turned into the TCP one) and the answer comes back as a datagram" "[ '$TU1' = 'hello-ok data-ok' ]"
+check "telegram calls: STUN and channel data go as a TCP stream (padded to four bytes) and come back cut into the same datagrams; the status counts the connection" "[ '$TU2' = 'stun-ok chan-ok' ] && grep -qE '^ustat\|1\|1\|0\|2\|2\|' /tmp/tg-st4.log && grep -q '^uflow|.*|203.0.113.51:1400|turn|open|' /tmp/tg-st4.log"
+$TGS calls off >/dev/null 2>&1
 TGC=$($TGS workercode); $TGS worker - >/dev/null 2>&1
-check "telegram: the code of the Worker is given with the key of the router in it; without a Worker nothing of it is left running" "echo \"\$TGC\" | grep -q 'const KEY = \\\"suitekey0123456789ab\\\";' && ! echo \"\$TGC\" | grep -q __KEY__ && $TGS status | grep -q '^worker||$' && [ ! -e /tmp/zapret2.d/tg.wk ]"
+check "telegram: the code of the Worker is given with the key of the router in it; without a Worker nothing of it is left running" "echo \"\$TGC\" | grep -q 'const KEY = \\\"suitekey0123456789ab\\\";' && ! echo \"\$TGC\" | grep -q __KEY__ && ! $TGS status | grep -q '^worker|' && [ ! -e /tmp/zapret2.d/tg.wk ]"
 $TGS off >/dev/null 2>&1
 check "telegram: off - no relay process, no table, no pid file" "! nft list table inet zapret2_luci_tg && ! pgrep -f 'tgws.u[c]' && [ ! -e /tmp/zapret2.d/tg.pid ] && [ ! -e /etc/zapret2-luci/tg.on ]"
-rm -f /etc/zapret2-luci/tg.test /etc/zapret2-luci/tg.list /etc/zapret2-luci/tg.learned /etc/zapret2-luci/tg.wkey /etc/zapret2-luci/tg.worker /tmp/tgc.uc
+rm -f /etc/zapret2-luci/tg.test /etc/zapret2-luci/tg.list /etc/zapret2-luci/tg.learned /etc/zapret2-luci/tg.wkey /etc/zapret2-luci/tg.worker /etc/zapret2-luci/tg.calls /tmp/tgc.uc /tmp/tgu.uc
 }
 
 sec_27()

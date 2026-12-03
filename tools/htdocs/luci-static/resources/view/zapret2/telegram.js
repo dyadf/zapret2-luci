@@ -82,10 +82,17 @@ return baseclass.extend({
                     ])))));
                 }
 
-                let wk = get('worker'), raw = get('raw');
-                if (document.activeElement !== this.wkInput) this.wkInput.value = wk[1] || '';
-                this.wkLine.textContent = !wk[1] ? '' : wk[2] == 'ok' ? _('Connected: Telegram goes through it. Connections of the apps: %d, of browsers to the sites of Telegram: %d.').format(+(raw[2] || 0), +(raw[1] || 0)) : on ? _('The Worker does not answer now: the public domains are used. It is asked again every minute.') : _('Saved. It is used when the switch above is on.');
-                this.wkLine.style.color = !wk[1] ? '' : wk[2] == 'ok' ? '#2ea256' : on ? '#c60' : '';
+                let wks = lines.filter(f => f[0] == 'worker' && f[1]), wok = wks.filter(f => f[2] == 'ok').length, raw = get('raw');
+                if (document.activeElement !== this.wkInput) this.wkInput.value = wks.map(f => f[1]).join(', ');
+                this.wkLine.textContent = !wks.length ? '' : !on ? _('Saved. It is used when the switch above is on.')
+                    : wok ? _('Connected (%d of %d): Telegram goes through it. Connections of the apps: %d, of browsers to the sites of Telegram: %d.').format(wok, wks.length, +(raw[2] || 0), +(raw[1] || 0))
+                    : _('The Worker does not answer now: the public domains are used. It is asked again every minute.');
+                this.wkLine.style.color = !wks.length || !on ? '' : wok == wks.length ? '#2ea256' : '#c60';
+                let cl = get('calls'), us = get('ustat');
+                this.clear(this.callSeg);
+                this.callSeg.appendChild(tools.seg(this, cl[1] == 'on' ? 'on' : 'off', m => this.act([ 'calls', m ]), wks.length > 0));
+                this.callLine.textContent = cl[1] != 'on' ? '' : cl[2] != 'running' ? _('Waiting for the Worker.')
+                    : us.length ? _('Call connections taken: %d, reached Telegram: %d, failed: %d; packets sent: %d, received: %d.').format(+us[1], +us[2], +us[3], +us[4], +us[5]) : _('On. No call was seen yet.');
                 let own = get('own')[1] || '';
                 if (document.activeElement !== this.domInput) this.domInput.value = own;
                 let lst = get('list');
@@ -127,7 +134,7 @@ return baseclass.extend({
                     let v = (this.domInput.value || '').trim().toLowerCase().replace(/[ ;]+/g, ',');
                     return this.act([ 'domain', v || '-' ]);
                 });
-                this.wkInput = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'placeholder': 'https://name.account.workers.dev', 'style': 'max-width: 28em;' });
+                this.wkInput = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'placeholder': 'https://name.account.workers.dev', 'style': 'max-width: 40em; width: 100%;' });
                 this.wkLine = E('span', { 'style': 'font-weight: bold;' }, '');
                 this.codeArea = E('textarea', { 'readonly': true, 'rows': 12, 'wrap': 'off', 'style': 'width:100% !important; font-family: monospace; display: none; margin-top: .5em;' });
                 this.copyLine = E('span', { 'style': 'font-weight: bold;' }, '');
@@ -146,6 +153,8 @@ return baseclass.extend({
                         return navigator.clipboard.writeText(code).then(() => done(true), () => done(false));
                     done(false);
                 }));
+                this.callSeg = E('span', { });
+                this.callLine = E('span', { 'style': 'color:#888' }, '');
                 this.btn_wk = mk(_('Save'), tools.BTN.action, () => this.act([ 'worker', (this.wkInput.value || '').trim() || '-' ]));
                 this.show(data.tg);
                 return E([
@@ -171,11 +180,13 @@ return baseclass.extend({
                             E('li', { }, _('Choose Compute - Workers & Pages, then Create application - Start with Hello World! - Deploy.')),
                             E('li', { }, _('Press the button "Copy the code of the Worker" below, then in Cloudflare press Edit code, delete everything on the left and paste.')),
                             E('li', { }, _('Press Deploy and copy the address of the Worker (name.account.workers.dev).')),
-                            E('li', { }, _('Paste the address into the field below and press Save.')),
+                            E('li', { }, _('Paste the address into the field below and press Save. Several Workers (for example in different accounts, with the same code) are written with commas: they are used in turn, and one that stops answering is left out.')),
                         ]),
                         tools.btnRow(this.btn_code, this.copyLine),
                         this.codeArea,
                         E('div', { 'style': 'margin-top: .8em;' }, [ tools.btnRow(E('span', { }, _('Address of my Worker:')), this.wkInput, this.btn_wk, this.wkLine) ]),
+                        E('div', { 'style': 'margin-top: .8em;' }, [ tools.btnRow(E('span', { }, [ _('Calls through the Worker (experiment):'), ' ',
+                            tools.tip(_('Calls use UDP to the call servers of Telegram, which is blocked as well, and a Worker carries TCP only. With this switch the router takes the UDP packets of a call and passes them to the same call server over TCP through the Worker, and the answers back. It is an experiment: it may not work with every app or every call.')) ]), this.callSeg, this.callLine) ]),
                     ]),
                 ]);
             },

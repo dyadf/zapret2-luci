@@ -1231,7 +1231,20 @@ the Worker answered to the key (`/etc/zapret2-luci/tg.worker`); the relay then t
 of Telegram, reads the server name of its hello and carries the connection through the Worker to that name. The
 TLS session is between the browser and the site; the router and the Worker pass it unchanged. `worker -` removes it.
 
-`tg.sh status|on|off|domain|worker|workercode|check|relearn|tick`. The minute step calls `tick`: a relay that died or a table that was
+Several Workers can be given (`tg.sh worker a,b`, the same code and key in each): every one is asked with the
+key, those that answer are used in turn, and one that fails a connection is set aside for a minute.
+
+Calls (an experiment, `tg.sh calls on|off`, needs a Worker). The call servers of Telegram are reached over UDP,
+which is blocked like the rest, and a Worker opens TCP only; the servers also speak TCP with the same packets in
+another framing. With the switch on the table redirects the UDP of the devices to the networks of Telegram to the
+bridge `tgudp.uc`. For a new source it reads the address and port the device called from `/proc/net/nf_conntrack`,
+opens a TCP connection to that address and port through the Worker, and translates: a reflector packet becomes
+`0xeeeeeeee` once and then a 4-byte length and the packet (the UDP hello, peer tag and twelve `0xff`, becomes the TCP
+hello, peer tag and four zero bytes); a STUN or TURN message goes as it is, padded to four bytes. The answers are cut
+back into datagrams and sent to the device from the address it called. `tg.sh status` shows every such connection
+(`uflow|...`: the device, the server, the kind, the state, packets, the first bytes of the first answer).
+
+`tg.sh status|on|off|domain|worker|workercode|calls|check|relearn|tick`. The minute step calls `tick`: a relay that died or a table that was
 removed is put back. State: `/etc/zapret2-luci/tg.on`, `tg.domain`; counters `/tmp/zapret2.d/tg.stat` (connections
 taken, opened, failed, refused as not Telegram with the reason, bytes, per data center, the time an opening took
 and the repeats). The table also counts UDP of the devices to the networks of Telegram and what came back (set

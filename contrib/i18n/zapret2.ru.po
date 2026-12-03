@@ -2602,14 +2602,23 @@ msgstr "Telegram отвечает (%s)"
 msgid "no answer (code %s)"
 msgstr "нет ответа (код %s)"
 
-msgid "Connected: Telegram goes through it. Connections of the apps: %d, of browsers to the sites of Telegram: %d."
-msgstr "Подключён: Telegram идёт через него. Соединений приложений: %d, браузеров с сайтами Telegram: %d."
+msgid "Saved. It is used when the switch above is on."
+msgstr "Сохранён. Используется, когда переключатель выше включён."
+
+msgid "Connected (%d of %d): Telegram goes through it. Connections of the apps: %d, of browsers to the sites of Telegram: %d."
+msgstr "Подключён (%d из %d): Telegram идёт через него. Соединений приложений: %d, браузеров с сайтами Telegram: %d."
 
 msgid "The Worker does not answer now: the public domains are used. It is asked again every minute."
 msgstr "Worker сейчас не отвечает: используются общие домены. Попытка повторяется каждую минуту."
 
-msgid "Saved. It is used when the switch above is on."
-msgstr "Сохранён. Используется, когда переключатель выше включён."
+msgid "Waiting for the Worker."
+msgstr "Ожидание Worker."
+
+msgid "Call connections taken: %d, reached Telegram: %d, failed: %d; packets sent: %d, received: %d."
+msgstr "Соединений звонков принято: %d, дошло до Telegram: %d, не удалось: %d; пакетов отправлено: %d, получено: %d."
+
+msgid "On. No call was seen yet."
+msgstr "Включено. Звонков пока не было."
 
 msgid "Only these domains are used."
 msgstr "Используются только эти домены."
@@ -2671,11 +2680,17 @@ msgstr "Нажмите ниже кнопку «Скопировать код Wor
 msgid "Press Deploy and copy the address of the Worker (name.account.workers.dev)."
 msgstr "Нажмите Deploy и скопируйте адрес Worker (имя.аккаунт.workers.dev)."
 
-msgid "Paste the address into the field below and press Save."
-msgstr "Вставьте адрес в поле ниже и нажмите «Сохранить»."
+msgid "Paste the address into the field below and press Save. Several Workers (for example in different accounts, with the same code) are written with commas: they are used in turn, and one that stops answering is left out."
+msgstr "Вставьте адрес в поле ниже и нажмите «Сохранить». Несколько Worker (например, в разных аккаунтах, с тем же кодом) пишутся через запятую: они используются по очереди, а переставший отвечать пропускается."
 
 msgid "Address of my Worker:"
 msgstr "Адрес моего Worker:"
+
+msgid "Calls through the Worker (experiment):"
+msgstr "Звонки через Worker (опыт):"
+
+msgid "Calls use UDP to the call servers of Telegram, which is blocked as well, and a Worker carries TCP only. With this switch the router takes the UDP packets of a call and passes them to the same call server over TCP through the Worker, and the answers back. It is an experiment: it may not work with every app or every call."
+msgstr "Звонки идут по UDP на серверы звонков Telegram, который тоже заблокирован, а Worker умеет только TCP. С этим переключателем роутер принимает UDP-пакеты звонка и передаёт их тому же серверу звонков по TCP через Worker, а ответы — обратно. Это опыт: он может работать не с каждым приложением и не с каждым звонком."
 
 msgid "Off: every device uses the cache."
 msgstr "Выключено: все устройства ходят в кэш."

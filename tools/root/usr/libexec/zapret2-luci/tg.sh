@@ -28,6 +28,12 @@ TG_WK=/etc/zapret2-luci/tg.worker
 TG_WKEY=/etc/zapret2-luci/tg.wkey
 TG_WKRUN=/tmp/zapret2.d/tg.wk
 TG_WKJS=/usr/share/zapret2-luci/tg-worker.js
+TG_CALLS=/etc/zapret2-luci/tg.calls
+TG_UUC=/usr/share/zapret2-luci/tgudp.uc
+TG_UPID=/tmp/zapret2.d/tgudp.pid
+TG_USTAT=/tmp/zapret2.d/tgudp.stat
+TG_UARGS=/tmp/zapret2.d/tgudp.args
+TG_UDPDEF=
 TG_LEARNED=/etc/zapret2-luci/tg.learned
 TG_POOL0=18700
 TG_POOLN=8
@@ -66,15 +72,20 @@ tg_wk_probe()
 	echo "$ip"
 }
 
+tg_wk_hosts() { [ -s $TG_WK ] && tr ', ' '\n\n' < $TG_WK | grep -v '^$' | head -n 16 | while read -r h; do tg_valid "$h" && echo "$h"; done; }
+
 tg_wk_run()
 {
-	local h ip
-	h=$( head -n 1 $TG_WK 2>/dev/null )
-	tg_valid "$h" || { rm -f $TG_WKRUN; return 1; }
-	ip=$( tg_wk_probe "$h" "$( tg_wkey )" ) || ip=$( tg_wk_probe "$h" "$( tg_wkey )" ) || { rm -f $TG_WKRUN; return 1; }
-	[ "$( cat $TG_WKRUN 2>/dev/null )" = "$h $ip $( tg_wkey )" ] && return 0
-	[ -s $TG_WKRUN ] && [ "$( cut -d' ' -f1,3 $TG_WKRUN )" = "$h $( tg_wkey )" ] && return 0
-	( umask 077; echo "$h $ip $( tg_wkey )" > $TG_WKRUN )
+	local h ip k new=/tmp/zapret2.d/tg.wk.new
+	k=$( tg_wkey )
+	( umask 077; : > $new )
+	for h in $( tg_wk_hosts ); do
+		ip=$( tg_wk_probe "$h" "$k" ) || ip=$( tg_wk_probe "$h" "$k" ) || continue
+		echo "$h $ip $k" >> $new
+	done
+	if [ ! -s $new ]; then rm -f $new $TG_WKRUN; return 1; fi
+	if [ -s $TG_WKRUN ] && [ "$( cut -d' ' -f1,3 $TG_WKRUN )" = "$( cut -d' ' -f1,3 $new )" ]; then rm -f $new; return 0; fi
+	mv -f $new $TG_WKRUN
 }
 
 tg_decode()
@@ -177,7 +188,33 @@ tg_up_fresh()
 	return 0
 }
 
-tg_nft_ok() { nft list chain inet $TG_T luci_tgudp >/dev/null 2>&1; }
+tg_calls_want() { [ -f $TG_ON ] && [ -f $TG_CALLS ] && [ -s $TG_WKRUN ] && [ -f $TG_UUC ]; }
+tg_udp_alive()
+{
+	local p
+	p=$( cat $TG_UPID 2>/dev/null )
+	case "$p" in ''|*[!0-9]*) return 1 ;; esac
+	kill -0 "$p" 2>/dev/null && grep -q 'tgudp.uc' /proc/$p/cmdline 2>/dev/null
+}
+tg_udp_stop() { if tg_udp_alive; then kill "$( cat $TG_UPID )" 2>/dev/null; fi; rm -f $TG_UPID $TG_UARGS $TG_USTAT; }
+tg_udp_apply()
+{
+	local args
+	if ! tg_calls_want; then tg_udp_stop; return 0; fi
+	args="Wf=$TG_WKRUN P=$TG_UPORT${TG_UDPDEF:+ O=$TG_UDPDEF} $( cut -d' ' -f1 $TG_WKRUN | tr '\n' ',' )"
+	if tg_udp_alive && [ "$( cat $TG_UARGS 2>/dev/null )" = "$args" ]; then return 0; fi
+	tg_udp_stop
+	echo "$args" > $TG_UARGS
+	start-stop-daemon -S -b -m -p $TG_UPID -x /usr/bin/ucode -- "$TG_UUC" $TG_USTAT Wf=$TG_WKRUN P=$TG_UPORT ${TG_UDPDEF:+O=$TG_UDPDEF}
+}
+tg_nft_ok()
+{
+	local has=0 want=0
+	nft list chain inet $TG_T luci_tgudp >/dev/null 2>&1 || return 1
+	nft list chain inet $TG_T luci_tgnat 2>/dev/null | grep -q 'redirect to :18790' && has=1
+	tg_calls_want && want=1
+	[ $has = $want ]
+}
 tg_nft_down() { nft delete table inet $TG_T 2>/dev/null; return 0; }
 tg_dcport() { case "$1" in 1|2|3|4|5) echo $(( 18480 + $1 )) ;; 203) echo 18486 ;; esac; }
 tg_hint()
@@ -267,6 +304,7 @@ tg_nft_up()
 		chain luci_tgnat {
 			type nat hook prerouting priority -110; policy accept;
 			ip daddr @tg4 tcp dport { 80, 443, 5222 } counter jump luci_tgdc
+			$( tg_calls_want && echo 'ip daddr @tg4 meta l4proto udp counter redirect to :18790' )
 		}
 	}
 	EOF
@@ -296,7 +334,7 @@ tg_off_now()
 {
 	local was=0
 	tg_nft_ok && was=1
-	tg_nft_down; tg_stop; rm -f $TG_WKRUN
+	tg_nft_down; tg_stop; tg_udp_stop; rm -f $TG_WKRUN
 	[ $was = 1 ] && zap_log "Telegram: the relay through Cloudflare is stopped"
 	return 0
 }
@@ -338,9 +376,10 @@ tg_apply()
 		tg_tgl
 	fi
 	rm -f /tmp/zapret2.d/tg.err
+	tg_udp_apply
 	[ $was = 0 ] && zap_log "Telegram: the relay through Cloudflare runs ($( awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $1 }' $TG_UP ))"
 	rmdir $TG_LOCK 2>/dev/null
-	echo "on, $( grep -c . $TG_UP ) domain(s)$( [ -s $TG_WKRUN ] && echo ', the Worker' )"
+	echo "on, $( grep -c . $TG_UP ) domain(s)$( [ -s $TG_WKRUN ] && echo ", $( grep -c . $TG_WKRUN ) Worker(s)" )"
 	return 0
 }
 
@@ -356,7 +395,7 @@ tg_status()
 		echo "nft|missing"
 	fi
 	echo "own|$( tg_own | tr '\n' ',' | sed 's/,$//' )"
-	echo "worker|$( head -n 1 $TG_WK 2>/dev/null )|$( [ -s $TG_WK ] && { [ -s $TG_WKRUN ] && echo ok || echo down; } )"
+	for s in $( tg_wk_hosts ); do echo "worker|$s|$( grep -q "^$s " $TG_WKRUN 2>/dev/null && echo ok || echo down )"; done
 	s=$( sed -n '1s/^#//p' $TG_LIST 2>/dev/null )
 	echo "list|$( awk '!/^#/ { n++ } END { print n + 0 }' $TG_LIST 2>/dev/null )|$s"
 	[ -s $TG_UP ] && awk '{ print "up|" $1 "|" $2 }' $TG_UP
@@ -365,6 +404,8 @@ tg_status()
 	fi
 	nft list chain inet $TG_T luci_tgudp 2>/dev/null | awk '/counter packets/ { for (i = 1; i <= NF; i++) if ($i == "packets") n[++k] = $(i + 1) } END { if (k) print "udp|" n[1] + 0 "|" n[2] + 0 }'
 	nft list set inet $TG_T tgudp 2>/dev/null | tr ',{' '\n\n' | sed -n -E 's/^[^0-9]*([0-9]+(\.[0-9]+){3}) \. ([0-9]+).*/udpdst|\1|\3/p' | head -n 20
+	echo "calls|$( [ -f $TG_CALLS ] && echo on || echo off )|$( tg_udp_alive && echo running || echo stopped )"
+	[ -s $TG_USTAT ] && awk 'NR == 1 { printf "ustat|%d|%d|%d|%d|%d|%d\n", $2, $3, $4, $5, $6, $7 } $1 == "flow" { gsub(/ /, "|"); print "u" $0 }' $TG_USTAT | head -n 24
 	[ -s $TG_LEARNED ] && awk '{ print "learned|" $1 "|" $2 }' $TG_LEARNED
 	[ -s $TG_POOL ] && awk '$3 == "" { print "pool|" $1 "|" $2 }' $TG_POOL
 	[ -s $TG_CHK ] && cat $TG_CHK
@@ -408,6 +449,7 @@ case "$1" in
 		;;
 	upgraded)
 		tg_alive && tg_stop
+		tg_udp_stop
 		tg_nft_down
 		[ -f $TG_ON ] && tg_apply
 		exit 0
@@ -416,21 +458,35 @@ case "$1" in
 		[ -f $TG_WKJS ] || exit 1
 		sed "s/__KEY__/$( tg_wkey )/" $TG_WKJS
 		;;
+	workerkey)
+		echo "$2" | grep -qE '^[A-Za-z0-9]{16,64}$' || { echo "ERROR: bad key"; exit 1; }
+		mkdir -p /etc/zapret2-luci; ( umask 077; echo "$2" > $TG_WKEY )
+		rm -f $TG_WKRUN
+		;;
 	worker)
 		if [ "$2" = "-" ] || [ -z "$2" ]; then
 			rm -f $TG_WK $TG_WKRUN
 		else
-			h=$( echo "$2" | tr 'A-Z' 'a-z' | sed 's|^[a-z]*://||; s|[/?#].*$||; s|:.*$||' )
-			tg_valid "$h" || { echo "ERROR: bad address: $2"; exit 1; }
-			if [ -n "$3" ]; then
-				echo "$3" | grep -qE '^[A-Za-z0-9]{16,64}$' || { echo "ERROR: bad key"; exit 1; }
-				mkdir -p /etc/zapret2-luci; ( umask 077; echo "$3" > $TG_WKEY )
-			fi
-			tg_wk_probe "$h" "$( tg_wkey )" >/dev/null || { echo "ERROR: the Worker at $h does not answer to the key of this router (deploy the code shown on the page as it is)"; exit 1; }
-			mkdir -p /etc/zapret2-luci; echo "$h" > $TG_WK
+			good=; bad=
+			for a in $( echo "$2" | tr 'A-Z,;' 'a-z  ' ); do
+				h=$( echo "$a" | sed 's|^[a-z]*://||; s|[/?#].*$||; s|:.*$||' )
+				tg_valid "$h" || { echo "ERROR: bad address: $a"; exit 1; }
+				if tg_wk_probe "$h" "$( tg_wkey )" >/dev/null; then good="$good $h"; else bad="$bad $h"; fi
+			done
+			[ -z "$bad" ] || { echo "ERROR: does not answer to the key of this router:$bad (deploy the code of the page as it is)"; exit 1; }
+			[ -n "$good" ] || { echo "ERROR: no address"; exit 1; }
+			mkdir -p /etc/zapret2-luci; echo $good | tr ' ' '\n' | head -n 16 > $TG_WK
 		fi
 		rm -f $TG_WKRUN
 		if [ -f $TG_ON ]; then tg_stop; tg_apply; fi
+		;;
+	calls)
+		case "$2" in
+			on) mkdir -p /etc/zapret2-luci; : > $TG_CALLS ;;
+			off) rm -f $TG_CALLS ;;
+			*) echo "usage: tg.sh calls on|off"; exit 1 ;;
+		esac
+		[ -f $TG_ON ] && tg_apply
 		;;
 	relearn)
 		rm -f $TG_LEARNED
@@ -438,11 +494,11 @@ case "$1" in
 		[ -f $TG_ON ] && tg_apply
 		;;
 	clean)
-		tg_nft_down; tg_stop
+		tg_nft_down; tg_stop; tg_udp_stop
 		rm -f $TG_UP $TG_CHK /tmp/zapret2.d/tg.err; rmdir $TG_LOCK 2>/dev/null
 		;;
 	*)
-		echo "usage: tg.sh status|on|off|domain <name[,name]|->|worker <address|->|workercode|check|relearn|tick"
+		echo "usage: tg.sh status|on|off|domain <name[,name]|->|worker <address[,address]|->|workercode|calls on|off|check|relearn|tick"
 		exit 1
 		;;
 esac
