@@ -84,7 +84,7 @@ return baseclass.extend({
 
                 let wk = get('worker'), raw = get('raw');
                 if (document.activeElement !== this.wkInput) this.wkInput.value = wk[1] || '';
-                this.wkLine.textContent = !wk[1] ? '' : wk[2] == 'ok' ? _('Connected. Connections of browsers to the sites of Telegram carried through it: %d.').format(+(raw[1] || 0)) : on ? _('The Worker does not answer now. It is asked again every minute.') : _('Saved. It is used when the switch above is on.');
+                this.wkLine.textContent = !wk[1] ? '' : wk[2] == 'ok' ? _('Connected: Telegram goes through it. Connections of the apps: %d, of browsers to the sites of Telegram: %d.').format(+(raw[2] || 0), +(raw[1] || 0)) : on ? _('The Worker does not answer now: the public domains are used. It is asked again every minute.') : _('Saved. It is used when the switch above is on.');
                 this.wkLine.style.color = !wk[1] ? '' : wk[2] == 'ok' ? '#2ea256' : on ? '#c60' : '';
                 let own = get('own')[1] || '';
                 if (document.activeElement !== this.domInput) this.domInput.value = own;
@@ -105,7 +105,8 @@ return baseclass.extend({
                 this.stateLine.style.color = '';
                 return L.resolveDefault(fs.exec(TG, args), null).then(res => {
                     let out = ((res && res.stdout) || '').trim();
-                    if (/^ERROR/.test(out)) ui.addNotification(null, E('p', { }, out));
+                    if (/does not answer to the key/.test(out)) ui.addNotification(null, E('p', { }, _('The Worker at this address does not answer to the key of this router. Open the Worker in Cloudflare, press Edit code, replace all of its code with the one from the button "Copy the code of the Worker", press Deploy, then save the address again.')));
+                    else if (/^ERROR/.test(out)) ui.addNotification(null, E('p', { }, out));
                     return this.refresh();
                 });
             },
@@ -129,10 +130,21 @@ return baseclass.extend({
                 this.wkInput = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'placeholder': 'https://name.account.workers.dev', 'style': 'max-width: 28em;' });
                 this.wkLine = E('span', { 'style': 'font-weight: bold;' }, '');
                 this.codeArea = E('textarea', { 'readonly': true, 'rows': 12, 'wrap': 'off', 'style': 'width:100% !important; font-family: monospace; display: none; margin-top: .5em;' });
-                this.btn_code = mk(_('Show the code of the Worker'), tools.BTN.action, () => L.resolveDefault(fs.exec(TG, [ 'workercode' ]), null).then(res => {
-                    this.codeArea.value = (res && res.stdout) || '';
+                this.copyLine = E('span', { 'style': 'font-weight: bold;' }, '');
+                this.btn_code = mk(_('Copy the code of the Worker'), tools.BTN.action, () => L.resolveDefault(fs.exec(TG, [ 'workercode' ]), null).then(res => {
+                    let code = (res && res.stdout) || '', ok = false;
+                    this.codeArea.value = code;
                     this.codeArea.style.display = '';
                     if (this.codeArea.select) { this.codeArea.focus(); this.codeArea.select(); }
+                    let done = good => {
+                        this.copyLine.textContent = good ? _('Copied. Paste it into the editor of the Worker.') : _('Not copied by the browser: the code is selected below, press Ctrl+C.');
+                        this.copyLine.style.color = good ? '#2ea256' : '#c60';
+                    };
+                    try { ok = code && typeof(document) == 'object' && document.execCommand && document.execCommand('copy'); } catch (e) { ok = false; }
+                    if (ok) return done(true);
+                    if (code && typeof(navigator) == 'object' && navigator.clipboard && navigator.clipboard.writeText)
+                        return navigator.clipboard.writeText(code).then(() => done(true), () => done(false));
+                    done(false);
                 }));
                 this.btn_wk = mk(_('Save'), tools.BTN.action, () => this.act([ 'worker', (this.wkInput.value || '').trim() || '-' ]));
                 this.show(data.tg);
@@ -152,16 +164,16 @@ return baseclass.extend({
                         tools.btnRow(E('span', { }, _('My domain:')), this.domInput, this.btn_dom, this.listLine),
                     ]),
                     E('div', { 'class': 'cbi-section fade-in' }, [
-                        E('h3', { }, [ _('My Worker: t.me and the web version'), ' ',
-                            tools.tip(_('A browser goes to t.me, telegram.org and web.telegram.org over HTTPS to the blocked addresses, and the entry used for the apps does not carry that. A Cloudflare Worker is a small free program in your own Cloudflare account that opens a connection to Telegram for the router. The code below lets through only the networks and the sites of Telegram and only requests that carry the key of this router, so nobody else can use it. The address of the Worker is kept on the router only.')) ]),
+                        E('h3', { }, [ _('My Worker'), ' ',
+                            tools.tip(_('A Cloudflare Worker is a small free program in your own Cloudflare account that opens a connection to Telegram for the router. With its address in the field below Telegram of every device goes through it and not through the public domains, which are shared by many people; t.me, telegram.org and the web version open in a browser as well. With the field empty, or when the Worker does not answer, the public domains are used. The code lets through only the networks and the sites of Telegram and only requests that carry the key of this router, so nobody else can use it. The address of the Worker is kept on the router only.')) ]),
                         E('ol', { 'style': 'margin: .4em 0 .6em 1.4em;' }, [
                             E('li', { }, _('Open dash.cloudflare.com and create a free account (or sign in).')),
                             E('li', { }, _('Choose Compute - Workers & Pages, then Create application - Start with Hello World! - Deploy.')),
-                            E('li', { }, _('Press Edit code, delete everything on the left and paste the code shown by the button below.')),
+                            E('li', { }, _('Press the button "Copy the code of the Worker" below, then in Cloudflare press Edit code, delete everything on the left and paste.')),
                             E('li', { }, _('Press Deploy and copy the address of the Worker (name.account.workers.dev).')),
                             E('li', { }, _('Paste the address into the field below and press Save.')),
                         ]),
-                        tools.btnRow(this.btn_code),
+                        tools.btnRow(this.btn_code, this.copyLine),
                         this.codeArea,
                         E('div', { 'style': 'margin-top: .8em;' }, [ tools.btnRow(E('span', { }, _('Address of my Worker:')), this.wkInput, this.btn_wk, this.wkLine) ]),
                     ]),

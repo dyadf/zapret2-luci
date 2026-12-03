@@ -1218,7 +1218,11 @@ without a key (any data center answers it, so it teaches nothing) goes to the da
 range of the address; outside those ranges it is refused unless the app names its data center. A learned address is kept for 30 days and then
 learned again; `tg.sh relearn` forgets all of them.
 
-A Worker of one's own (optional). A browser reaches `t.me`, `telegram.org` and `web.telegram.org` over HTTPS at
+A Worker of one's own (optional). With its address set the apps go through it instead of the public domains: the
+relay asks the Worker for a TCP connection to the address of the data center and passes the bytes. When the Worker
+does not answer twice in a row for a connection, or at the minute check, the public domains are used. A connection
+that is used to learn the data center of an address always goes through the public domains: only the WebSocket
+entry says `-404`, a data center reached over plain TCP stays silent. A browser reaches `t.me`, `telegram.org` and `web.telegram.org` over HTTPS at
 the blocked addresses, which the entry of the web clients does not carry. `tg.sh workercode` prints the code of a
 Cloudflare Worker (`tg-worker.js`) with the key of this router in it (`/etc/zapret2-luci/tg.wkey`, made on the
 router, readable by root): the Worker answers only to that key, opens a TCP connection to the networks and the

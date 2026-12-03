@@ -69,10 +69,11 @@ tg_wk_probe()
 tg_wk_run()
 {
 	local h ip
-	rm -f $TG_WKRUN
 	h=$( head -n 1 $TG_WK 2>/dev/null )
-	tg_valid "$h" || return 1
-	ip=$( tg_wk_probe "$h" "$( tg_wkey )" ) || return 1
+	tg_valid "$h" || { rm -f $TG_WKRUN; return 1; }
+	ip=$( tg_wk_probe "$h" "$( tg_wkey )" ) || ip=$( tg_wk_probe "$h" "$( tg_wkey )" ) || { rm -f $TG_WKRUN; return 1; }
+	[ "$( cat $TG_WKRUN 2>/dev/null )" = "$h $ip $( tg_wkey )" ] && return 0
+	[ -s $TG_WKRUN ] && [ "$( cut -d' ' -f1,3 $TG_WKRUN )" = "$h $( tg_wkey )" ] && return 0
 	( umask 077; echo "$h $ip $( tg_wkey )" > $TG_WKRUN )
 }
 
@@ -168,11 +169,11 @@ tg_up_build()
 tg_up_fresh()
 {
 	local m
-	[ -s $TG_UP ] || return 1
+	[ -s $TG_UP ] || { [ -f $TG_UP ] && [ -s $TG_WKRUN ]; } || return 1
 	m=$( date -r $TG_UP +%s 2>/dev/null )
 	case "$m" in ''|*[!0-9]*) return 1 ;; esac
 	[ $(( $( tg_now ) - m )) -lt $TG_UP_AGE ] || return 1
-	if [ -s $TG_STAT ] && ! grep -q '^up [^ ]* [0-9]* 0$' $TG_STAT; then return 1; fi
+	if [ -s $TG_UP ] && [ -s $TG_STAT ] && ! grep -q '^up [^ ]* [0-9]* 0$' $TG_STAT; then return 1; fi
 	return 0
 }
 
@@ -280,7 +281,7 @@ tg_stop()
 tg_start()
 {
 	local args="$TG_LISTEN P=$TG_UPORT" d ip
-	if [ -s $TG_WK ] && { [ -s $TG_WKRUN ] || tg_wk_run; }; then args="$args Wf=$TG_WKRUN"; fi
+	if [ -s $TG_WK ] && tg_wk_run; then args="$args Wf=$TG_WKRUN"; fi
 	while read -r d ip; do [ -n "$ip" ] && args="$args D=$d@$ip"; done < $TG_UP
 	if tg_alive && [ "$( sed 's/@[0-9.,]*//g' $TG_ARGS 2>/dev/null )" = "$( echo "$args" | sed 's/@[0-9.,]*//g' )" ]; then return 0; fi
 	tg_stop
@@ -311,12 +312,15 @@ tg_apply()
 	fi
 	if [ "$1" = force ] || ! tg_up_fresh; then
 		if ! tg_up_build; then
-			if [ ! -s $TG_UP ]; then
+			if [ ! -s $TG_UP ] && [ -s $TG_WK ] && tg_wk_run; then
+				: > $TG_UP
+			elif [ ! -s $TG_UP ]; then
 				tg_nft_ok && zap_log "Telegram: no Cloudflare domain answers, the relay is stopped until one does"
 				tg_nft_down; tg_stop; rmdir $TG_LOCK 2>/dev/null
 				echo "no domain answers"; return 1
+			else
+				touch $TG_UP
 			fi
-			touch $TG_UP
 		fi
 	fi
 	tg_nft_ok && tg_alive && was=1
@@ -336,7 +340,7 @@ tg_apply()
 	rm -f /tmp/zapret2.d/tg.err
 	[ $was = 0 ] && zap_log "Telegram: the relay through Cloudflare runs ($( awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $1 }' $TG_UP ))"
 	rmdir $TG_LOCK 2>/dev/null
-	echo "on, $( grep -c . $TG_UP ) domain(s)"
+	echo "on, $( grep -c . $TG_UP ) domain(s)$( [ -s $TG_WKRUN ] && echo ', the Worker' )"
 	return 0
 }
 
