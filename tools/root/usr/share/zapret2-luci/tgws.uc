@@ -21,11 +21,11 @@ function listen(port) {
 for (let i = 1; i < length(ARGV); i++) {
 	let m = match(ARGV[i], /^([LH])([0-9]+)=([0-9]+)$/);
 	if (m) { let l = listen(+m[2]); if (l) push(listeners, { s: l, dc: +m[3], pool: null }); continue; }
-	m = match(ARGV[i], /^U([0-9]+)-([0-9]+)$/);
+	m = match(ARGV[i], /^U([0-9]+)-([0-9]+)(=([0-9]+))?$/);
 	if (m) {
 		for (let p = +m[1]; p <= +m[2] && p < +m[1] + 256; p++) {
 			let l = listen(p);
-			if (l) { push(listeners, { s: l, dc: 0, pool: '' + p }); pool['' + p] = { dc: 0 }; }
+			if (l) { push(listeners, { s: l, dc: 0, pool: '' + p }); pool['' + p] = { dc: 0, hint: +(m[4] ?? 0) }; }
 		}
 		continue;
 	}
@@ -231,12 +231,13 @@ function decide(c, t, late) {
 	if (P.dc) { c.dc = P.dc; return start(c, t); }
 	if (length(c.craw) < 76 && !late) return;
 	if (length(c.craw) < 76 || key_zero(c.craw, c.inf.tag)) {
-		if (!idc) return nodc(c);
-		c.dc = idc;
+		c.dc = idc || P.hint;
+		if (!c.dc) return nodc(c);
 		return start(c, t);
 	}
 	c.cands = idc ? [ idc ] : [];
-	for (let d in ORDER) if (d != idc) push(c.cands, d);
+	if (P.hint && P.hint != idc) push(c.cands, P.hint);
+	for (let d in ORDER) if (d != idc && d != P.hint) push(c.cands, d);
 	c.trial = true; c.keep = c.craw; c.ci = 0; c.dc = c.cands[0];
 	return start(c, t);
 }

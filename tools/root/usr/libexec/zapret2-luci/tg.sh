@@ -22,11 +22,11 @@ TG_LIST_AGE=86400
 TG_UP_AGE=21600
 TG_MAXUP=4
 TG_NETS="149.154.160.0/20, 91.108.4.0/22, 91.108.8.0/22, 91.108.12.0/22, 91.108.16.0/22, 91.108.20.0/22, 91.108.56.0/22, 91.105.192.0/23, 95.161.64.0/20, 185.76.151.0/24"
-TG_LISTEN="L18481=1 L18482=2 L18483=3 L18484=4 L18485=5 L18486=203 H18480=0 U18700-18731"
+TG_LISTEN="L18481=1 L18482=2 L18483=3 L18484=4 L18485=5 L18486=203 H18480=0 H18491=1 H18492=2 H18493=3 H18494=4 H18495=5 U18700-18707 U18710-18717=1 U18720-18727=2 U18730-18737=3 U18740-18747=4 U18750-18757=5"
 TG_POOL=/tmp/zapret2.d/tg.pool
 TG_LEARNED=/etc/zapret2-luci/tg.learned
 TG_POOL0=18700
-TG_POOLN=32
+TG_POOLN=8
 TG_LEARN_AGE=2592000
 [ -f /etc/zapret2-luci/tg.test ] && . /etc/zapret2-luci/tg.test
 
@@ -144,6 +144,16 @@ tg_up_fresh()
 tg_nft_ok() { nft list chain inet $TG_T luci_tgudp >/dev/null 2>&1; }
 tg_nft_down() { nft delete table inet $TG_T 2>/dev/null; return 0; }
 tg_dcport() { case "$1" in 1|2|3|4|5) echo $(( 18480 + $1 )) ;; 203) echo 18486 ;; esac; }
+tg_hint()
+{
+	echo "$1" | awk -F. '{
+		h = 0
+		if ($1 == 149 && $2 == 154) {
+			if ($3 >= 160 && $3 <= 163) h = 2; else if ($3 >= 164 && $3 <= 166) h = 4; else if ($3 == 167) h = 2
+			else if ($3 == 171) h = 5; else if ($3 == 175) h = ($4 < 100) ? 1 : 3
+		} else if ($1 == 91 && $2 == 108 && $3 >= 56 && $3 <= 59) h = 5
+		print h }'
+}
 tg_ip() { echo "$1" | grep -qE '^[0-9]{1,3}(\.[0-9]{1,3}){3}$'; }
 tg_tgl()
 {
@@ -159,7 +169,7 @@ tg_tgl()
 
 tg_learn()
 {
-	local port dc ip n
+	local port dc ip n h
 	tg_nft_ok && tg_alive || return 0
 	[ -s $TG_STAT ] && [ -s $TG_POOL ] && awk '$1 == "learn" { print $2, $3 }' $TG_STAT | while read -r port dc; do
 		ip=$( awk -v P="$port" '$2 == P && $3 == "" { print $1 }' $TG_POOL )
@@ -174,10 +184,11 @@ tg_learn()
 	nft list set inet $TG_T tgunk 2>/dev/null | tr ',{' '\n\n' | sed -n -E 's/^[^0-9]*([0-9]+(\.[0-9]+){3}).*/\1/p' | while read -r ip; do
 		grep -q "^$ip " $TG_LEARNED 2>/dev/null && continue
 		grep -q "^$ip " $TG_POOL 2>/dev/null && continue
-		n=$( grep -c . $TG_POOL 2>/dev/null ); n=${n:-0}
-		[ "$n" -lt $TG_POOLN ] || break
-		echo "$ip $(( TG_POOL0 + n ))" >> $TG_POOL
-		nft add element inet $TG_T tgl "{ $ip : $(( TG_POOL0 + n )) }" 2>/dev/null
+		h=$( tg_hint "$ip" )
+		n=$( awk -v L=$(( TG_POOL0 + h * 10 )) '$2 >= L && $2 < L + 10 { n++ } END { print n + 0 }' $TG_POOL 2>/dev/null ); n=${n:-0}
+		[ "$n" -lt $TG_POOLN ] || continue
+		echo "$ip $(( TG_POOL0 + h * 10 + n ))" >> $TG_POOL
+		nft add element inet $TG_T tgl "{ $ip : $(( TG_POOL0 + h * 10 + n )) }" 2>/dev/null
 	done
 	return 0
 }
@@ -204,7 +215,8 @@ tg_nft_up()
 		chain luci_tgdc {
 			meta nfproto ipv4 meta l4proto tcp redirect to :ip daddr map { 149.154.175.50-149.154.175.59 : 18481, 149.154.167.41-149.154.167.51 : 18482, 95.161.76.100 : 18482, 149.154.175.100 : 18483, 149.154.167.91-149.154.167.92 : 18484, 149.154.171.5 : 18485, 91.108.56.100-91.108.56.200 : 18485, 91.105.192.100 : 18486 }
 			meta nfproto ipv4 meta l4proto tcp redirect to :ip daddr map @tgl
-			update @tgunk { ip daddr } meta nfproto ipv4 meta l4proto tcp redirect to :18480
+			update @tgunk { ip daddr } meta nfproto ipv4 meta l4proto tcp redirect to :ip daddr map { 149.154.160.0-149.154.163.255 : 18492, 149.154.164.0-149.154.166.255 : 18494, 149.154.167.0-149.154.167.255 : 18492, 149.154.171.0-149.154.171.255 : 18495, 149.154.175.0-149.154.175.99 : 18491, 149.154.175.101-149.154.175.255 : 18493, 91.108.56.0-91.108.59.255 : 18495 }
+			meta nfproto ipv4 meta l4proto tcp redirect to :18480
 		}
 		set tgudp {
 			type ipv4_addr . inet_service
@@ -234,7 +246,7 @@ tg_start()
 {
 	local args="$TG_LISTEN P=$TG_UPORT" d ip
 	while read -r d ip; do [ -n "$ip" ] && args="$args D=$d@$ip"; done < $TG_UP
-	if tg_alive && [ "$( cat $TG_ARGS 2>/dev/null )" = "$args" ]; then return 0; fi
+	if tg_alive && [ "$( sed 's/@[0-9.,]*//g' $TG_ARGS 2>/dev/null )" = "$( echo "$args" | sed 's/@[0-9.,]*//g' )" ]; then return 0; fi
 	tg_stop
 	echo "$args" > $TG_ARGS
 	start-stop-daemon -S -b -m -p $TG_PID -x /usr/bin/ucode -- "$TG_UC" $TG_STAT $args

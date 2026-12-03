@@ -1207,13 +1207,15 @@ upgrade for `kws2`); the first four through which Telegram answers are used. Whe
 removed, so that devices are not sent into a relay that cannot reach Telegram.
 
 Addresses that are not in the table are learned. An address called through the common port is noted in the set
-`tgunk`; the minute step gives it a port of its own (map `tgl`, 32 ports). On such a port the relay looks at the
+`tgunk`; the minute step gives it a port of its own (map `tgl`; eight ports per usual data center of a range and
+eight for the rest). On such a port the relay looks at the
 first packet after the 64 bytes: a connection that carries a key (the `auth_key_id` is not zero) is sent to the
 data centers in turn. A data center that does not know the key closes the WebSocket with the reason `-404`; the
 relay then repeats the same bytes to the next one, and the app sees none of it. The data center that answers
 with data is the one of the address: the relay uses it at once, the minute step writes it to
 `/etc/zapret2-luci/tg.learned` and moves the address to the port of that data center. Until then a connection
-without a key from an app that names no data center is refused. A learned address is kept for 30 days and then
+without a key (any data center answers it, so it teaches nothing) goes to the data center that is usual for the
+range of the address; outside those ranges it is refused unless the app names its data center. A learned address is kept for 30 days and then
 learned again; `tg.sh relearn` forgets all of them.
 
 `tg.sh status|on|off|domain|check|relearn|tick`. The minute step calls `tick`: a relay that died or a table that was

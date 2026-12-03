@@ -3281,15 +3281,20 @@ check "telegram: for real - the bytes of a Telegram connection go through the re
 check "telegram: the data center is the one the app wrote into its first packet, whatever address it called; a packet that names none goes by the address" "[ '$TG2' = 'dc2: same' ] && [ '$TG7' = 'dc2: same' ] && [ '$TG3' = 'dc4: same' ] && [ '$TG6' = 'dc3: same' ]"
 check "telegram: what is not the Telegram protocol (a TLS hello) or names no data center is refused, and the status counts it" "[ '$TG4' = closed ] && [ '$TG5' = closed ] && awk -F'|' ' \$1 ==\"stat\" { exit !(\$3 == 5 && \$5 == 2) }' /tmp/tg-st.log"
 nft add element inet zapret2_luci_tg tgunk '{ 203.0.113.9 }'; $TGS tick >/dev/null 2>&1
-TGPL=$($TGS status | grep -c '^pool|203.0.113.9|18700$'); TGM1=$(nft list map inet zapret2_luci_tg tgl | grep -c '203.0.113.9 : 18700')
+TGPL=$($TGS status | grep -c '^pool|203.0.113.9|18700$'); TGM1=$(nft list map inet zapret2_luci_tg tgl | grep -c '203.0.113.9 : 18700'); nft add element inet zapret2_luci_tg tgunk '{ 149.154.167.250 }'; $TGS tick >/dev/null 2>&1; TGH=$($TGS status | grep -c '^pool|149.154.167.250|18720$')
 TL3=$(ucode /tmp/tgc.uc 18700 f8442a15cfe4940a2319085407c28e82fab375b94f14465406dddc56cde754d346f79eebe5f2a7f936546c808a1a00353404d893d614171343c37dbd786d49ba362207c4ab5cfd680d781517531555e44e3d7ac58de6a9d0ab13a6aca5b10b2b5a '' 0 2>&1)
 TL1=$(ucode /tmp/tgc.uc 18700 5ef4bb35e876e60c47fd18da1504bc1e268938e75728a7ad8f1d01794d5951fd7d3249a269c74d12670d5895958202d6f2d0557277b295a73fca896e8de7479bed1ed0a26c594836c001a905aa83ba6c7838d2baf6f123bcd7081861340ed61bd1 RIGHTDC=4 110 2>&1)
 TL2=$(ucode /tmp/tgc.uc 18700 f8442a15cfe4940a2319085407c28e82fab375b94f14465406dddc56cde754d346f79eebe5f2a7f936546c808a1a00353404d893d614171343c37dbd786d49ba362207c4ab5cfd680d781517531555e44e3d7ac58de6a9d0ab13a6aca5b10b2b5a '' 101 2>&1)
 TL4=$(ucode /tmp/tgc.uc 18701 5ef4bb35e876e60c47fd18da1504bc1e268938e75728a7ad8f1d01794d5951fd7d3249a269c74d12670d5895958202d6f2d0557277b295a73fca896e8de7479bed1ed0a26c594836c001a905aa83ba6c7838d2baf6f123bcd7081861340ed61bd1 RIGHTDC=9 0 2>&1)
+TL5=$(ucode /tmp/tgc.uc 18720 f8442a15cfe4940a2319085407c28e82fab375b94f14465406dddc56cde754d346f79eebe5f2a7f936546c808a1a00353404d893d614171343c37dbd786d49ba362207c4ab5cfd680d781517531555e44e3d7ac58de6a9d0ab13a6aca5b10b2b5a '' 101 2>&1)
+TL6=$(ucode /tmp/tgc.uc 18720 5ef4bb35e876e60c47fd18da1504bc1e268938e75728a7ad8f1d01794d5951fd7d3249a269c74d12670d5895958202d6f2d0557277b295a73fca896e8de7479bed1ed0a26c594836c001a905aa83ba6c7838d2baf6f123bcd7081861340ed61bd1 RIGHTDC=4 110 2>&1)
+TL7=$(ucode /tmp/tgc.uc 18720 f8442a15cfe4940a2319085407c28e82fab375b94f14465406dddc56cde754d346f79eebe5f2a7f936546c808a1a00353404d893d614171343c37dbd786d49ba362207c4ab5cfd680d781517531555e44e3d7ac58de6a9d0ab13a6aca5b10b2b5a '' 101 2>&1)
 sleep 6; $TGS tick >/dev/null 2>&1; $TGS status > /tmp/tg-st2.log 2>&1
 echo "    an address not in the table: its own port $TGPL (map $TGM1); a new key before anything is known: '$TL3'; a key Telegram knows only in DC4: '$TL1'; a new key after that: '$TL2'; a key no data center knows: '$TL4'; $(grep -E '^(tr|learned)' /tmp/tg-st2.log | tr '\n' ' ')"
 check "telegram: an address that is not in the table gets a port of its own at the minute step" "[ $TGPL = 1 ] && [ $TGM1 = 1 ]"
-check "telegram: for such an address the relay asks the data centers in turn with the connection of an app that has a key - the one that does not answer 'no such key' is the right one, the app sees only its answer" "[ '$TL1' = 'dc4: same' ] && grep -qE '^tr\|[1-9][0-9]*\|1$' /tmp/tg-st2.log"
+check "telegram: for such an address the relay asks the data centers in turn with the connection of an app that has a key - the one that does not answer 'no such key' is the right one, the app sees only its answer" "[ '$TL1' = 'dc4: same' ] && grep -qE '^tr\|[1-9][0-9]*\|2$' /tmp/tg-st2.log"
+echo "    an address of a range whose data center is usual: port of that range $TGH; a new key before learning: '$TL5'; a key known only in DC4: '$TL6'; a new key after: '$TL7'"
+check "telegram: an address of a range with a usual data center goes there until it is learned (an app that makes a new key is not left waiting), and the answers of Telegram correct it" "[ $TGH = 1 ] && [ '$TL5' = 'dc2: same' ] && [ '$TL6' = 'dc4: same' ] && [ '$TL7' = 'dc4: same' ]"
 check "telegram: until the data center of an address is known a connection without a key is refused, afterwards it goes to the learned one; a key no data center knows ends closed" "[ '$TL3' = closed ] && [ '$TL2' = 'dc4: same' ] && [ '$TL4' = closed ]"
 check "telegram: the learned address is kept in /etc and goes into the table with the port of its data center" "grep -q '^203.0.113.9 4 ' /etc/zapret2-luci/tg.learned && grep -q '^learned|203.0.113.9|4$' /tmp/tg-st2.log && nft list map inet zapret2_luci_tg tgl | grep -q '203.0.113.9 : 18484'"
 TGP=$(cat /tmp/zapret2.d/tg.pid); $TGS tick >/dev/null 2>&1
@@ -3297,6 +3302,8 @@ check "telegram: the status says why connections were refused, how long the open
 check "telegram: the minute step leaves a running relay alone" "[ \"\$(cat /tmp/zapret2.d/tg.pid)\" = '$TGP' ]"
 kill $TGP; nft delete table inet zapret2_luci_tg; sleep 1; $TGS tick >/dev/null 2>&1
 check "telegram: a relay that died and a table that was removed are put back by the minute step" "$TGS status | grep -q '^relay|running$' && nft list chain inet zapret2_luci_tg luci_tgnat && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" != '$TGP' ]"
+TGP2=$(cat /tmp/zapret2.d/tg.pid); sed -i 's/127.0.0.1$/127.0.0.2/' /tmp/zapret2.d/tg.up; $TGS tick >/dev/null 2>&1
+check "telegram: another address of the same domains does not restart the relay" "[ \"\$(cat /tmp/zapret2.d/tg.pid)\" = '$TGP2' ]"
 check "telegram: after a restart of the relay the learned address is in the table again" "nft list map inet zapret2_luci_tg tgl | grep -q '203.0.113.9 : 18484'"
 $TGS domain 'x;id' > /tmp/tg-d0.log 2>&1; rc0=$?
 $TGS domain tgbad.test > /tmp/tg-d1.log 2>&1
