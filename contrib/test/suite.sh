@@ -3297,7 +3297,7 @@ check "telegram: an address of a range with a usual data center goes there until
 check "telegram: until the data center of an address is known a connection without a key is refused, afterwards it goes to the learned one; a key no data center knows ends closed" "[ '$TL3' = closed ] && [ '$TL2' = 'dc4: same' ] && [ '$TL4' = closed ]"
 check "telegram: the learned address is kept in /etc and goes into the table with the port of its data center" "grep -q '^203.0.113.9 4 ' /etc/zapret2-luci/tg.learned && grep -q '^learned|203.0.113.9|4$' /tmp/tg-st2.log && nft list map inet zapret2_luci_tg tgl | grep -q '203.0.113.9 : 18484'"
 TGP=$(cat /tmp/zapret2.d/tg.pid); $TGS tick >/dev/null 2>&1
-check "telegram: the status says why connections were refused, how long the opening took, and has a counter of UDP to the networks of Telegram" "grep -q '^why|0|1|0|0|0|1$' /tmp/tg-st.log && grep -qE '^hs\|5\|[0-9]+\|[0-9]+\|0$' /tmp/tg-st.log && grep -q '^udp|0|0$' /tmp/tg-st.log"
+check "telegram: the status says why connections were refused, how long the opening took" "grep -q '^why|0|1|0|0|0|1$' /tmp/tg-st.log && grep -qE '^hs\|5\|[0-9]+\|[0-9]+\|0$' /tmp/tg-st.log"
 check "telegram: the minute step leaves a running relay alone" "[ \"\$(cat /tmp/zapret2.d/tg.pid)\" = '$TGP' ]"
 kill $TGP; nft delete table inet zapret2_luci_tg; sleep 1; $TGS tick >/dev/null 2>&1
 check "telegram: a relay that died and a table that was removed are put back by the minute step" "$TGS status | grep -q '^relay|running$' && nft list chain inet zapret2_luci_tg luci_tgnat && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" != '$TGP' ]"
@@ -3320,36 +3320,14 @@ check "telegram: a Worker is taken only when it answers to the key of this route
 check "telegram: with a Worker a TLS connection of a browser to an address of Telegram is carried to the site named in it, unchanged" "[ '$TW1' = 'raw:t.me:443: same' ] && grep -q '^raw|1|' /tmp/tg-st3.log"
 check "telegram: with a Worker the apps go through it too, straight to the address of their data center, and not through the public domains" "[ '$TW2' = 'raw:149.154.167.51:443: same' ] && grep -q '^raw|1|[1-9]' /tmp/tg-st3.log"
 check "telegram: with a Worker the data center of an address is still found through the public domains (only there a wrong data center says 'no such key')" "[ '$TW3' = 'dc4: same' ] && grep -qE '^tr\|[1-9]' /tmp/tg-st3.log"
-cat > /tmp/tgu.uc <<'TGUEOF'
-import * as socket from 'socket';
-let s = socket.create(socket.AF_INET, socket.SOCK_DGRAM, 0);
-function hex(d) { let o = ''; for (let i = 0; i < length(d); i++) o += sprintf('%02x', ord(d, i)); return o; }
-let out = [];
-for (let p in [ 'hello', 'again' ]) {
-	s.send(p, 0, { address: '127.0.0.1', port: 18790 });
-	let r = socket.poll(5000, [ s, socket.POLLIN ]);
-	if (!r || !r[0] || !r[0][1]) { push(out, 'none'); continue; }
-	let from = {}, d = s.recv(2048, 0, from);
-	push(out, d + '@' + from.address + ':' + from.port);
-}
-print(join(' ', out));
-TGUEOF
-printf '%s\n' 'TG_TURNSRV=127.0.0.1:3479' 'TG_UDPDEF=127.0.0.60:1400' 'TG_CHECKPEERS=127.0.0.60:1400,127.0.0.61:598,127.0.0.9:1400' >> /etc/zapret2-luci/tg.test
-$TGS calls on >/dev/null 2>&1; sleep 1
-TGN1=$(nft list chain inet zapret2_luci_tg luci_tgtp 2>/dev/null | grep -c 'meta l4proto udp counter.*tproxy ip to 127.0.0.1:18790'); TGR1=$(ip rule list | grep -c 'lookup 251'); TCR=$(ls -ln /tmp/zapret2.d/tg.turn 2>/dev/null | cut -c1-10)
-TU1=$(ucode /tmp/tgu.uc 2>&1); sleep 4; $TGS status > /tmp/tg-st4.log 2>&1
-$TGS turncheck > /tmp/tg-tc.log 2>&1
-$TGS calls off >/dev/null 2>&1; TGN0=$(nft list chain inet zapret2_luci_tg luci_tgtp 2>/dev/null | grep -c tproxy); TGR0=$(ip rule list | grep -c 'lookup 251'); TUP0=$(pgrep -f 'tgturn.u[c]' | wc -l)
-echo "    calls on: UDP rule $TGN1, routing rule $TGR1, credentials file $TCR; a datagram and one more through TURN: '$TU1'; calls off: rule $TGN0, routing rule $TGR0, process $TUP0; $(grep -E '^(calls|ustat|uflow)' /tmp/tg-st4.log | tr '\n' ' ')"
-sed 's/^/    /' /tmp/tg-tc.log
-check "telegram calls: with the switch on the Worker gives the credentials of the TURN service (kept readable by root only) and the UDP of the devices to the networks of Telegram is handed to the bridge with the address it was sent to; off - the rule, the routing rule and the process are gone" "[ $TGN1 = 1 ] && [ $TGR1 = 1 ] && [ '$TCR' = '-rw-------' ] && [ $TGN0 = 0 ] && [ $TGR0 = 0 ] && [ $TUP0 = 0 ] && grep -q '^calls|on|running|' /tmp/tg-st4.log"
-check "telegram calls: for real through a TURN server - the bridge allocates with the long-term credentials (401, realm, nonce, message integrity), asks a permission for the server, sends the datagram and gives the answer back to the device from the address it called" "[ '$TU1' = 'hello@127.0.0.60:1400 again@127.0.0.60:1400' ] && grep -qE '^ustat\|1\|1\|0\|2\|2\|' /tmp/tg-st4.log && grep -q '^uflow|.*|ready|127.0.0.1:[0-9]*|2|2|127.0.0.60=ok|' /tmp/tg-st4.log"
-check "telegram calls: the check of the TURN path reports per call server - an answer through the relay, a refused permission" "grep -q 'gave TURN credentials' /tmp/tg-tc.log && grep -q 'relay address 127.0.0.1:' /tmp/tg-tc.log && grep -q '127.0.0.60:1400 permission ok, answer 32 bytes type 0101' /tmp/tg-tc.log && grep -q '127.0.0.61:598 permission ok, answer' /tmp/tg-tc.log && grep -q '127.0.0.9:1400 permission denied' /tmp/tg-tc.log"
 TGC=$($TGS workercode); $TGS worker - >/dev/null 2>&1
 check "telegram: the code of the Worker is given with the key of the router in it; without a Worker nothing of it is left running" "echo \"\$TGC\" | grep -q 'const KEY = \\\"suitekey0123456789ab\\\";' && ! echo \"\$TGC\" | grep -q __KEY__ && ! $TGS status | grep -q '^worker|' && [ ! -e /tmp/zapret2.d/tg.wk ]"
+: > /etc/zapret2-luci/tg.calls; ip rule add fwmark 0x10000000/0x10000000 lookup 251 priority 9951; ip route replace local default dev lo table 251; : > /tmp/zapret2.d/tg.turn
+$TGS upgraded >/dev/null 2>&1
+check "telegram: an upgrade removes what the call bridge of older builds left (its switch file, routing rule and table, credentials)" "[ ! -e /etc/zapret2-luci/tg.calls ] && [ ! -e /tmp/zapret2.d/tg.turn ] && ! ip rule list | grep -q 'lookup 251' && [ -z \"\$(ip route show table 251 2>/dev/null)\" ]"
 $TGS off >/dev/null 2>&1
 check "telegram: off - no relay process, no table, no pid file" "! nft list table inet zapret2_luci_tg && ! pgrep -f 'tgws.u[c]' && [ ! -e /tmp/zapret2.d/tg.pid ] && [ ! -e /etc/zapret2-luci/tg.on ]"
-rm -f /etc/zapret2-luci/tg.test /etc/zapret2-luci/tg.list /etc/zapret2-luci/tg.learned /etc/zapret2-luci/tg.wkey /etc/zapret2-luci/tg.worker /etc/zapret2-luci/tg.calls /tmp/tgc.uc /tmp/tgu.uc /tmp/zapret2.d/tg.turn
+rm -f /etc/zapret2-luci/tg.test /etc/zapret2-luci/tg.list /etc/zapret2-luci/tg.learned /etc/zapret2-luci/tg.wkey /etc/zapret2-luci/tg.worker /tmp/tgc.uc
 }
 
 sec_27()

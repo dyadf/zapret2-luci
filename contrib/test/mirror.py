@@ -135,13 +135,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
             if (h[0] & 0x0f) > 2:
                 continue
-            port = q.get("p", [""])[0]
-            if port == "598":
-                if data.startswith(bytes([0xee] * 4)):
-                    data = data[4:]
-                first = False
-            elif port == "1400":
-                first = False
             if first:
                 data = tag + data
                 first = False
@@ -199,8 +192,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.unquote(self.path.split("?")[0])
-        if path == "/suitekey0123456789ab/turn":
-            return self._send(200, b"suiteuser suitepass\n", "text/plain")
         if path == "/suitekey0123456789ab":
             return self._wk()
         if path == "/apiws":
@@ -329,6 +320,4 @@ if __name__ == "__main__":
     print("latest = %s, releases = %d, assets = %s" %
           (LATEST["tag_name"], len(RELEASES), [a["name"] for a in LATEST["assets"]]))
     sys.stdout.flush()
-    import turn_stub
-    turn_stub.start()
     Server(("127.0.0.1", 8099), Handler).serve_forever()

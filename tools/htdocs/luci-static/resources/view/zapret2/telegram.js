@@ -77,10 +77,9 @@ return baseclass.extend({
                     let dcs = lines.filter(f => f[0] == 'dc').map(f => _('DC%s: %d').format(f[1], +f[2])).join(', ');
                     this.statBox.appendChild(E('div', { }, _('Connections: %d taken, %d opened, %d failed, %d not Telegram; open now: %d.').format(+st[1], +st[2], +st[3], +st[4], +st[7])));
                     this.statBox.appendChild(E('div', { }, _('Data: %s sent, %s received.').format(this.size(st[5]), this.size(st[6]))));
-                    let hs = get('hs'), why = get('why'), udp = get('udp');
+                    let hs = get('hs'), why = get('why');
                     if (+hs[1] > 0) this.statBox.appendChild(E('div', { }, _('Opening a connection: %d ms on average, %d ms the longest; tried again: %d.').format(+hs[2], +hs[3], +hs[4])));
                     if (why.length && +st[4] > 0) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('Not Telegram: no data %d, TLS %d, HTTP %d, another protocol %d, test data center %d, data center unknown %d.').format(+why[1], +why[2], +why[3], +why[4], +why[5], +why[6])));
-                    if (udp.length && +udp[1] > 0) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('UDP to Telegram (calls): %d packets sent, %d came back.').format(+udp[1], +udp[2])));
                     let nl = lines.filter(f => f[0] == 'learned').length, np = lines.filter(f => f[0] == 'pool').length;
                     if (nl || np) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('Addresses outside the table: %d learned, %d being learned; wrong data centers tried: %d.').format(nl, np, +(get('tr')[1] || 0))));
                     if (dcs) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('By data center: %s').format(dcs)));
@@ -109,11 +108,6 @@ return baseclass.extend({
                     : wok ? _('Connected (%d of %d): Telegram goes through it. Connections of the apps: %d, of browsers to the sites of Telegram: %d.').format(wok, wks.length, +(raw[2] || 0), +(raw[1] || 0))
                     : _('The Worker does not answer now: the public domains are used. It is asked again every minute.');
                 this.wkLine.style.color = !wks.length || !on ? '' : wok == wks.length ? '#2ea256' : '#c60';
-                let cl = get('calls'), us = get('ustat');
-                this.clear(this.callSeg);
-                this.callSeg.appendChild(tools.seg(this, cl[1] == 'on' ? 'on' : 'off', m => this.act([ 'calls', m ]), wks.length > 0));
-                this.callLine.textContent = cl[1] != 'on' ? '' : cl[2] == 'unavailable' ? _('Not available: the firewall of this router has no tproxy (the package kmod-nft-tproxy).') : cl[2] == 'noturn' ? _('The Worker gives no TURN credentials: add the secrets TURN_KEY_ID and TURN_KEY_SECRET to it (steps 6-7) and copy its code again.') + (cl[3] ? ' (' + cl[3] + ')' : '') : cl[2] != 'running' ? _('Waiting for the Worker.')
-                    : us.length ? _('Call connections: %d, through the TURN of Cloudflare: %d, failed: %d; packets sent: %d, received: %d.').format(+us[1], +us[2], +us[3], +us[4], +us[5]) : _('On. No call was seen yet.');
                 let own = get('own')[1] || '';
                 if (document.activeElement !== this.domInput) this.domInput.value = own;
                 let lst = get('list');
@@ -176,8 +170,6 @@ return baseclass.extend({
                         return navigator.clipboard.writeText(code).then(() => done(true), () => done(false));
                     done(false);
                 }));
-                this.callSeg = E('span', { });
-                this.callLine = E('span', { 'style': 'color:#888' }, '');
                 this.btn_wkadd = mk('+', tools.BTN.neutral, () => { this.wkDirty = true; this.wkRow(''); });
                 this.btn_wkadd.title = _('Add one more Worker');
                 this.btn_wk = mk(_('Save'), tools.BTN.action, () => {
@@ -209,15 +201,11 @@ return baseclass.extend({
                             E('li', { }, _('Choose Compute - Workers & Pages, then Create application - Start with Hello World! - Deploy.')),
                             E('li', { }, _('Press the button "Copy the code of the Worker" below, then in Cloudflare press Edit code, delete everything on the left and paste.')),
                             E('li', { }, _('Press Deploy and copy the address of the Worker (name.account.workers.dev).')),
-                            E('li', { }, _('For calls: in Cloudflare open Realtime - TURN Server, create a TURN key and keep its Key ID and API Token.')),
-                            E('li', { }, _('In the Worker open Settings - Variables and Secrets and add two secrets: TURN_KEY_ID (the Key ID) and TURN_KEY_SECRET (the API Token), then Deploy. The token stays in Cloudflare; the router gets only short-lived call credentials from the Worker.')),
                             E('li', { }, _('Paste the address into the field below and press Save. One more Worker (for example in another account, with the same code) is added with the + button, each in a line of its own: they are used in turn, and one that stops answering is left out.')),
                         ]),
                         tools.btnRow(this.btn_code, this.copyLine),
                         this.codeArea,
                         E('div', { 'style': 'margin-top: .8em;' }, [ E('div', { }, _('Addresses of my Workers:')), this.wkBox, tools.btnRow(this.btn_wkadd, this.btn_wk, this.wkLine) ]),
-                        E('div', { 'style': 'margin-top: .8em;' }, [ tools.btnRow(E('span', { }, [ _('Calls through Cloudflare TURN:'), ' ',
-                            tools.tip(_('Calls use UDP to the call servers of Telegram, which is blocked. With this switch the router passes the UDP of a call through the TURN service of Cloudflare in your account (steps 6-7): Cloudflare sends it on to the call server and the answers come back the same way. Up to 1000 GB a month are free at Cloudflare; a voice call takes about 20-30 MB an hour, a video call about 0.5 GB.')) ]), this.callSeg, this.callLine) ]),
                     ]),
                 ]);
             },

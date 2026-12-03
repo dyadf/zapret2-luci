@@ -2581,9 +2581,6 @@ msgstr "Открытие соединения: в среднем %d мс, сам
 msgid "Not Telegram: no data %d, TLS %d, HTTP %d, another protocol %d, test data center %d, data center unknown %d."
 msgstr "Не Telegram: без данных %d, TLS %d, HTTP %d, другой протокол %d, тестовый дата-центр %d, дата-центр неизвестен %d."
 
-msgid "UDP to Telegram (calls): %d packets sent, %d came back."
-msgstr "UDP к Telegram (звонки): отправлено пакетов %d, вернулось %d."
-
 msgid "Addresses outside the table: %d learned, %d being learned; wrong data centers tried: %d."
 msgstr "Адреса вне таблицы: выучено %d, изучается %d; перебрано неверных дата-центров: %d."
 
@@ -2613,21 +2610,6 @@ msgstr "Подключён (%d из %d): Telegram идёт через него. 
 
 msgid "The Worker does not answer now: the public domains are used. It is asked again every minute."
 msgstr "Worker сейчас не отвечает: используются общие домены. Попытка повторяется каждую минуту."
-
-msgid "Not available: the firewall of this router has no tproxy (the package kmod-nft-tproxy)."
-msgstr "Недоступно: в файрволе этого роутера нет tproxy (пакет kmod-nft-tproxy)."
-
-msgid "The Worker gives no TURN credentials: add the secrets TURN_KEY_ID and TURN_KEY_SECRET to it (steps 6-7) and copy its code again."
-msgstr "Worker не выдаёт данные для TURN: добавьте ему секреты TURN_KEY_ID и TURN_KEY_SECRET (шаги 6–7) и скопируйте его код ещё раз."
-
-msgid "Waiting for the Worker."
-msgstr "Ожидание Worker."
-
-msgid "Call connections: %d, through the TURN of Cloudflare: %d, failed: %d; packets sent: %d, received: %d."
-msgstr "Соединений звонков: %d, через TURN Cloudflare: %d, не удалось: %d; пакетов отправлено: %d, получено: %d."
-
-msgid "On. No call was seen yet."
-msgstr "Включено. Звонков пока не было."
 
 msgid "Only these domains are used."
 msgstr "Используются только эти домены."
@@ -2692,23 +2674,11 @@ msgstr "Нажмите ниже кнопку «Скопировать код Wor
 msgid "Press Deploy and copy the address of the Worker (name.account.workers.dev)."
 msgstr "Нажмите Deploy и скопируйте адрес Worker (имя.аккаунт.workers.dev)."
 
-msgid "For calls: in Cloudflare open Realtime - TURN Server, create a TURN key and keep its Key ID and API Token."
-msgstr "Для звонков: в Cloudflare откройте Realtime — TURN Server, создайте ключ TURN и сохраните его Key ID и API Token."
-
-msgid "In the Worker open Settings - Variables and Secrets and add two secrets: TURN_KEY_ID (the Key ID) and TURN_KEY_SECRET (the API Token), then Deploy. The token stays in Cloudflare; the router gets only short-lived call credentials from the Worker."
-msgstr "В Worker откройте Settings — Variables and Secrets и добавьте два секрета: TURN_KEY_ID (Key ID) и TURN_KEY_SECRET (API Token), затем Deploy. Токен остаётся в Cloudflare; роутер получает от Worker только кратковременные данные для звонков."
-
 msgid "Paste the address into the field below and press Save. One more Worker (for example in another account, with the same code) is added with the + button, each in a line of its own: they are used in turn, and one that stops answering is left out."
 msgstr "Вставьте адрес в поле ниже и нажмите «Сохранить». Ещё один Worker (например, в другом аккаунте, с тем же кодом) добавляется кнопкой «+», каждый в своей строке: они используются по очереди, а переставший отвечать пропускается."
 
 msgid "Addresses of my Workers:"
 msgstr "Адреса моих Worker:"
-
-msgid "Calls through Cloudflare TURN:"
-msgstr "Звонки через TURN Cloudflare:"
-
-msgid "Calls use UDP to the call servers of Telegram, which is blocked. With this switch the router passes the UDP of a call through the TURN service of Cloudflare in your account (steps 6-7): Cloudflare sends it on to the call server and the answers come back the same way. Up to 1000 GB a month are free at Cloudflare; a voice call takes about 20-30 MB an hour, a video call about 0.5 GB."
-msgstr "Звонки идут по UDP на серверы звонков Telegram, а он заблокирован. С этим переключателем роутер пересылает UDP звонка через сервис TURN Cloudflare в вашем аккаунте (шаги 6–7): Cloudflare передаёт его серверу звонков, ответы возвращаются тем же путём. У Cloudflare бесплатно до 1000 ГБ в месяц; голосовой звонок занимает около 20–30 МБ в час, видеозвонок — около 0,5 ГБ."
 
 msgid "Off: every device uses the cache."
 msgstr "Выключено: все устройства ходят в кэш."
