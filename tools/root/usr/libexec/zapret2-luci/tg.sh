@@ -198,8 +198,20 @@ tg_calls_gone()
 	rm -f /etc/zapret2-luci/tg.calls /tmp/zapret2.d/tgudp.pid /tmp/zapret2.d/tgudp.stat /tmp/zapret2.d/tgudp.args /tmp/zapret2.d/tg.turn /tmp/zapret2.d/tg.turnerr /tmp/zapret2.d/tg.tpno /tmp/zapret2.d/tg.tperr
 	return 0
 }
-tg_nft_ok() { nft list chain inet $TG_T luci_tgq >/dev/null 2>&1; }
-tg_nft_down() { nft delete table inet $TG_T 2>/dev/null; return 0; }
+tg_want_exact() { [ -s $TG_WKRUN ] && [ ! -f /tmp/zapret2.d/tg.noexact ]; }
+tg_rule() { ip rule list 2>/dev/null | grep -q 'fwmark 0x10000000/0x10000000 lookup 251'; }
+tg_nft_ok()
+{
+	nft list chain inet $TG_T luci_tgq >/dev/null 2>&1 || return 1
+	if tg_want_exact; then nft list chain inet $TG_T luci_tgtp >/dev/null 2>&1 && tg_rule; else ! nft list chain inet $TG_T luci_tgtp >/dev/null 2>&1; fi
+}
+tg_nft_down()
+{
+	nft delete table inet $TG_T 2>/dev/null
+	while ip rule del fwmark 0x10000000/0x10000000 lookup 251 2>/dev/null; do :; done
+	ip route flush table 251 2>/dev/null
+	return 0
+}
 tg_dcport() { case "$1" in 1|2|3|4|5) echo $(( 18480 + $1 )) ;; 203) echo 18486 ;; esac; }
 tg_hint()
 {
@@ -251,6 +263,8 @@ tg_learn()
 }
 tg_nft_up()
 {
+	local ex=0 jt="ip daddr @tg4 tcp dport { 80, 443, 5222 } counter jump luci_tgdc"
+	tg_want_exact && { ex=1; jt=; }
 	nft -f - <<-EOF
 	table inet $TG_T
 	delete table inet $TG_T
@@ -283,15 +297,26 @@ tg_nft_up()
 		}
 		chain luci_tgnat {
 			type nat hook prerouting priority -110; policy accept;
-			ip daddr @tg4 tcp dport { 80, 443, 5222 } counter jump luci_tgdc
+			$jt
 			ip daddr @wks4 ip daddr != 198.18.0.0/15 tcp dport 443 counter redirect to :18487
 		}
+$( [ $ex = 1 ] && printf '\t\tchain luci_tgtp {\n\t\t\ttype filter hook prerouting priority -150; policy accept;\n\t\t\tip daddr @tg4 tcp dport { 80, 443, 5222 } counter meta mark set meta mark or 0x10000000 tproxy ip to 127.0.0.1:18488 accept\n\t\t}\n' )
 		chain luci_tgq {
 			type filter hook forward priority -5; policy accept;
 			ip daddr @wks4 ip daddr != 198.18.0.0/15 udp dport 443 counter reject
 		}
 	}
 	EOF
+	[ $? = 0 ] || return 1
+	if [ $ex = 1 ]; then
+		tg_rule || ip rule add fwmark 0x10000000/0x10000000 lookup 251 priority 9951 2>/dev/null
+		ip route replace local default dev lo table 251 2>/dev/null
+		tg_rule || return 1
+	else
+		while ip rule del fwmark 0x10000000/0x10000000 lookup 251 2>/dev/null; do :; done
+		ip route flush table 251 2>/dev/null
+	fi
+	return 0
 }
 
 tg_stop()
@@ -302,7 +327,7 @@ tg_stop()
 
 tg_start()
 {
-	local args="$TG_LISTEN P=$TG_UPORT" d ip
+	local args="$TG_LISTEN X18488 Lf=$TG_LEARNED P=$TG_UPORT" d ip
 	if [ -s $TG_WK ] && tg_wk_run; then args="$args Wf=$TG_WKRUN"; fi
 	while read -r d ip; do [ -n "$ip" ] && args="$args D=$d@$ip"; done < $TG_UP
 	if tg_alive && [ "$( sed 's/@[0-9.,]*//g' $TG_ARGS 2>/dev/null )" = "$( echo "$args" | sed 's/@[0-9.,]*//g' )" ]; then return 0; fi
@@ -378,7 +403,11 @@ tg_apply()
 		echo "the relay did not start"; return 1
 	fi
 	if ! tg_nft_ok; then
-		if ! tg_nft_up 2>/tmp/zapret2.d/tg.err; then
+		if ! tg_nft_up 2>/tmp/zapret2.d/tg.err && tg_want_exact; then
+			zap_log "Telegram: the firewall cannot hand the connections over with their addresses (tproxy): $( head -n 1 /tmp/zapret2.d/tg.err ) - the relay works by ports"
+			: > /tmp/zapret2.d/tg.noexact
+		fi
+		if ! tg_nft_ok && ! tg_nft_up 2>/tmp/zapret2.d/tg.err; then
 			tg_stop; rmdir $TG_LOCK 2>/dev/null
 			zap_log "Telegram: the firewall table was not accepted: $( head -n 1 /tmp/zapret2.d/tg.err )"
 			echo "nft error"; return 1
@@ -405,6 +434,7 @@ tg_status()
 		echo "nft|missing"
 	fi
 	echo "own|$( tg_own | tr '\n' ',' | sed 's/,$//' )"
+	echo "mode|$( nft list chain inet $TG_T luci_tgtp >/dev/null 2>&1 && echo exact || echo ports )"
 	for s in $( tg_wk_hosts ); do echo "worker|$s|$( grep -q "^$s " $TG_WKRUN 2>/dev/null && echo ok || echo down )"; done
 	s=$( sed -n '1s/^#//p' $TG_LIST 2>/dev/null )
 	echo "list|$( awk '!/^#/ { n++ } END { print n + 0 }' $TG_LIST 2>/dev/null )|$s"

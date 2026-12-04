@@ -1220,8 +1220,12 @@ without a key (any data center answers it, so it teaches nothing) goes to the da
 range of the address; outside those ranges it is refused unless the app names its data center. A learned address is kept for 30 days and then
 learned again; `tg.sh relearn` forgets all of them.
 
-A Worker of one's own (optional). With its address set the apps go through it instead of the public domains: the
-relay asks the Worker for a TCP connection to the address of the data center and passes the bytes. When the Worker
+A Worker of one's own (optional). With its address set the apps go through it instead of the public domains. The
+table then hands the TCP connections of the devices to the networks of Telegram to the relay by tproxy (chain
+`luci_tgtp`, mark 0x10000000, routing table 251; status `mode|exact`), so the relay knows the address and port each
+connection was sent to, and asks the Worker for a TCP connection to that very address and port - media servers,
+the HTTP transport and every other entry of Telegram included; the bytes pass unchanged. A firewall without tproxy
+falls back to the ports by data center (`mode|ports`). When the Worker
 does not answer twice in a row for a connection, or at the minute check, the public domains are used. A connection
 that is used to learn the data center of an address always goes through the public domains: only the WebSocket
 entry says `-404`, a data center reached over plain TCP stays silent. A browser reaches `t.me`, `telegram.org` and `web.telegram.org` over HTTPS at

@@ -6,15 +6,16 @@ const MAXBUF = 262144, IDLE = 330, INIT_MS = 10000, UP_MS = 2500, CONN_MS = 600,
 const DCS = { '1': true, '2': true, '3': true, '4': true, '5': true, '203': true };
 const ORDER = [ 2, 4, 1, 5, 3, 203 ];
 const DCIP = { '1': '149.154.175.50', '2': '149.154.167.51', '3': '149.154.175.100', '4': '149.154.167.91', '5': '149.154.171.5', '203': '91.105.192.100' };
-let listeners = [], conns = [], ups = [], UPORT = 80, next = 0, pool = {}, WKS = [], wnext = 0, cls = {}, big = 0, warm = [], POOLN = 2, POOL_AGE = 12000;
-let stat = { accepted: 0, opened: 0, failed: 0, refused: 0, up: 0, down: 0, retries: 0, hsn: 0, hsms: 0, hsmax: 0, trials: 0, learned: 0, raw: 0, wmt: 0, warmed: 0, wused: 0 }, bydc = {}, why = { short: 0, tls: 0, http: 0, tag: 0, test: 0, nodc: 0 };
+let LFILE = null, learned = {}, lread = 0, listeners = [], conns = [], ups = [], UPORT = 80, next = 0, pool = {}, WKS = [], wnext = 0, cls = {}, big = 0, warm = [], POOLN = 2, POOL_AGE = 12000;
+let stat = { accepted: 0, opened: 0, failed: 0, refused: 0, up: 0, down: 0, retries: 0, hsn: 0, hsms: 0, hsmax: 0, trials: 0, learned: 0, raw: 0, wmt: 0, warmed: 0, wused: 0, exact: 0 }, bydc = {}, why = { short: 0, tls: 0, http: 0, tag: 0, test: 0, nodc: 0 };
 
 function now() { let t = clock(true); return t[0] * 1000 + int(t[1] / 1000000); }
 
-function listen(port) {
+function listen(port, tp) {
 	let l = socket.create(socket.AF_INET, socket.SOCK_STREAM | socket.SOCK_NONBLOCK, 0);
 	if (!l) return null;
 	l.setopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1);
+	if (tp) l.setopt(socket.IPPROTO_IP, socket.IP_TRANSPARENT, 1);
 	if (!l.bind({ address: '0.0.0.0', port }) || !l.listen(64)) { l.close(); return null; }
 	return l;
 }
@@ -22,6 +23,10 @@ function listen(port) {
 for (let i = 1; i < length(ARGV); i++) {
 	let m = match(ARGV[i], /^([LH])([0-9]+)=([0-9]+)$/);
 	if (m) { let l = listen(+m[2]); if (l) push(listeners, { s: l, dc: +m[3], pool: null }); continue; }
+	m = match(ARGV[i], /^X([0-9]+)$/);
+	if (m) { let l = listen(+m[1], true); if (l) push(listeners, { s: l, dc: 0, pool: null, exact: true }); continue; }
+	m = match(ARGV[i], /^Lf=(.+)$/);
+	if (m) { LFILE = m[1]; continue; }
 	m = match(ARGV[i], /^U([0-9]+)-([0-9]+)(=([0-9]+))?$/);
 	if (m) {
 		for (let p = +m[1]; p <= +m[2] && p < +m[1] + 256; p++) {
@@ -130,6 +135,29 @@ function sni(b) {
 	return null;
 }
 
+function ip_dc(ip) {
+	if (LFILE && now() - lread > 60000) {
+		lread = now(); learned = {};
+		let f = fs.open(LFILE, 'r');
+		for (let l = f ? f.read('line') : null; l; l = f.read('line')) { let m = match(l, /^([0-9.]+) ([0-9]+)/); if (m) learned[m[1]] = +m[2]; }
+		if (f) f.close();
+	}
+	if (learned[ip]) return learned[ip];
+	for (let k in DCIP) if (DCIP[k] == ip) return +k;
+	let a = split(ip, '.');
+	if (a[0] == '149' && a[1] == '154') {
+		let x = +a[2], y = +a[3];
+		if (x >= 160 && x <= 163) return 2;
+		if (x >= 164 && x <= 166) return 4;
+		if (x == 167) return 2;
+		if (x == 171) return 5;
+		if (x == 175) return y < 100 ? 1 : 3;
+	}
+	if (a[0] == '91' && a[1] == '108' && +a[2] >= 56 && +a[2] <= 59) return 5;
+	if (a[0] == '91' && a[1] == '105') return 203;
+	return 0;
+}
+
 function ksblock(b, n) {
 	let ctr = [];
 	for (let i = 0; i < 16; i++) ctr[i] = ord(b, 40 + i);
@@ -164,7 +192,7 @@ function save() {
 	for (let k in bydc) f.write(sprintf('dc %s %d\n', k, bydc[k]));
 	f.write(sprintf('why %d %d %d %d %d %d\n', why.short, why.tls, why.http, why.tag, why.test, why.nodc));
 	f.write(sprintf('hs %d %d %d %d\n', stat.hsn, stat.hsn ? int(stat.hsms / stat.hsn) : 0, stat.hsmax, stat.retries));
-	f.write(sprintf('pl %d %d\n', stat.warmed, stat.wused));
+	f.write(sprintf('pl %d %d %d\n', stat.warmed, stat.wused, stat.exact));
 	for (let k in cls) f.write(sprintf('cl %s %d\n', k, cls[k]));
 	f.write(sprintf('big %d\n', big));
 	f.write(sprintf('tr %d %d\n', stat.trials, stat.learned));
@@ -240,7 +268,10 @@ function upstream(c, t) {
 
 function retry(c, t, soft) {
 	if (c.u) { c.u.close(); c.u = null; }
-	if (c.mt && c.raw && c.tries >= 2 && length(ups)) { c.raw = false; c.nowk = true; c.tries = 0; }
+	if (c.mt && c.raw && c.tries >= 2 && length(ups)) {
+		if (c.odst && !DCS['' + c.dc]) { let inf = length(c.craw) >= 64 ? init_info(c.craw) : null; c.dc = (inf && DCS['' + inf.dc]) ? inf.dc : ip_dc(c.odst.address); }
+		if (DCS['' + c.dc]) { c.raw = false; c.nowk = true; c.tries = 0; }
+	}
 	if (c.up && !soft) {
 		c.up.bad = t + BAD_MS;
 		if (c.up.wk) wnext = (wnext + 1) % length(WKS); else next = (next + 1) % length(ups);
@@ -398,7 +429,7 @@ while (true) {
 			stat.accepted++;
 			if (length(filter(conns, x => !x.dead)) >= MAXCONN) { a.close(); stat.failed++; continue; }
 			a.setopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1);
-			push(conns, { c: a, u: null, st: 'init', craw: '', cbuf: '', ubuf: '', rbuf: '', t0: t, seen: t, tries: 0, ldc: w.l.dc, pport: w.l.pool, inf: null, raw: false, mt: false, nowk: false, rhost: '', rport: 0, trial: false, got: false, next: false, keep: '', dc: 0, ceof: false, ueof: false, dead: false, hdr: false });
+			push(conns, { c: a, odst: w.l.exact ? a.sockname() : null, u: null, st: 'init', craw: '', cbuf: '', ubuf: '', rbuf: '', t0: t, seen: t, tries: 0, ldc: w.l.dc, pport: w.l.pool, inf: null, raw: false, mt: false, nowk: false, rhost: '', rport: 0, trial: false, got: false, next: false, keep: '', dc: 0, ceof: false, ueof: false, dead: false, hdr: false });
 			continue;
 		}
 		let c = w.c;
@@ -412,6 +443,11 @@ while (true) {
 			if (d === null) continue;
 			if (!length(d)) { drop(c); continue; }
 			c.craw += d;
+			if (c.odst && length(WKS)) {
+				c.raw = true; c.mt = true; c.rhost = c.odst.address; c.rport = c.odst.port; c.dc = 0; stat.exact++;
+				start(c, t);
+				continue;
+			}
 			if (length(WKS) && ord(c.craw, 0) == 22) {
 				let n = length(c.craw);
 				if (n < 5 || (n < 5 + ord(c.craw, 3) * 256 + ord(c.craw, 4) && n < 16384)) continue;

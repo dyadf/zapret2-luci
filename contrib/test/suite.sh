@@ -2757,13 +2757,13 @@ FFS=/etc/zapret2-luci/fastfail.self; fsw=; fss=; [ -f /etc/zapret2-luci/fastfail
 rm -f /etc/zapret2-luci/fastfail.winon /etc/zapret2-luci/fastfail.synon /tmp/zapret2.d/ff.night /tmp/zapret2.d/ff.pend; : > /etc/zapret2-luci/skipcache.noopen
 rm -f /etc/zapret2-luci/fastfail.byhand $FFS
 DIAG_TEST_HOUR=12 $DG tick > /tmp/fft.log 2>&1
-check "speed-up: automatic unless switched to by hand - the first minute step takes the four functions (the switches set), the watcher's start waits for the night" "[ -s $FFS ] && [ -f /etc/zapret2-luci/fastfail.winon ] && [ -f /etc/zapret2-luci/fastfail.synon ] && [ ! -f /etc/zapret2-luci/skipcache.noopen ] && [ ! -f $FFC ] && $DG fastfail status | grep -qx 'default|on' && $DG fastfail status | grep -qx 'self|on||night'"
+check "speed-up: automatic unless switched to by hand - the first minute step takes the four functions (the switches set), the watcher's start waits for the night" "[ -s $FFS ] && [ -f /etc/zapret2-luci/fastfail.winon ] && [ -f /etc/zapret2-luci/fastfail.synon ] && [ ! -f /etc/zapret2-luci/skipcache.noopen ] && [ ! -f $FFC ] && DIAG_TEST_HOUR=12 $DG fastfail status | grep -qx 'default|on' && DIAG_TEST_HOUR=12 $DG fastfail status | grep -qx 'self|on||night'"
 : > /etc/zapret2-luci/skipcache.noopen
 $DG fastfail self on > /tmp/ff.log 2>&1; rc=$?
 check "speed-up automatic: the four functions switched on at once (the watcher started, small window, silent connection, stuck player), the status says so" "[ $rc = 0 ] && [ -f $FFC ] && [ -f /etc/zapret2-luci/fastfail.winon ] && [ -f /etc/zapret2-luci/fastfail.synon ] && [ ! -f /etc/zapret2-luci/skipcache.noopen ] && $DG fastfail status | grep -qx 'self|on||' && $DG fastfail status | grep -qx 'default|on'"
 $DG fastfail off > /dev/null 2>&1; echo 1 > $FFS; rm -f /tmp/zapret2.d/ff.night
 DIAG_TEST_HOUR=12 $DG tick > /tmp/fft.log 2>&1
-check "speed-up automatic: later a start of the watcher (a restart of zapret2) waits for the night, the status says so" "[ ! -f $FFC ] && grep -q 'starts at night' /tmp/fft.log && $DG fastfail status | grep -qx 'self|on||night'"
+check "speed-up automatic: later a start of the watcher (a restart of zapret2) waits for the night, the status says so" "[ ! -f $FFC ] && grep -q 'starts at night' /tmp/fft.log && DIAG_TEST_HOUR=12 $DG fastfail status | grep -qx 'self|on||night'"
 DIAG_TEST_HOUR=04 $DG tick > /tmp/fft.log 2>&1
 check "speed-up automatic: between 04:00 and 05:00 it starts" "[ -f $FFC ] && [ -s /tmp/zapret2.d/ff.night ]"
 $DG fastfail off > /dev/null 2>&1
@@ -3327,9 +3327,12 @@ $TGS workerkey suitekey0123456789ab; $TGS worker 'https://tgwk.test/, tgwk2.test
 TW1=$(ucode /tmp/tgc.uc 18482 160301003c010000380303000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f00000213010100000d000000090007000004742e6d65 '' 78 13 2>&1)
 TW2=$(ucode /tmp/tgc.uc 18482 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 92 23 2>&1)
 TW3=$(ucode /tmp/tgc.uc 18702 5ef4bb35e876e60c47fd18da1504bc1e268938e75728a7ad8f1d01794d5951fd7d3249a269c74d12670d5895958202d6f2d0557277b295a73fca896e8de7479bed1ed0a26c594836c001a905aa83ba6c7838d2baf6f123bcd7081861340ed61bd1 RIGHTDC=4 110 2>&1)
+TX1=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 89 20 2>&1)
 sleep 6; $TGS status > /tmp/tg-st3.log 2>&1
 echo "    a Worker with another key: rc $rcw0; with the key of the router: rc $rcw1 ($(grep '^worker' /tmp/tg-st3.log)); a TLS hello for t.me: '$TW1'; an app connection: '$TW2'; a key known only in DC4 on an address that is not learned: '$TW3'; $(grep -E '^(raw|tr)' /tmp/tg-st3.log | tr '\n' ' ')"
 check "telegram: a Worker is taken only when it answers to the key of this router; addresses are given as links or names, several at once; the key is not shown in the status and its files are readable by root only" "[ $rcw0 != 0 ] && grep -q 'does not answer to the key' /tmp/tg-w0.log && [ $rcw1 = 0 ] && grep -q '^worker|tgwk.test|ok$' /tmp/tg-st3.log && grep -q '^worker|tgwk2.test|ok$' /tmp/tg-st3.log && [ \"\$(grep -c . /tmp/zapret2.d/tg.wk)\" = 2 ] && ! grep -q suitekey /tmp/tg-st3.log && [ \"\$(ls -ln /etc/zapret2-luci/tg.wkey | cut -c1-10)\" = '-rw-------' ] && [ \"\$(ls -ln /tmp/zapret2.d/tg.wk | cut -c1-10)\" = '-rw-------' ]"
+echo "    with a Worker: $(grep '^mode' /tmp/tg-st3.log); a connection handed over with its address: '$TX1'"
+check "telegram: with a Worker the connections are handed to the relay with the address they were sent to (tproxy, its routing rule), and go through the Worker to that very address and port" "grep -q '^mode|exact$' /tmp/tg-st3.log && nft list chain inet zapret2_luci_tg luci_tgtp | grep -q 'tproxy ip to 127.0.0.1:18488' && ip rule list | grep -q 'lookup 251' && ! nft list chain inet zapret2_luci_tg luci_tgnat | grep -q luci_tgdc && [ '$TX1' = 'raw:127.0.0.1:18488: same' ]"
 check "telegram: with a Worker a TLS connection of a browser to an address of Telegram is carried to the site named in it, unchanged" "[ '$TW1' = 'raw:t.me:443: same' ] && grep -q '^raw|1|' /tmp/tg-st3.log"
 check "telegram: with a Worker the apps go through it too, straight to the address of their data center, and not through the public domains" "[ '$TW2' = 'raw:149.154.167.51:443: same' ] && grep -q '^raw|1|[1-9]' /tmp/tg-st3.log"
 check "telegram: with a Worker the data center of an address is still found through the public domains (only there a wrong data center says 'no such key')" "[ '$TW3' = 'dc4: same' ] && grep -qE '^tr\|[1-9]' /tmp/tg-st3.log"
@@ -3349,6 +3352,7 @@ check "telegram sites: HTTPS to their addresses is redirected to the relay, QUIC
 check "telegram sites: an empty list takes the drop-in out with one more restart of dnsmasq" "[ $SD0 = 0 ] && [ '$SC3' = 4 ]"
 rm -rf /tmp/tgdns /tmp/tgdns.calls
 TGC=$($TGS workercode); $TGS worker - >/dev/null 2>&1
+check "telegram: without a Worker the relay goes back to its ports: no tproxy chain, no routing rule" "$TGS status | grep -q '^mode|ports$' && ! nft list chain inet zapret2_luci_tg luci_tgtp >/dev/null 2>&1 && ! ip rule list | grep -q 'lookup 251' && nft list chain inet zapret2_luci_tg luci_tgnat | grep -q luci_tgdc"
 check "telegram: the code of the Worker is given with the key of the router in it; without a Worker nothing of it is left running" "echo \"\$TGC\" | grep -q 'const KEY = \\\"suitekey0123456789ab\\\";' && ! echo \"\$TGC\" | grep -q __KEY__ && ! $TGS status | grep -q '^worker|' && [ ! -e /tmp/zapret2.d/tg.wk ]"
 : > /etc/zapret2-luci/tg.calls; ip rule add fwmark 0x10000000/0x10000000 lookup 251 priority 9951; ip route replace local default dev lo table 251; : > /tmp/zapret2.d/tg.turn
 $TGS upgraded >/dev/null 2>&1
