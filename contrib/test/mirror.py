@@ -113,6 +113,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return ""
 
     def _wk(self):
+        hh = (self.headers.get("Host") or "").split(":")[0]
+        if hh.startswith("dotonly") and not hh.endswith("."):
+            return self._send(403, b"no")
         if (self.headers.get("Upgrade") or "").lower() != "websocket":
             return self._send(200, b"ok", "text/plain")
         q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)

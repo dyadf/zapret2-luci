@@ -41,8 +41,8 @@ for (let i = 1; i < length(ARGV); i++) {
 	if (m) {
 		let f = fs.open(m[1], 'r');
 		for (let l = f ? f.read('line') : null; l; l = f.read('line')) {
-			let w = match(l, /^([A-Za-z0-9.-]+) ([0-9.]+) ([A-Za-z0-9]+)/);
-			if (w && length(WKS) < 16) push(WKS, { domain: w[1], ips: [ w[2] ], key: w[3], bad: 0, n: 0, wk: true });
+			let w = match(l, /^([A-Za-z0-9.-]+) ([0-9.]+) ([A-Za-z0-9]+)( ([A-Za-z0-9.-]+))?/);
+			if (w && length(WKS) < 16) push(WKS, { domain: w[1], hh: w[5] || w[1], ips: [ w[2] ], key: w[3], bad: 0, n: 0, wk: true });
 		}
 		if (f) f.close();
 		continue;
@@ -262,7 +262,7 @@ function upstream(c, t) {
 		c.u.connect({ address: addr, port: UPORT });
 	}
 	c.st = wi >= 0 ? 'hs' : 'conn'; c.t0 = t; c.rbuf = ''; c.left = 0; c.op = 0; c.ctl = '';
-	c.cbuf = sprintf('GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\n\r\n', c.raw ? sprintf('/%s?h=%s&p=%d', u.key, c.rhost, c.rport) : '/apiws', c.raw ? u.domain : sprintf('kws%d.%s', c.dc, u.domain));
+	c.cbuf = sprintf('GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\n\r\n', c.raw ? sprintf('/%s?h=%s&p=%d', u.key, c.rhost, c.rport) : '/apiws', c.raw ? u.hh : sprintf('kws%d.%s', c.dc, u.domain));
 	return true;
 }
 

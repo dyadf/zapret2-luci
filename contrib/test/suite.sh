@@ -3351,6 +3351,10 @@ check "telegram sites: names are taken as links or names (without www), a bad on
 check "telegram sites: HTTPS to their addresses is redirected to the relay, QUIC to them refused, the fake addresses of Podkop left alone; a TLS connection there goes through the Worker to the name in its hello" "nft list chain inet zapret2_luci_tg luci_tgnat | grep -q 'ip daddr @wks4 ip daddr != 198.18.0.0/15 tcp dport 443 counter packets [0-9]* bytes [0-9]* redirect to :18487' && nft list chain inet zapret2_luci_tg luci_tgq | grep -q 'udp dport 443 counter packets [0-9]* bytes [0-9]* reject' && [ '$TS1' = 'raw:t.me:443: same' ]"
 check "telegram sites: an empty list takes the drop-in out with one more restart of dnsmasq" "[ $SD0 = 0 ] && [ '$SC3' = 4 ]"
 rm -rf /tmp/tgdns /tmp/tgdns.calls
+$TGS worker dotonly.test > /tmp/tg-w2.log 2>&1; rcw2=$?; WKH=$(cut -d' ' -f1,4 /tmp/zapret2.d/tg.wk 2>/dev/null)
+TX2=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 89 20 2>&1)
+echo "    a Worker that answers only to its name with a dot at the end: rc $rcw2, asked as '$WKH'; a connection through it: '$TX2'"
+check "telegram: a Worker whose plain host name gets no answer is asked by the name with a dot at the end, the check and the relay alike" "[ $rcw2 = 0 ] && [ '$WKH' = 'dotonly.test dotonly.test.' ] && [ '$TX2' = '$TX1' ] && [ -n '$TX1' ]"
 TGC=$($TGS workercode); $TGS worker - >/dev/null 2>&1
 check "telegram: without a Worker the relay goes back to its ports: no tproxy chain, no routing rule" "$TGS status | grep -q '^mode|ports$' && ! nft list chain inet zapret2_luci_tg luci_tgtp >/dev/null 2>&1 && ! ip rule list | grep -q 'lookup 251' && nft list chain inet zapret2_luci_tg luci_tgnat | grep -q luci_tgdc"
 check "telegram: the code of the Worker is given with the key of the router in it; without a Worker nothing of it is left running" "echo \"\$TGC\" | grep -q 'const KEY = \\\"suitekey0123456789ab\\\";' && ! echo \"\$TGC\" | grep -q __KEY__ && ! $TGS status | grep -q '^worker|' && [ ! -e /tmp/zapret2.d/tg.wk ]"

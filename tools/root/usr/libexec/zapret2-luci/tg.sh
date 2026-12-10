@@ -65,11 +65,13 @@ tg_wkey()
 
 tg_wk_probe()
 {
-	local out body ip
-	out=$( curl -4 -s -m 6 ${TG_FIXIP:+--resolve "$1:$TG_UPORT:$TG_FIXIP"} -w '\n%{remote_ip}' "http://$1:$TG_UPORT/$2" 2>/dev/null )
-	body=$( echo "$out" | head -n 1 ); ip=$( echo "$out" | tail -n 1 )
-	[ "$body" = ok ] && tg_ip "$ip" || return 1
-	echo "$ip"
+	local out body ip hh
+	for hh in "$1." "$1"; do
+		out=$( curl -4 -s -m 6 ${TG_FIXIP:+--resolve "$1:$TG_UPORT:$TG_FIXIP"} -H "Host: $hh" -w '\n%{remote_ip}' "http://$1:$TG_UPORT/$2" 2>/dev/null )
+		body=$( echo "$out" | head -n 1 ); ip=$( echo "$out" | tail -n 1 )
+		[ "$body" = ok ] && tg_ip "$ip" && { echo "$ip $hh"; return 0; }
+	done
+	return 1
 }
 
 tg_wk_hosts() { [ -s $TG_WK ] && tr ', ' '\n\n' < $TG_WK | grep -v '^$' | head -n 16 | while read -r h; do tg_valid "$h" && echo "$h"; done; }
@@ -81,10 +83,10 @@ tg_wk_run()
 	( umask 077; : > $new )
 	for h in $( tg_wk_hosts ); do
 		ip=$( tg_wk_probe "$h" "$k" ) || ip=$( tg_wk_probe "$h" "$k" ) || continue
-		echo "$h $ip $k" >> $new
+		echo "$h ${ip% *} $k ${ip#* }" >> $new
 	done
 	if [ ! -s $new ]; then rm -f $new $TG_WKRUN; return 1; fi
-	if [ -s $TG_WKRUN ] && [ "$( cut -d' ' -f1,3 $TG_WKRUN )" = "$( cut -d' ' -f1,3 $new )" ]; then rm -f $new; return 0; fi
+	if [ -s $TG_WKRUN ] && [ "$( cut -d' ' -f1,3,4 $TG_WKRUN )" = "$( cut -d' ' -f1,3,4 $new )" ]; then rm -f $new; return 0; fi
 	mv -f $new $TG_WKRUN
 }
 
