@@ -443,17 +443,20 @@ while (true) {
 			if (d === null) continue;
 			if (!length(d)) { drop(c); continue; }
 			c.craw += d;
+			if (length(WKS) && ord(c.craw, 0) == 22 &&
+			    (length(c.craw) < 2 || ord(c.craw, 1) == 3)) {
+				let n = length(c.craw);
+				if (n < 6 || (ord(c.craw, 5) == 1 && n < 5 + ord(c.craw, 3) * 256 + ord(c.craw, 4) && n < 16384)) continue;
+				let name = lc(sni(c.craw) ?? '');
+				if (match(name, /^[a-z0-9]([a-z0-9-]*\.)+[a-z]+$/)) {
+					c.raw = true; c.rhost = name; c.rport = 443;
+					start(c, t);
+					continue;
+				}
+				if (!c.odst) { why.tls++; stat.refused++; drop(c); continue; }
+			}
 			if (c.odst && length(WKS)) {
 				c.raw = true; c.mt = true; c.rhost = c.odst.address; c.rport = c.odst.port; c.dc = 0; stat.exact++;
-				start(c, t);
-				continue;
-			}
-			if (length(WKS) && ord(c.craw, 0) == 22) {
-				let n = length(c.craw);
-				if (n < 5 || (n < 5 + ord(c.craw, 3) * 256 + ord(c.craw, 4) && n < 16384)) continue;
-				let name = lc(sni(c.craw) ?? '');
-				if (!match(name, /^[a-z0-9]([a-z0-9-]*\.)+[a-z]+$/)) { why.tls++; stat.refused++; drop(c); continue; }
-				c.raw = true; c.rhost = name; c.rport = 443;
 				start(c, t);
 				continue;
 			}

@@ -1234,7 +1234,8 @@ Cloudflare Worker (`tg-worker.js`) with the key of this router in it (`/etc/zapr
 router, readable by root): the Worker answers only to that key, opens a TCP connection to the networks and the
 sites of Telegram only, and passes the bytes over a WebSocket. `tg.sh worker <address>` stores the address after
 the Worker answered to the key (`/etc/zapret2-luci/tg.worker`); the relay then takes a TLS connection to an address
-of Telegram, reads the server name of its hello and carries the connection through the Worker to that name. The
+of Telegram, reads the server name of its hello and carries the connection through the Worker to that name.
+This also applies at the transparent listener. App traffic keeps its original address and port. The
 TLS session is between the browser and the site; the router and the Worker pass it unchanged. `worker -` removes it.
 
 Several Workers can be given (`tg.sh worker a,b`, the same code and key in each): every one is asked with the
@@ -1245,8 +1246,9 @@ Calls are not carried: the call servers of Telegram take UDP only, and a Worker 
 Other sites through the Worker (`tg.sh sites <name[,name]|->`, `/etc/zapret2-luci/tg.sites`, up to 64 names, their
 subdomains included). For a site blocked by its address. With the Telegram switch on and a Worker that answers, a
 dnsmasq drop-in (`zapret2-luci-tgsites.conf`, `nftset=/<names>/4#inet#zapret2_luci_tg#wks4`; needs dnsmasq with
-nftset) puts every address the router's DNS answers for those names into the set `wks4` (6 h). The table sends TCP 443
-to them to the relay port 18487 and refuses UDP 443 (QUIC) so that browsers use HTTPS over TCP; the fake addresses of
+nftset) tracks the configured names and built-in Telegram domains, including their subdomains, in `wks4` (6 h).
+The table sends TCP 443 to port 18487 for addresses outside the transparent Telegram ranges and refuses UDP 443
+(QUIC) for tracked addresses so that browsers use HTTPS over TCP. The fake addresses of
 Podkop (198.18.0.0/15) are left alone. The relay reads the server name of the TLS hello and asks the Worker for a TCP
 connection to that name; the TLS session stays between the browser and the site. The Worker accepts any host name
 (and only the networks of Telegram as addresses) from the router that holds its key. Not covered: devices with a DNS

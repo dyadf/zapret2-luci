@@ -26,6 +26,7 @@ TG_LISTEN="L18481=1 L18482=2 L18483=3 L18484=4 L18485=5 L18486=203 H18480=0 H184
 TG_POOL=/tmp/zapret2.d/tg.pool
 TG_SITES=/etc/zapret2-luci/tg.sites
 TG_AUTO=/etc/zapret2-luci/tg.sites.auto
+TG_WEB='contest.com graph.org quiz.directory stel.com t.me telegra.ph telegram.dog telegram.me telegram.org telesco.pe tg.dev'
 TG_SDROP=zapret2-luci-tgsites.conf
 TG_DNSVER=
 TG_CONFDIR=
@@ -265,8 +266,8 @@ tg_learn()
 }
 tg_nft_up()
 {
-	local ex=0 jt="ip daddr @tg4 tcp dport { 80, 443, 5222 } counter jump luci_tgdc"
-	tg_want_exact && { ex=1; jt=; }
+	local ex=0 web_ex= jt="ip daddr @tg4 tcp dport { 80, 443, 5222 } counter jump luci_tgdc"
+	tg_want_exact && { ex=1; jt=; web_ex='ip daddr != @tg4'; }
 	nft -f - <<-EOF
 	table inet $TG_T
 	delete table inet $TG_T
@@ -300,7 +301,7 @@ tg_nft_up()
 		chain luci_tgnat {
 			type nat hook prerouting priority -110; policy accept;
 			$jt
-			ip daddr @wks4 ip daddr != 198.18.0.0/15 tcp dport 443 counter redirect to :18487
+			ip daddr @wks4 ip daddr != 198.18.0.0/15 $web_ex tcp dport 443 counter redirect to :18487
 		}
 $( [ $ex = 1 ] && printf '\t\tchain luci_tgtp {\n\t\t\ttype filter hook prerouting priority -150; policy accept;\n\t\t\tip daddr @tg4 tcp dport { 80, 443, 5222 } counter meta mark set meta mark or 0x10000000 tproxy ip to 127.0.0.1:18488 accept\n\t\t}\n' )
 		chain luci_tgq {
@@ -348,7 +349,7 @@ tg_dns_restart() { if [ -n "$TG_DNSCALLS" ]; then echo restart >> "$TG_DNSCALLS"
 tg_sites_apply()
 {
 	local d txt= c=0 l
-	l=$( tg_site_list | tr '\n' '/' )
+	l=$( { printf '%s\n' $TG_WEB; tg_site_list; } | sort -u | tr '\n' '/' )
 	if [ -f $TG_ON ] && [ -s $TG_WKRUN ] && [ -n "$l" ] && tg_nftset && tg_nft_ok; then txt="nftset=/${l}4#inet#$TG_T#wks4"; fi
 	for d in $( tg_dirs ); do
 		[ -d "$d" ] || continue
