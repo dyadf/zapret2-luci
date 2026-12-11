@@ -3356,6 +3356,9 @@ check "telegram sites: an empty custom list keeps the built-in Telegram domains 
 rm -rf /tmp/tgdns /tmp/tgdns.calls
 $TGS worker dotonly.test > /tmp/tg-w2.log 2>&1; rcw2=$?; WKH=$(cut -d' ' -f1,4 /tmp/zapret2.d/tg.wk 2>/dev/null)
 TX2=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 89 20 2>&1)
+TCLOSE=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a CLOSE 0 20 2>&1)
+sleep 6; $TGS status > /tmp/tg-wends.log
+check "telegram: Worker close reasons are counted separately by hostname" "grep -qE '^wkcl[|]tgwk.test[|]client[|][1-9]' /tmp/tg-st3.log && grep -q '^wkcl|dotonly.test|server-1011-read|1$' /tmp/tg-wends.log"
 echo "    a Worker that answers only to its name with a dot at the end: rc $rcw2, asked as '$WKH'; a connection through it: '$TX2'"
 check "telegram: a Worker whose plain host name gets no answer is asked by the name with a dot at the end, the check and the relay alike" "[ $rcw2 = 0 ] && [ '$WKH' = 'dotonly.test dotonly.test.' ] && [ '$TX2' = '$TX1' ] && [ -n '$TX1' ]"
 TGC=$($TGS workercode); $TGS worker - >/dev/null 2>&1
@@ -3366,6 +3369,9 @@ $TGS upgraded >/dev/null 2>&1
 check "telegram: an upgrade removes what the call bridge of older builds left (its switch file, routing rule and table, credentials)" "[ ! -e /etc/zapret2-luci/tg.calls ] && [ ! -e /tmp/zapret2.d/tg.turn ] && ! ip rule list | grep -q 'lookup 251' && [ -z \"\$(ip route show table 251 2>/dev/null)\" ]"
 $TGS off >/dev/null 2>&1
 check "telegram: off - no relay process, no table, no pid file" "! nft list table inet zapret2_luci_tg && ! pgrep -f 'tgws.u[c]' && [ ! -e /tmp/zapret2.d/tg.pid ] && [ ! -e /etc/zapret2-luci/tg.on ]"
+printf '%s\n' '1760000000 1 1 0 0 4294967297 1099511627777 0' > /tmp/zapret2.d/tg.stat
+check "telegram: status preserves upload and download counters above 32 bits" "$TGS status | grep -q '^stat|1|1|0|0|4294967297|1099511627777|0|'"
+rm -f /tmp/zapret2.d/tg.stat
 rm -f /etc/zapret2-luci/tg.test /etc/zapret2-luci/tg.list /etc/zapret2-luci/tg.learned /etc/zapret2-luci/tg.wkey /etc/zapret2-luci/tg.worker /tmp/tgc.uc
 }
 

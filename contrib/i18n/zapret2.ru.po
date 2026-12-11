@@ -2599,6 +2599,54 @@ msgstr "По дата-центрам: %s"
 msgid "Connections of devices caught by the firewall rule: %d"
 msgstr "Соединений устройств, пойманных правилом файрвола: %d"
 
+msgid "Closed by the device"
+msgstr "Закрыто устройством"
+
+msgid "Idle timeout"
+msgstr "Тайм-аут бездействия"
+
+msgid "Device socket error"
+msgstr "Ошибка сокета устройства"
+
+msgid "Worker socket error"
+msgstr "Ошибка сокета Worker"
+
+msgid "Invalid WebSocket frame"
+msgstr "Некорректный кадр WebSocket"
+
+msgid "TCP closed without a WebSocket close frame"
+msgstr "TCP закрыт без кадра закрытия WebSocket"
+
+msgid "WebSocket closed"
+msgstr "WebSocket закрыт"
+
+msgid "Destination closed the connection"
+msgstr "Сервер назначения закрыл соединение"
+
+msgid "Worker could not connect to the destination"
+msgstr "Worker не смог подключиться к серверу назначения"
+
+msgid "Worker could not read from the destination"
+msgstr "Worker не смог прочитать данные от сервера назначения"
+
+msgid "Worker could not write to the destination"
+msgstr "Worker не смог отправить данные серверу назначения"
+
+msgid "Worker socket error (%s)"
+msgstr "Ошибка сокета Worker (%s)"
+
+msgid "WebSocket closed (%s)"
+msgstr "WebSocket закрыт (%s)"
+
+msgid "Worker"
+msgstr "Worker"
+
+msgid "Connection closed: reason"
+msgstr "Причина закрытия соединения"
+
+msgid "Count"
+msgstr "Количество"
+
 msgid "Domain"
 msgstr "Домен"
 

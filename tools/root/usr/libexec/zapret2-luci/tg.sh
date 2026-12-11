@@ -443,7 +443,7 @@ tg_status()
 	echo "list|$( awk '!/^#/ { n++ } END { print n + 0 }' $TG_LIST 2>/dev/null )|$s"
 	[ -s $TG_UP ] && awk '{ print "up|" $1 "|" $2 }' $TG_UP
 	if [ -s $TG_STAT ]; then
-		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%d|%d|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 } $1 == "why" || $1 == "hs" || $1 == "tr" || $1 == "raw" || $1 == "pl" || $1 == "cl" || $1 == "big" { gsub(/ /, "|"); print }' $TG_STAT
+		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%s|%s|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 } $1 == "why" || $1 == "hs" || $1 == "tr" || $1 == "raw" || $1 == "pl" || $1 == "cl" || $1 == "wkcl" || $1 == "big" { gsub(/ /, "|"); print }' $TG_STAT
 	fi
 	[ -s $TG_SITES ] && sed 's/^/site|/' $TG_SITES
 	[ -s $TG_AUTO ] && sed 's/^/autosite|/' $TG_AUTO

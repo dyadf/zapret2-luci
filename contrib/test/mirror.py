@@ -138,6 +138,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
             if (h[0] & 0x0f) > 2:
                 continue
+            if first and hh.startswith("dotonly") and data.endswith(b"CLOSE"):
+                self.wfile.write(bytes([0x88, 6, 3, 243]) + b"read")
+                return
             if first:
                 data = tag + data
                 first = False

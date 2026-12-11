@@ -1240,6 +1240,10 @@ TLS session is between the browser and the site; the router and the Worker pass 
 
 Several Workers can be given (`tg.sh worker a,b`, the same code and key in each): every one is asked with the
 key, those that answer are used in turn, and one that fails a connection is set aside for a minute.
+The Telegram page shows full byte totals and counts closed connections by Worker hostname and reason.
+The same counts are available in `tg.sh status` as `wkcl|<hostname>|<reason>|<count>`. They distinguish
+client closures, idle timeouts, socket errors and WebSocket closures. Socket error numbers are shown when
+available. The counts cover established tunnels and reset when the relay restarts.
 
 Calls are not carried: the call servers of Telegram take UDP only, and a Worker carries TCP.
 

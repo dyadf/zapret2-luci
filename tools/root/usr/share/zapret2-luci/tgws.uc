@@ -42,7 +42,7 @@ for (let i = 1; i < length(ARGV); i++) {
 		let f = fs.open(m[1], 'r');
 		for (let l = f ? f.read('line') : null; l; l = f.read('line')) {
 			let w = match(l, /^([A-Za-z0-9.-]+) ([0-9.]+) ([A-Za-z0-9]+)( ([A-Za-z0-9.-]+))?/);
-			if (w && length(WKS) < 16) push(WKS, { domain: w[1], hh: w[5] || w[1], ips: [ w[2] ], key: w[3], bad: 0, n: 0, wk: true });
+			if (w && length(WKS) < 16) push(WKS, { domain: w[1], hh: w[5] || w[1], ips: [ w[2] ], key: w[3], bad: 0, n: 0, wk: true, closes: {} });
 		}
 		if (f) f.close();
 		continue;
@@ -188,7 +188,7 @@ function save() {
 	let f = fs.open(STAT + '.new', 'w');
 	if (!f) return;
 	let live = length(filter(conns, x => !x.dead && x.st == 'relay'));
-	f.write(sprintf('%d %d %d %d %d %d %d %d\n', time(), stat.accepted, stat.opened, stat.failed, stat.refused, stat.up, stat.down, live));
+	f.write(sprintf('%d %d %d %d %d %s %s %d\n', time(), stat.accepted, stat.opened, stat.failed, stat.refused, '' + stat.up, '' + stat.down, live));
 	for (let k in bydc) f.write(sprintf('dc %s %d\n', k, bydc[k]));
 	f.write(sprintf('why %d %d %d %d %d %d\n', why.short, why.tls, why.http, why.tag, why.test, why.nodc));
 	f.write(sprintf('hs %d %d %d %d\n', stat.hsn, stat.hsn ? int(stat.hsms / stat.hsn) : 0, stat.hsmax, stat.retries));
@@ -199,7 +199,10 @@ function save() {
 	f.write(sprintf('raw %d %d\n', stat.raw, stat.wmt));
 	for (let k in pool) if (pool[k].dc) f.write(sprintf('learn %s %d\n', k, pool[k].dc));
 	for (let u in ups) f.write(sprintf('up %s %d %d\n', u.domain, u.n, u.bad ? 1 : 0));
-	for (let u in WKS) f.write(sprintf('wk %s %d %d\n', u.domain, u.n, u.bad ? 1 : 0));
+	for (let u in WKS) {
+		f.write(sprintf('wk %s %d %d\n', u.domain, u.n, u.bad ? 1 : 0));
+		for (let k in u.closes) f.write(sprintf('wkcl %s %s %d\n', u.domain, k, u.closes[k]));
+	}
 	f.close();
 	fs.rename(STAT + '.new', STAT);
 }
@@ -215,6 +218,15 @@ function ended(c, why) {
 	if (c.dead || c.st != 'relay') return drop(c);
 	let k = (c.raw ? (c.mt ? 'wk-' : 'site-') : 'pub-') + why;
 	cls[k] = (cls[k] ?? 0) + 1;
+	if (c.up && c.up.wk) {
+		let reason = why;
+		if (why == 'error-u' && c.sockerr > 0 && c.sockerr < 256) reason += '-' + c.sockerr;
+		if (c.cc && why == 'server-' + c.cc) {
+			let known = match(c.cc, /^(1000-eof|1011-(connect|read|write)|10(0[0-9]|1[0-5]))($|-)/);
+			reason = known ? 'server-' + known[1] : 'server-close';
+		}
+		c.up.closes[reason] = (c.up.closes[reason] ?? 0) + 1;
+	}
 	if (why != 'client' && why != 'idle' && (c.dn ?? 0) > big) big = c.dn;
 	drop(c);
 }
@@ -435,6 +447,7 @@ while (true) {
 		let c = w.c;
 		if (c.dead) continue;
 		if (ev & (socket.POLLERR | socket.POLLNVAL)) {
+			if (w.side == 'u' && c.st == 'relay') c.sockerr = c.u.getopt(socket.SOL_SOCKET, socket.SO_ERROR);
 			if (w.side == 'u' && c.st != 'relay') retry(c, t); else ended(c, 'error-' + w.side);
 			continue;
 		}
@@ -498,7 +511,7 @@ while (true) {
 				{ let ms = t - c.ti; stat.hsn++; stat.hsms += ms; if (ms > stat.hsmax) stat.hsmax = ms; }
 				stat.up += length(c.craw);
 				c.cbuf = frame(c.craw); c.craw = '';
-				if (!unframe(c)) drop(c); else after(c, t);
+			if (!unframe(c)) ended(c, 'bad-frame'); else after(c, t);
 			} else if (ev & socket.POLLHUP) retry(c, t);
 			continue;
 		}
@@ -520,7 +533,7 @@ while (true) {
 				let d = c.u.recv(16384, socket.MSG_DONTWAIT);
 				if (d !== null) {
 					if (!length(d)) c.ueof = true;
-					else { c.rbuf += d; if (!unframe(c)) { drop(c); continue; } }
+				else { c.rbuf += d; if (!unframe(c)) { ended(c, 'bad-frame'); continue; } }
 				}
 				c.seen = t;
 				after(c, t);

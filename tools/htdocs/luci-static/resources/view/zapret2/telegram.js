@@ -101,6 +101,34 @@ return baseclass.extend({
                     if (nl || np) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('Addresses outside the table: %d learned, %d being learned; wrong data centers tried: %d.').format(nl, np, +(get('tr')[1] || 0))));
                     if (dcs) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('By data center: %s').format(dcs)));
                     if (nft) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('Connections of devices caught by the firewall rule: %d').format(+get('nft')[2] || 0)));
+                    let workerEnds = lines.filter(f => f[0] == 'wkcl');
+                    if (workerEnds.length) {
+                        let reasons = {
+                            client: _('Closed by the device'),
+                            idle: _('Idle timeout'),
+                            'error-c': _('Device socket error'),
+                            'error-u': _('Worker socket error'),
+                            'bad-frame': _('Invalid WebSocket frame'),
+                            'server-tcp': _('TCP closed without a WebSocket close frame'),
+                            'server-close': _('WebSocket closed'),
+                            'server-1000-eof': _('Destination closed the connection'),
+                            'server-1011-connect': _('Worker could not connect to the destination'),
+                            'server-1011-read': _('Worker could not read from the destination'),
+                            'server-1011-write': _('Worker could not write to the destination')
+                        };
+                        let rows = workerEnds.map(f => {
+                            let code = /^(error-u|server)-(\d+)$/.exec(f[2]);
+                            let reason = reasons[f[2]] || (code
+                                ? (code[1] == 'error-u' ? _('Worker socket error (%s)') : _('WebSocket closed (%s)')).format(code[2])
+                                : f[2]);
+                            return E('tr', { 'class': 'tr' }, [f[1], reason, f[3]].map(value => E('td', { 'class': 'td' }, value)));
+                        });
+                        let headers = [_('Worker'), _('Connection closed: reason'), _('Count')];
+                        this.statBox.appendChild(E('table', { 'class': 'table' }, [
+                            E('tr', { 'class': 'tr table-titles' }, headers.map(label => E('th', { 'class': 'th' }, label))),
+                            ...rows
+                        ]));
+                    }
                 }
 
                 this.clear(this.chkBox);
