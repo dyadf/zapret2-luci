@@ -2563,42 +2563,6 @@ msgstr "%s КБ"
 msgid "%d B"
 msgstr "%d Б"
 
-msgid "Not available: the ucode socket module is not installed (OpenWrt 24.10 or newer is needed)."
-msgstr "Недоступно: не установлен модуль ucode socket (нужен OpenWrt 24.10 или новее)."
-
-msgid "Works: Telegram of every device goes through Cloudflare (%d domains in use)."
-msgstr "Работает: Telegram всех устройств идёт через Cloudflare (доменов в работе: %d)."
-
-msgid "On, but no Cloudflare domain answers now. It is tried again every minute."
-msgstr "Включено, но сейчас не отвечает ни один домен Cloudflare. Попытка повторяется каждую минуту."
-
-msgid "On, but the relay is not running. It is started again within a minute."
-msgstr "Включено, но ретранслятор не запущен. Он будет запущен снова в течение минуты."
-
-msgid "DC%s: %d"
-msgstr "ДЦ%s: %d"
-
-msgid "Connections: %d taken, %d opened, %d failed, %d not Telegram; open now: %d."
-msgstr "Соединения: принято %d, открыто %d, не удалось %d, не Telegram %d; открыто сейчас: %d."
-
-msgid "Data: %s sent, %s received."
-msgstr "Данные: отправлено %s, получено %s."
-
-msgid "Opening a connection: %d ms on average, %d ms the longest; tried again: %d."
-msgstr "Открытие соединения: в среднем %d мс, самое долгое %d мс; повторных попыток: %d."
-
-msgid "Not Telegram: no data %d, TLS %d, HTTP %d, another protocol %d, test data center %d, data center unknown %d."
-msgstr "Не Telegram: без данных %d, TLS %d, HTTP %d, другой протокол %d, тестовый дата-центр %d, дата-центр неизвестен %d."
-
-msgid "Addresses outside the table: %d learned, %d being learned; wrong data centers tried: %d."
-msgstr "Адреса вне таблицы: выучено %d, изучается %d; перебрано неверных дата-центров: %d."
-
-msgid "By data center: %s"
-msgstr "По дата-центрам: %s"
-
-msgid "Connections of devices caught by the firewall rule: %d"
-msgstr "Соединений устройств, пойманных правилом файрвола: %d"
-
 msgid "Closed by the device"
 msgstr "Закрыто устройством"
 
@@ -2635,20 +2599,59 @@ msgstr "Worker не смог прочитать данные от сервера
 msgid "Worker could not write to the destination"
 msgstr "Worker не смог отправить данные серверу назначения"
 
+msgid "Worker responds"
+msgstr "Отвечает"
+
+msgid "Worker does not respond"
+msgstr "Не отвечает"
+
 msgid "Worker socket error (%s)"
 msgstr "Ошибка сокета Worker (%s)"
 
 msgid "WebSocket closed (%s)"
 msgstr "WebSocket закрыт (%s)"
 
-msgid "Worker"
-msgstr "Worker"
-
 msgid "Connection closed: reason"
 msgstr "Причина закрытия соединения"
 
 msgid "Count"
 msgstr "Количество"
+
+msgid "Not available: the ucode socket module is not installed (OpenWrt 24.10 or newer is needed)."
+msgstr "Недоступно: не установлен модуль ucode socket (нужен OpenWrt 24.10 или новее)."
+
+msgid "Works: Telegram of every device goes through Cloudflare (%d domains in use)."
+msgstr "Работает: Telegram всех устройств идёт через Cloudflare (доменов в работе: %d)."
+
+msgid "On, but no Cloudflare domain answers now. It is tried again every minute."
+msgstr "Включено, но сейчас не отвечает ни один домен Cloudflare. Попытка повторяется каждую минуту."
+
+msgid "On, but the relay is not running. It is started again within a minute."
+msgstr "Включено, но ретранслятор не запущен. Он будет запущен снова в течение минуты."
+
+msgid "DC%s: %d"
+msgstr "ДЦ%s: %d"
+
+msgid "Connections: %d taken, %d opened, %d failed, %d not Telegram; open now: %d."
+msgstr "Соединения: принято %d, открыто %d, не удалось %d, не Telegram %d; открыто сейчас: %d."
+
+msgid "Data: %s sent, %s received."
+msgstr "Данные: отправлено %s, получено %s."
+
+msgid "Opening a connection: %d ms on average, %d ms the longest; tried again: %d."
+msgstr "Открытие соединения: в среднем %d мс, самое долгое %d мс; повторных попыток: %d."
+
+msgid "Not Telegram: no data %d, TLS %d, HTTP %d, another protocol %d, test data center %d, data center unknown %d."
+msgstr "Не Telegram: без данных %d, TLS %d, HTTP %d, другой протокол %d, тестовый дата-центр %d, дата-центр неизвестен %d."
+
+msgid "Addresses outside the table: %d learned, %d being learned; wrong data centers tried: %d."
+msgstr "Адреса вне таблицы: выучено %d, изучается %d; перебрано неверных дата-центров: %d."
+
+msgid "By data center: %s"
+msgstr "По дата-центрам: %s"
+
+msgid "Connections of devices caught by the firewall rule: %d"
+msgstr "Соединений устройств, пойманных правилом файрвола: %d"
 
 msgid "Domain"
 msgstr "Домен"

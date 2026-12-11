@@ -65,6 +65,52 @@ return baseclass.extend({
                 return _('%d B').format(n);
             },
 
+            showWorkerStatuses: function(workers, endings)
+            {
+                let expanded = new Set(Array.from(this.wkStatusBox.querySelectorAll('details[open]'), el => el.dataset.worker));
+                this.clear(this.wkStatusBox);
+                let reasons = {
+                    client: _('Closed by the device'),
+                    idle: _('Idle timeout'),
+                    stall: _('No reply from Worker. Switched to another Worker.'),
+                    'error-c': _('Device socket error'),
+                    'error-u': _('Worker socket error'),
+                    'bad-frame': _('Invalid WebSocket frame'),
+                    'server-tcp': _('TCP closed without a WebSocket close frame'),
+                    'server-close': _('WebSocket closed'),
+                    'server-1000-eof': _('Destination closed the connection'),
+                    'server-1011-connect': _('Worker could not connect to the destination'),
+                    'server-1011-read': _('Worker could not read from the destination'),
+                    'server-1011-write': _('Worker could not write to the destination')
+                };
+                workers.forEach(f => {
+                    let host = f[1], ok = f[2] == 'ok';
+                    let status = [host, ' — ', E('span', { 'style': 'color: ' + (ok ? '#2ea256' : '#c60') },
+                        ok ? _('Worker responds') : _('Worker does not respond'))];
+                    let rows = endings.filter(entry => entry[1] == host).map(entry => {
+                        let code = /^(error-u|server)-(\d+)$/.exec(entry[2]);
+                        let reason = reasons[entry[2]] || (code
+                            ? (code[1] == 'error-u' ? _('Worker socket error (%s)') : _('WebSocket closed (%s)')).format(code[2])
+                            : entry[2]);
+                        return E('tr', { 'class': 'tr' }, [reason, entry[3]].map(value => E('td', { 'class': 'td' }, value)));
+                    });
+                    if (!rows.length) {
+                        this.wkStatusBox.appendChild(E('div', {}, status));
+                        return;
+                    }
+                    let headers = [_('Connection closed: reason'), _('Count')];
+                    let details = E('details', { 'data-worker': host, 'style': 'margin: .25em 0;' }, [
+                        E('summary', { 'style': 'cursor: pointer;' }, status),
+                        E('table', { 'class': 'table' }, [
+                            E('tr', { 'class': 'tr table-titles' }, headers.map(label => E('th', { 'class': 'th' }, label))),
+                            ...rows
+                        ])
+                    ]);
+                    details.open = expanded.has(host);
+                    this.wkStatusBox.appendChild(details);
+                });
+            },
+
             show: function(txt)
             {
                 let lines = (txt || '').split(NL).filter(l => l).map(l => l.split('|'));
@@ -101,35 +147,6 @@ return baseclass.extend({
                     if (nl || np) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('Addresses outside the table: %d learned, %d being learned; wrong data centers tried: %d.').format(nl, np, +(get('tr')[1] || 0))));
                     if (dcs) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('By data center: %s').format(dcs)));
                     if (nft) this.statBox.appendChild(E('div', { 'style': 'color:#888' }, _('Connections of devices caught by the firewall rule: %d').format(+get('nft')[2] || 0)));
-                    let workerEnds = lines.filter(f => f[0] == 'wkcl');
-                    if (workerEnds.length) {
-                        let reasons = {
-                            client: _('Closed by the device'),
-                            idle: _('Idle timeout'),
-                            stall: _('No reply from Worker. Switched to another Worker.'),
-                            'error-c': _('Device socket error'),
-                            'error-u': _('Worker socket error'),
-                            'bad-frame': _('Invalid WebSocket frame'),
-                            'server-tcp': _('TCP closed without a WebSocket close frame'),
-                            'server-close': _('WebSocket closed'),
-                            'server-1000-eof': _('Destination closed the connection'),
-                            'server-1011-connect': _('Worker could not connect to the destination'),
-                            'server-1011-read': _('Worker could not read from the destination'),
-                            'server-1011-write': _('Worker could not write to the destination')
-                        };
-                        let rows = workerEnds.map(f => {
-                            let code = /^(error-u|server)-(\d+)$/.exec(f[2]);
-                            let reason = reasons[f[2]] || (code
-                                ? (code[1] == 'error-u' ? _('Worker socket error (%s)') : _('WebSocket closed (%s)')).format(code[2])
-                                : f[2]);
-                            return E('tr', { 'class': 'tr' }, [f[1], reason, f[3]].map(value => E('td', { 'class': 'td' }, value)));
-                        });
-                        let headers = [_('Worker'), _('Connection closed: reason'), _('Count')];
-                        this.statBox.appendChild(E('table', { 'class': 'table' }, [
-                            E('tr', { 'class': 'tr table-titles' }, headers.map(label => E('th', { 'class': 'th' }, label))),
-                            ...rows
-                        ]));
-                    }
                 }
 
                 this.clear(this.chkBox);
@@ -154,6 +171,7 @@ return baseclass.extend({
                     : wok ? _('Connected (%d of %d): Telegram goes through it. Connections of the apps: %d, of browsers to the sites of Telegram: %d.').format(wok, wks.length, +(raw[2] || 0), +(raw[1] || 0))
                     : _('The Worker does not answer now: the public domains are used. It is asked again every minute.');
                 this.wkLine.style.color = !wks.length || !on ? '' : wok == wks.length ? '#2ea256' : '#c60';
+                this.showWorkerStatuses(on ? wks : [], lines.filter(f => f[0] == 'wkcl'));
                 let sl = lines.filter(f => f[0] == 'site').map(f => f[1]), al = lines.filter(f => f[0] == 'autosite').map(f => f[1]), ss = get('sites');
                 this.autoLine.textContent = al.length ? _('Added by themselves (blocked by address, no working address found; taken out again when they open directly): %s').format(al.join(', ')) : '';
                 if (!this.stDirty) {
@@ -208,6 +226,7 @@ return baseclass.extend({
                     return this.act([ 'domain', v || '-' ]);
                 });
                 this.wkBox = E('div', { });
+                this.wkStatusBox = E('div', { 'style': 'margin-top: .5em;' });
                 this.stBox = E('div', { });
                 this.stRows = [ ];
                 this.stDirty = false;
@@ -275,7 +294,7 @@ return baseclass.extend({
                         ]),
                         tools.btnRow(this.btn_code, this.copyLine),
                         this.codeArea,
-                        E('div', { 'style': 'margin-top: .8em;' }, [ E('div', { }, _('Addresses of my Workers:')), this.wkBox, tools.btnRow(this.btn_wkadd, this.btn_wk, this.wkLine) ]),
+                        E('div', { 'style': 'margin-top: .8em;' }, [ E('div', { }, _('Addresses of my Workers:')), this.wkBox, tools.btnRow(this.btn_wkadd, this.btn_wk, this.wkLine), this.wkStatusBox ]),
                     ]),
                     E('div', { 'class': 'cbi-section fade-in' }, [
                         E('h3', { }, [ _('Other sites through my Worker'), ' ',
