@@ -331,6 +331,7 @@ tg_stop()
 tg_start()
 {
 	local args="$TG_LISTEN X18488 Lf=$TG_LEARNED P=$TG_UPORT" d ip
+	[ -n "$TG_STALL_MS" ] && args="$args S=$TG_STALL_MS"
 	if [ -s $TG_WK ] && tg_wk_run; then args="$args Wf=$TG_WKRUN"; fi
 	while read -r d ip; do [ -n "$ip" ] && args="$args D=$d@$ip"; done < $TG_UP
 	if tg_alive && [ "$( sed 's/@[0-9.,]*//g' $TG_ARGS 2>/dev/null )" = "$( echo "$args" | sed 's/@[0-9.,]*//g' )" ]; then return 0; fi

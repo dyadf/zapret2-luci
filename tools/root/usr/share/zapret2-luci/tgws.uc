@@ -3,6 +3,7 @@ import * as fs from 'fs';
 
 const STAT = ARGV[0];
 const MAXBUF = 262144, IDLE = 330, INIT_MS = 10000, UP_MS = 2500, CONN_MS = 600, MAXCONN = 384, TRIES = 5, BAD_MS = 60000;
+let stallMs = 30000;
 const DCS = { '1': true, '2': true, '3': true, '4': true, '5': true, '203': true };
 const ORDER = [ 2, 4, 1, 5, 3, 203 ];
 const DCIP = { '1': '149.154.175.50', '2': '149.154.167.51', '3': '149.154.175.100', '4': '149.154.167.91', '5': '149.154.171.5', '203': '91.105.192.100' };
@@ -49,6 +50,8 @@ for (let i = 1; i < length(ARGV); i++) {
 	}
 	m = match(ARGV[i], /^W=([0-9]+)$/);
 	if (m) { POOLN = +m[1]; continue; }
+	m = match(ARGV[i], /^S=([1-9][0-9]*)$/);
+	if (m) { stallMs = +m[1]; continue; }
 	m = match(ARGV[i], /^P=([0-9]+)$/);
 	if (m) UPORT = +m[1];
 }
@@ -231,6 +234,20 @@ function ended(c, why) {
 	drop(c);
 }
 
+function worker_ready(u, t) { return t >= (u.bad ?? 0) && t >= (u.stalledUntil ?? 0); }
+
+function switch_stalled(c, t) {
+	if (!c.mt || !c.up.wk || !c.waiting || t - c.waiting < stallMs) return;
+	for (let i = 0; i < length(WKS); i++) {
+		let u = WKS[i];
+		if (u == c.up || !worker_ready(u, t)) continue;
+		c.up.stalledUntil = t + BAD_MS;
+		wnext = i;
+		ended(c, 'stall');
+		return;
+	}
+}
+
 function frame(d) {
 	let out = '', n = length(d), p = 0;
 	while (p < n) {
@@ -247,7 +264,7 @@ function upstream(c, t) {
 	if (c.raw) {
 		for (let i = 0; i < length(WKS); i++) {
 			let x = WKS[(wnext + i) % length(WKS)];
-			if (x.bad && t < x.bad) continue;
+			if (!worker_ready(x, t)) continue;
 			u = x; wnext = (wnext + i) % length(WKS);
 			break;
 		}
@@ -298,7 +315,7 @@ function unframe(c) {
 			let n = length(c.rbuf);
 			if (!n) return true;
 			if (n > c.left) n = c.left;
-			if (c.op == 2 || c.op == 0) { c.ubuf += substr(c.rbuf, 0, n); stat.down += n; c.dn = (c.dn ?? 0) + n; c.got = true; }
+			if (c.op == 2 || c.op == 0) { c.ubuf += substr(c.rbuf, 0, n); stat.down += n; c.dn = (c.dn ?? 0) + n; c.got = true; c.waiting = 0; }
 			else if (c.op != 1 && length(c.ctl) < 256) c.ctl += substr(c.rbuf, 0, n);
 			c.rbuf = substr(c.rbuf, n);
 			c.left -= n;
@@ -510,8 +527,9 @@ while (true) {
 				else { bydc['' + c.dc] = (bydc['' + c.dc] ?? 0) + 1; if (c.raw) stat.wmt++; }
 				{ let ms = t - c.ti; stat.hsn++; stat.hsms += ms; if (ms > stat.hsmax) stat.hsmax = ms; }
 				stat.up += length(c.craw);
+				c.waiting = length(c.craw) ? t : 0;
 				c.cbuf = frame(c.craw); c.craw = '';
-			if (!unframe(c)) ended(c, 'bad-frame'); else after(c, t);
+				if (!unframe(c)) ended(c, 'bad-frame'); else after(c, t);
 			} else if (ev & socket.POLLHUP) retry(c, t);
 			continue;
 		}
@@ -522,6 +540,7 @@ while (true) {
 					if (!length(d)) c.ceof = true;
 					else {
 						stat.up += length(d); c.cbuf += frame(d);
+						if (!c.waiting) c.waiting = t;
 						if (c.trial) { if (length(c.keep) + length(d) <= 65536) c.keep += d; else { c.trial = false; c.keep = ''; } }
 					}
 				}
@@ -554,6 +573,7 @@ while (true) {
 		if (c.ceof && !length(c.cbuf)) ended(c, 'client');
 		else if (c.ueof && !length(c.ubuf)) ended(c, 'server-' + (c.cc ?? 'tcp'));
 		else if (t - c.seen > IDLE * 1000) ended(c, 'idle');
+		else switch_stalled(c, t);
 	}
 	conns = filter(conns, x => !x.dead);
 	warm_keep(t);

@@ -1238,8 +1238,11 @@ of Telegram, reads the server name of its hello and carries the connection throu
 This also applies at the transparent listener. App traffic keeps its original address and port. The
 TLS session is between the browser and the site; the router and the Worker pass it unchanged. `worker -` removes it.
 
-Several Workers can be given (`tg.sh worker a,b`, the same code and key in each): every one is asked with the
-key, those that answer are used in turn, and one that fails a connection is set aside for a minute.
+Several Workers can be given (`tg.sh worker a,b`, the same code and key in each). The relay prefers the
+current Worker while it answers. If an app connection sends data and gets no payload back for 30 seconds,
+the relay closes that connection when another Worker is available and skips the silent Worker for a minute.
+Telegram can reconnect through the backup and retry the download. An established TCP connection cannot
+move to another Worker.
 The Telegram page shows full byte totals and counts closed connections by Worker hostname and reason.
 The same counts are available in `tg.sh status` as `wkcl|<hostname>|<reason>|<count>`. They distinguish
 client closures, idle timeouts, socket errors and WebSocket closures. Socket error numbers are shown when

@@ -141,6 +141,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if first and hh.startswith("dotonly") and data.endswith(b"CLOSE"):
                 self.wfile.write(bytes([0x88, 6, 3, 243]) + b"read")
                 return
+            if first and hh.rstrip(".") == "tgwk.test" and data.endswith(b"STALL"):
+                continue
             if first:
                 data = tag + data
                 first = False

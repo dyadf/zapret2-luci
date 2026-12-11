@@ -2605,6 +2605,9 @@ msgstr "Закрыто устройством"
 msgid "Idle timeout"
 msgstr "Тайм-аут бездействия"
 
+msgid "No reply from Worker. Switched to another Worker."
+msgstr "Worker не ответил. Выбран другой Worker."
+
 msgid "Device socket error"
 msgstr "Ошибка сокета устройства"
 

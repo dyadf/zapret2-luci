@@ -106,6 +106,7 @@ return baseclass.extend({
                         let reasons = {
                             client: _('Closed by the device'),
                             idle: _('Idle timeout'),
+                            stall: _('No reply from Worker. Switched to another Worker.'),
                             'error-c': _('Device socket error'),
                             'error-u': _('Worker socket error'),
                             'bad-frame': _('Invalid WebSocket frame'),

@@ -3361,6 +3361,12 @@ sleep 6; $TGS status > /tmp/tg-wends.log
 check "telegram: Worker close reasons are counted separately by hostname" "grep -qE '^wkcl[|]tgwk.test[|]client[|][1-9]' /tmp/tg-st3.log && grep -q '^wkcl|dotonly.test|server-1011-read|1$' /tmp/tg-wends.log"
 echo "    a Worker that answers only to its name with a dot at the end: rc $rcw2, asked as '$WKH'; a connection through it: '$TX2'"
 check "telegram: a Worker whose plain host name gets no answer is asked by the name with a dot at the end, the check and the relay alike" "[ $rcw2 = 0 ] && [ '$WKH' = 'dotonly.test dotonly.test.' ] && [ '$TX2' = '$TX1' ] && [ -n '$TX1' ]"
+printf '%s\n' 'TG_STALL_MS=900' >> /etc/zapret2-luci/tg.test
+$TGS worker 'tgwk.test,tgwk2.test' > /tmp/tg-switch.log 2>&1
+TSLOW=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a STALL 89 20 2>&1)
+TBACK=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a STALL 89 20 2>&1)
+sleep 6; $TGS status > /tmp/tg-switch-status.log
+check "telegram: a silent Worker is cooled down and the next app connection goes through the backup" "[ '$TSLOW' = closed ] && [ '$TBACK' = '$TX1' ] && grep -q '^wkcl|tgwk.test|stall|1$' /tmp/tg-switch-status.log && grep -q '^wkcl|tgwk2.test|client|1$' /tmp/tg-switch-status.log"
 TGC=$($TGS workercode); $TGS worker - >/dev/null 2>&1
 check "telegram: without a Worker the relay goes back to its ports: no tproxy chain, no routing rule" "$TGS status | grep -q '^mode|ports$' && ! nft list chain inet zapret2_luci_tg luci_tgtp >/dev/null 2>&1 && ! ip rule list | grep -q 'lookup 251' && nft list chain inet zapret2_luci_tg luci_tgnat | grep -q luci_tgdc"
 check "telegram: the code of the Worker is given with the key of the router in it; without a Worker nothing of it is left running" "echo \"\$TGC\" | grep -q 'const KEY = \\\"suitekey0123456789ab\\\";' && ! echo \"\$TGC\" | grep -q __KEY__ && ! $TGS status | grep -q '^worker|' && [ ! -e /tmp/zapret2.d/tg.wk ]"
