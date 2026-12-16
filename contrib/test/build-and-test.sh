@@ -7,7 +7,12 @@ python3 contrib/build-ipk.py > /tmp/zapret2-ipk.log 2>&1 || { echo "ipk build fa
 WORK_DIR=${WORK_DIR:-/root/sdk} OUT_DIR=$PWD/dist PKG_FORMAT=apk bash contrib/build-sdk.sh > /tmp/zapret2-sdk.log 2>&1 ||
 	{ echo "SDK build failed"; tail -n 5 /tmp/zapret2-sdk.log; exit 1; }
 ls dist/
-bash contrib/test/compare-pkgs.sh | grep -E 'FAIL|not in the apk|^compare' ; [ ${PIPESTATUS[0]} = 0 ] || exit 1
+if bash contrib/test/compare-pkgs.sh > /tmp/zapret2-compare.log 2>&1; then
+	grep -E 'FAIL|not in the apk|^compare' /tmp/zapret2-compare.log || true
+else
+	cat /tmp/zapret2-compare.log
+	exit 1
+fi
 quick=0
 python3 contrib/test/dev/suite-deps.py | grep -E ' [A-Z][A-Za-z0-9_]+ \(from [0-9]' && { echo "suite sections depend on each other (see above)"; quick=1; }
 python3 contrib/i18n-extract.py check | tail -n 1 | grep -q ' 0 missing, 0 with' || { echo "untranslated strings: python contrib/i18n-extract.py check"; quick=1; }

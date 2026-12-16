@@ -1,6 +1,6 @@
 #!/bin/bash
 cd "$(dirname "$0")/../.." || exit 1
-APK=${APK:-$(ls /root/sdk/staging_dir/host/bin/apk /root/sdk/*/staging_dir/host/bin/apk 2>/dev/null | head -n 1)}
+APK=${APK:-$(find "${WORK_DIR:-/root/sdk}" -path '*/staging_dir/host/bin/apk' -type f -executable -print -quit 2>/dev/null)}
 DIST_DIR=${DIST_DIR:-dist}
 DIST="$PWD/$DIST_DIR"
 [ -x "$APK" ] || { echo "no apk tool of the SDK ($APK)"; exit 1; }
