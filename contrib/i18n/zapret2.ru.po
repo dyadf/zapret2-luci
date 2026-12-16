@@ -2798,7 +2798,7 @@ msgid "Preferred server"
 msgstr "Предпочтительный сервер"
 
 msgid "Hostname from your provider"
-msgstr "Адрес сервера без https://"
+msgstr "Адрес сервера"
 
 msgid "Enter the server name first."
 msgstr "Сначала укажите имя сервера."

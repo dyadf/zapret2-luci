@@ -1244,9 +1244,9 @@ falls back to the ports by data center (`mode|ports`). When the Worker
 does not answer twice in a row for a connection, or at the minute check, the public domains are used. A connection
 that is used to learn the data center of an address always goes through the public domains: only the WebSocket
 entry says `-404`, a data center reached over plain TCP stays silent. A browser reaches `t.me`, `telegram.org` and `web.telegram.org` over HTTPS at
-the blocked addresses, which the entry of the web clients does not carry. `tg.sh workercode <hostname>` generates Worker code with a separate key for each hostname.
-The Go service reads the corresponding key from a file. Treat both the key and generated code as secrets.
-The router stores keys under `/etc/zapret2-luci/tg.epoch.<hostname>`. After an authenticated HTTPS
+the blocked addresses, which the entry of the web clients does not carry. `tg.sh workercode <hostname>` generates Worker code with the router-wide key shared by every configured hostname.
+The Go service reads that same router key from a file. Treat both the key and generated code as secrets.
+The router stores the current key in `/etc/zapret2-luci/tg.routerkey`. After an authenticated HTTPS
 check, stunnel verifies the server certificate and hostname on data connections to port 443.
 The browser's inner TLS connection remains end to end.
 
@@ -1260,10 +1260,12 @@ The router keeps up to 1,440 minute samples in RAM for 24 hours. Every six hours
 WebSocket upgrades with a 32 KiB response on /relay?probe=1. It measures the link to the
 relay only. The UI uses the status and byte count, without validating the payload contents.
 
-On upgrade from r192, tg.r192 records previously configured hostnames without a per-host
-key. Only those hosts may use the original tg.wkey over verified HTTPS/WSS. An empty
-migration file prevents re-enrolment. Generating code stages a per-host key. A successful
-modern health check retires compatibility for that host. The old key remains for rollback.
+During migration, `tg.r192` records configured hosts that still use the r192 path key in `tg.wkey`.
+`tg.oldhosts` and `tg.epoch.<hostname>` preserve r212 per-host keys for the saved hosts, with
+`tg.prevkey` retaining the prior shared key when a key is rotated. Checks try the current router
+key first and allow old keys only for recorded hosts over verified HTTPS/WSS. A successful health
+check with the current key retires compatibility for that host; old key material is removed after
+the final host completes migration. Key rotation is blocked while a previous rotation is unfinished.
 Both project builders embed contrib/preinst.in and contrib/postinst.in in the package scripts.
 The r192 preflight archives settings under /tmp and checks Worker prerequisites.
 The post-install hook checks versions and key hashes. apk can unpack files even if
