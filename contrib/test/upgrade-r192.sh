@@ -90,11 +90,12 @@ fi
 if [ "$mode" != lite ]; then
 	t=/usr/libexec/zapret2-luci/tg.sh
 	cmp tg.r192 tg.worker
-	old=$($t serverkey one.test)
-	test "${#old}" = 64
+	old=$(cat tg.wkey)
 	$t upgraded
-	test "$old" = "$($t serverkey one.test)"
-	test "$old" != "$($t serverkey new.test)"
+	router=$($t serverkey one.test)
+	test "${#router}" = 64
+	test "$router" = "$($t serverkey two.test)"
+	test "$router" != "$old"
 	! $t status | grep -q 'testOnly192'
 	sed '/^case "\$1" in$/,$d' "$t" > /tmp/functions
 	sh -e -c '
@@ -104,20 +105,23 @@ if [ "$mode" != lite ]; then
 		echo "--lua-desync=test:arg=-#ext_test" | decl_fix /tmp/blobs | grep -Fx -- "--blob=ext_test:@/tmp/blobs/ext_test.bin"
 		curl() {
 			read -r header
+			case "$*" in *"Host: one.test"*) host=one;; *"Host: new.test"*) host=new;; *) host=two;; esac
 			case "$header" in
-				"Authorization: Bearer $(cat tg.epoch.one.test)") test -f /tmp/ready || return 1 ;;
-				"Authorization: Bearer $(cat tg.epoch.new.test)") ;;
+				"Authorization: Bearer $(cat tg.routerkey)")
+					case "$host" in one) test -f /tmp/ready || return 1;; two) return 1;; esac ;;
 				"url = \"https://two.test/$(cat tg.wkey)\"") ;;
 				*) return 1 ;;
 			esac
 			printf "ok\n192.0.2.1\n"
 		}
-		test "$(tg_connect_key new.test)" = "$(cat tg.epoch.new.test) 192.0.2.1 new.test"
+		test "$(tg_connect_key new.test)" = "$(cat tg.routerkey) 192.0.2.1"
+		! tg_connect_key one.test
 		touch /tmp/ready
-		test "$(tg_connect_key one.test)" = "$(cat tg.epoch.one.test) 192.0.2.1 one.test"
+		test "$(tg_connect_key one.test)" = "$(cat tg.routerkey) 192.0.2.1"
 		test "$(cat tg.r192)" = two.test
 		test "$(tg_connect_key two.test)" = "!$(cat tg.wkey) 192.0.2.1 two.test"
-		echo "Key transition PASS"
+		test "$(tg_key_for one.test)" = "$(tg_key_for two.test)"
+		echo "Shared router key and r192 transition PASS"
 	' "$t"
 	sh -e -c '
 		. /tmp/functions

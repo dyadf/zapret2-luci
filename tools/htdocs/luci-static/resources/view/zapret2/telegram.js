@@ -6,6 +6,7 @@
 
 const TG = '/usr/libexec/zapret2-luci/tg.sh';
 const NL = String.fromCharCode(10);
+const normalizeHost = value => (value || '').trim().toLowerCase().replace(/^https?:\/\//, '').split(/[/?#]/, 1)[0];
 
 return baseclass.extend({
     viewDef: function()
@@ -25,7 +26,11 @@ return baseclass.extend({
 
             wkRow: function(v)
             {
-                let inp = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'aria-label': _('Server address'), 'placeholder': 'relay.example.org', 'style': 'max-width: 32em; width: 100%;', 'input': () => { this.wkDirty = true; } });
+                let inp = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'aria-label': _('Server address'), 'placeholder': 'relay.example.org', 'style': 'max-width: 32em; width: 100%;', 'input': ev => {
+                    const normalized = normalizeHost(ev.target.value);
+                    if (normalized != ev.target.value) ev.target.value = normalized;
+                    this.wkDirty = true;
+                } });
                 inp.value = v || '';
                 let row = E('div', { 'style': 'display: flex; gap: .5em; align-items: center; margin: .25em 0;' }, [ inp ]);
                 let del = E('button', { 'class': tools.BTN.neutral, 'aria-label': _('Remove this address'), 'title': _('Remove this address') }, String.fromCharCode(8722));
@@ -200,7 +205,7 @@ return baseclass.extend({
                         .map(f => ({process:f[1],rss_kib:+f[2],cpu_ticks:+f[3]}))
                 };
                 this.changes.textContent = lines.filter(f => f[0] == 'change').map(f => new Date(+f[1] * 1000).toLocaleTimeString() + '  ' + f[2] + '  ' + f[3]).reverse().join(NL);
-                this.warning.textContent = get('tls')[1] == 'missing' ? _('Install stunnel and ca-bundle to use private servers.') : get('legacy')[1] == 'yes' ? _('Legacy Worker active. Update each saved Worker with its new code, then recheck the servers. Keep the old key until all have switched.') : '';
+                this.warning.textContent = get('tls')[1] == 'missing' ? _('Install stunnel and ca-bundle to use private servers.') : get('legacy')[1] == 'yes' ? _('Some saved Workers still use an older key. Deploy the current code to each server and check the list again. Keep the old code until every server is available.') : '';
                 this.prefer.replaceChildren(E('option', {value:'-'}, _('Auto')), ...wks.map(f => E('option', {value:f[1]}, f[1])));
                 this.prefer.value = get('prefer')[1] || '-';
                 this.prefer.hidden = wks.length < 2;
@@ -238,7 +243,7 @@ return baseclass.extend({
                     let out = ((res && res.stdout) || '').trim();
                     if (args[0] == 'worker' && res && res.code === 0 && !/^ERROR/.test(out)) this.wkDirty = false;
                     if (res && res.code && !out) out = 'ERROR: ' + _('Failed');
-                    if (/does not answer to the key/.test(out)) ui.addNotification(null, E('p', { }, _('Check the server key, certificate and address.')));
+                    if (/does not answer to the key/.test(out)) ui.addNotification(null, E('p', { }, _('The Worker did not accept this router key. Deploy the current code copied from this router and check that its key matches. HTTP 404 can mean the code or key is outdated. For a Go relay, check its certificate and /relay address.')));
                     else if (/^ERROR/.test(out)) ui.addNotification(null, E('p', { }, out));
                     return this.refresh();
                 });
@@ -294,7 +299,9 @@ return baseclass.extend({
                             let [h,code,dns,tcp,tls,first,bytes,total] = l.split('|');
                             let times = [dns,tcp,tls,first];
                             let payload = code == '101' && +bytes >= 32772 && +bytes <= 32900;
-                            let result = payload ? 'WSS · 32 KiB · ' + Math.round(total*1000) + ' ms' :
+                            let result = code == 'LEGACY' ? _('Legacy Worker · deploy current code to check transfer') :
+                                payload ? 'WSS · 32 KiB · ' + Math.round(total*1000) + ' ms' :
+                                code == '404' ? 'HTTP 404 · ' + _('Check that this address serves the deployed code and its key matches this router.') :
                                 'HTTP ' + code + ' · ' + _('Transfer not confirmed');
                             return h + ' · ' + times.map(v => Math.round(+v*1000)).join(' / ') + ' · ' + result;
                         }).join(NL);
@@ -303,7 +310,7 @@ return baseclass.extend({
                 this.changes = E('div', {style:'white-space:pre-wrap;overflow-wrap:anywhere'});
                 this.prefer = E('select', { 'aria-label': _('Preferred server'), 'change': () => this.act(['prefer', this.prefer.value]) });
                 this.host = E('input', {'aria-label': _('Hostname from your provider'), placeholder:'relay.example.org', style:'max-width:100%'});
-                let name = () => this.host.value.trim().toLowerCase().replace(/^https?:\/\//,'').split('/')[0];
+                let name = () => normalizeHost(this.host.value);
                 let copy = cmd => {
                     if (!/^[a-z0-9.-]+\.[a-z]+$/.test(name())) { this.copyLine.textContent = _('Enter the server name first.'); return; }
                     const requested = name(), type = deployment.value;
@@ -326,10 +333,10 @@ return baseclass.extend({
                 });
                 };
                 this.btn_key = mk(_('Copy server key'), tools.BTN.neutral, () => copy('serverkey'));
-                this.btn_rotate = mk(_('Rotate key'), tools.BTN.neutral, () => {
-                    if (name() && window.confirm(_('Replace the key for %s? Update the server before reconnecting.').format(name()))) {
+                this.btn_rotate = mk(_('Rotate router key'), tools.BTN.neutral, () => {
+                    if (window.confirm(_('Replace the shared key for this router? Every saved server must receive the new code.'))) {
                         this.codeArea.value = ''; this.codeArea.style.display = 'none'; this.copyLine.textContent = '';
-                        return this.act(['rotate', name()]);
+                        return this.act(['rotate']);
                     }
                 });
                 this.btn_code = mk(_('Copy the code of the Worker'), tools.BTN.neutral, () => copy('workercode'));
@@ -346,7 +353,11 @@ return baseclass.extend({
                 const clearSecret = () => {
                     this.codeArea.value = ''; this.codeArea.style.display = 'none'; this.copyLine.textContent = '';
                 };
-                this.host.oninput = clearSecret;
+                this.host.oninput = () => {
+                    const normalized = normalizeHost(this.host.value);
+                    if (normalized != this.host.value) this.host.value = normalized;
+                    clearSecret();
+                };
                 deployment.onchange = () => {
                     clearSecret();
                     const [title,url,help] = options[deployment.selectedIndex];
@@ -437,7 +448,7 @@ return baseclass.extend({
                                 tools.btnRow(this.btn_key, this.btn_code), this.copyLine, this.codeArea,
                                 E('p',{},_('Once the server is running, add its address to the list and save.')),
                                 tools.btnRow(insertHost),
-                                tools.fold(_('Replace a key'),[E('p',{},_('The old key stops working immediately. Update the server after you rotate it.')),tools.btnRow(this.btn_rotate)],false)
+                                tools.fold(_('Replace router key'),[E('p',{},_('The new key is shared by all servers on this router. Old servers keep working while you update their code.')),tools.btnRow(this.btn_rotate)],false)
                             ]),
                             panel(_('Servers'), [
                                 E('p',{},_('Use one address per line. Save checks every server. If a check fails, the previous list is restored.')),

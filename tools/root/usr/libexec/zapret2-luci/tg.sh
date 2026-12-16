@@ -33,6 +33,10 @@ TG_CONFDIR=
 TG_DNSCALLS=
 TG_WK=/etc/zapret2-luci/tg.worker
 TG_WKEY=/etc/zapret2-luci/tg.wkey
+TG_ROUTER_KEY=/etc/zapret2-luci/tg.routerkey
+TG_OLDHOSTS=/etc/zapret2-luci/tg.oldhosts
+TG_PREVKEY=/etc/zapret2-luci/tg.prevkey
+TG_KEYMODE=/etc/zapret2-luci/tg.keymode
 TG_WKRUN=/tmp/zapret2.d/tg.wk
 TG_WKJS=/usr/share/zapret2-luci/tg-worker.js
 TG_LEARNED=/etc/zapret2-luci/tg.learned
@@ -110,46 +114,92 @@ tg_resources()
 }
 
 
-# Snapshot only pre-upgrade names. Never give a newly added host the shared key.
+# Keep both r192 path keys and r212 per-host keys available until each server accepts
+# the shared router key.
 TG_LEGACY=/etc/zapret2-luci/tg.r192
 tg_migrate()
 {
-	local h
+	local h old legacy
 	[ -f "$TG_WKEY" ] && chmod 600 "$TG_WKEY"
-	[ ! -e "$TG_LEGACY" ] && [ -s "$TG_WKEY" ] && [ -s "$TG_WK" ] || return 0
-	(umask 077
-		tg_wk_hosts | while read -r h; do
-			[ -e "/etc/zapret2-luci/tg.epoch.$h" ] || echo "$h"
-		done > "$TG_LEGACY.$$" && mv "$TG_LEGACY.$$" "$TG_LEGACY")
+	[ ! -e "$TG_KEYMODE" ] || return 0
+	mkdir -p /etc/zapret2-luci
+	old="$TG_OLDHOSTS.$$"; legacy="$TG_LEGACY.$$"
+	(
+		umask 077
+		: > "$old"; : > "$legacy"
+		[ ! -f "$TG_OLDHOSTS" ] || cat "$TG_OLDHOSTS" >> "$old"
+		[ ! -f "$TG_LEGACY" ] || cat "$TG_LEGACY" >> "$legacy"
+		if [ -s "$TG_WK" ]; then
+			tg_wk_hosts | while read -r h; do
+				if [ -s "/etc/zapret2-luci/tg.epoch.$h" ]; then
+					echo "$h" >> "$old"
+				elif [ -s "$TG_WKEY" ]; then
+					echo "$h" >> "$legacy"
+				fi
+			done
+		fi
+		if sort -u "$old" > "$old.sorted" && [ -s "$old.sorted" ]; then mv "$old.sorted" "$TG_OLDHOSTS"; else rm -f "$old.sorted" "$TG_OLDHOSTS"; fi
+		if sort -u "$legacy" > "$legacy.sorted" && [ -s "$legacy.sorted" ]; then mv "$legacy.sorted" "$TG_LEGACY"; else rm -f "$legacy.sorted" "$TG_LEGACY"; fi
+		rm -f "$old" "$legacy"
+		echo router-key-v1 > "$TG_KEYMODE.$$" && mv "$TG_KEYMODE.$$" "$TG_KEYMODE"
+	)
 }
 
 tg_retire()
 {
-	[ -s "$TG_LEGACY" ] || return 0
-	awk -v h="$1" '$0!=h' "$TG_LEGACY" > "$TG_LEGACY.$$" && mv "$TG_LEGACY.$$" "$TG_LEGACY"
+	local file
+	for file in "$TG_LEGACY" "$TG_OLDHOSTS"; do
+		[ -s "$file" ] || continue
+		if awk -v h="$1" '$0!=h' "$file" > "$file.$$" && [ -s "$file.$$" ]; then
+			mv "$file.$$" "$file"
+		else
+			rm -f "$file.$$" "$file"
+		fi
+	done
+	rm -f "/etc/zapret2-luci/tg.epoch.$1"
+	[ -s "$TG_OLDHOSTS" ] || rm -f "$TG_OLDHOSTS" "$TG_PREVKEY"
+	if [ ! -s "$TG_LEGACY" ]; then
+		rm -f "$TG_LEGACY"
+		[ "$TG_FIXIP" = 127.0.0.1 ] || rm -f "$TG_WKEY"
+	fi
 }
 
 tg_connect_key()
 {
-	local h="$1" k ip
-	if [ -s "$TG_LEGACY" ] && grep -Fxq "$h" "$TG_LEGACY" && [ -z "$TG_FIXIP" ]; then
-		if [ -s "/etc/zapret2-luci/tg.epoch.$h" ]; then
-			k=$(tg_key_for "$h") || return 1
-			if ip=$(tg_wk_probe "$h" "$k"); then
-				tg_retire "$h"
-				echo "$k $ip"
+	local h="$1" k ip old legacy=0 oldhost=0
+	tg_migrate || return 1
+	k=$(tg_key_for "$h") || return 1
+	[ "$TG_FIXIP" = 127.0.0.1 ] && legacy=0 || { [ -s "$TG_LEGACY" ] && grep -Fxq "$h" "$TG_LEGACY" && legacy=1; }
+	[ "$TG_FIXIP" = 127.0.0.1 ] || { [ -s "$TG_OLDHOSTS" ] && grep -Fxq "$h" "$TG_OLDHOSTS" && oldhost=1; }
+	if [ "$legacy" = 1 ] || [ "$oldhost" = 1 ]; then
+		if ip=$(tg_wk_probe "$h" "$k"); then
+			tg_retire "$h"
+			echo "$k $ip"
+			return
+		fi
+		if [ "$oldhost" = 1 ]; then
+			old=$(cat "/etc/zapret2-luci/tg.epoch.$h" 2>/dev/null)
+			if [ "$(printf %s "$old" | tr -cd 'a-f0-9')" = "$old" ] && [ "${#old}" = 64 ] && [ "$old" != "$k" ] && ip=$(tg_wk_probe "$h" "$old"); then
+				echo "$old $ip"
+				return
+			fi
+			old=$(cat "$TG_PREVKEY" 2>/dev/null)
+			if [ "$(printf %s "$old" | tr -cd 'a-f0-9')" = "$old" ] && [ "${#old}" = 64 ] && [ "$old" != "$k" ] && ip=$(tg_wk_probe "$h" "$old"); then
+				echo "$old $ip"
 				return
 			fi
 		fi
-		k=$(cat "$TG_WKEY") || return 1
-		[ "$(printf %s "$k" | tr -cd 'A-Za-z0-9')" = "$k" ] && [ "${#k}" -ge 16 ] && [ "${#k}" -le 64 ] || return 1
-		# The old Worker requires a path. Keep it off argv and refuse redirects.
-		ip=$(printf 'url = "https://%s/%s"\n' "$h" "$k" | curl -q -fsS -m 6 -K - -w '\n%{remote_ip}' 2>/dev/null) || return 1
-		[ "$(echo "$ip" | head -n 1)" = ok ] || return 1
-		echo "!$k $(echo "$ip" | tail -n 1) $h"
-		return
+		if [ "$legacy" = 1 ]; then
+			old=$(cat "$TG_WKEY") || return 1
+			[ "$(printf %s "$old" | tr -cd 'A-Za-z0-9')" = "$old" ] && [ "${#old}" -ge 16 ] && [ "${#old}" -le 64 ] || return 1
+			# The r192 Worker requires a path. Keep it off argv and refuse redirects.
+			ip=$(printf 'url = "https://%s/%s"\n' "$h" "$old" | curl -q -fsS -m 6 -K - -w '\n%{remote_ip}' 2>/dev/null) || return 1
+			[ "$(echo "$ip" | head -n 1)" = ok ] || return 1
+			echo "!$old $(echo "$ip" | tail -n 1) $h"
+			return
+		fi
+		return 1
 	fi
-	k=$(tg_key_for "$h") || return 1
 	ip=$(tg_recent_payload "$h") || ip=$(tg_wk_probe "$h" "$k") || return 1
 	echo "$k $ip"
 }
@@ -157,12 +207,33 @@ tg_connect_key()
 tg_key_for()
 {
 	if [ "$TG_FIXIP" = 127.0.0.1 ]; then tg_wkey; return; fi
-	local file="/etc/zapret2-luci/tg.epoch.$1"
+	tg_migrate || return 1
+	local file="$TG_ROUTER_KEY"
 	mkdir -p /etc/zapret2-luci
 	if [ ! -s "$file" ]; then
 		(umask 077; set -C; head -c 32 /dev/urandom | sha256sum | cut -d' ' -f1 > "$file") 2>/dev/null
 	fi
+	[ ! -f "$file" ] || chmod 600 "$file"
 	grep -Ex '[a-f0-9]{64}' "$file"
+}
+
+tg_rotate_key()
+{
+	local hosts keyfile=$TG_ROUTER_KEY
+	tg_migrate || return 1
+	if [ "$TG_FIXIP" = 127.0.0.1 ]; then keyfile=$TG_WKEY; fi
+	[ -s "$keyfile" ] || tg_key_for >/dev/null || return 1
+	[ -s "$TG_WK" ] || { echo "ERROR: no saved servers"; return 1; }
+	if [ -s "$TG_PREVKEY" ]; then
+		echo "ERROR: finish updating the saved servers before rotating the key again"; return 1
+	fi
+	(umask 077
+		cp "$keyfile" "$TG_PREVKEY.new" && mv "$TG_PREVKEY.new" "$TG_PREVKEY" || exit 1
+		hosts=$(tg_wk_hosts)
+		printf '%s\n' "$hosts" | sort -u > "$TG_OLDHOSTS.new" && mv "$TG_OLDHOSTS.new" "$TG_OLDHOSTS" || exit 1
+		head -c 32 /dev/urandom | sha256sum | cut -d' ' -f1 > "$keyfile.new" &&
+		chmod 600 "$keyfile.new" && mv "$keyfile.new" "$keyfile"
+	)
 }
 
 tg_tls_alive()
@@ -604,7 +675,7 @@ tg_status()
 	usage=$TG_MONTH; [ -s "$usage" ] || usage=$TG_SAVED
 	echo "month|$(awk -v m="$(date +%Y%m)" '$1==m {print $2}' "$usage" 2>/dev/null)|$(cat $TG_LIMIT 2>/dev/null)"
 	echo "prefer|$(cat $TG_PREF 2>/dev/null)"
-	[ ! -s "$TG_LEGACY" ] || echo "legacy|yes"
+	[ ! -s "$TG_LEGACY" ] && [ ! -s "$TG_OLDHOSTS" ] || echo "legacy|yes"
 	command -v stunnel >/dev/null || echo "tls|missing"
 	for s in $( tg_wk_hosts ); do echo "worker|$s|$( cut -d" " -f1 $TG_WKRUN 2>/dev/null | grep -Fxq "$s" && echo ok || echo down )"; done
 	s=$( sed -n '1s/^#//p' $TG_LIST 2>/dev/null )
@@ -683,11 +754,7 @@ case "$1" in
 		if [ -f $TG_ON ]; then tg_apply; fi
 		;;
 	rotate)
-		tg_valid "$2" || exit 1
-		mkdir -p /etc/zapret2-luci
-		tg_retire "$2" || exit 1
-		rm -f "/etc/zapret2-luci/tg.epoch.$2"
-		tg_key_for "$2" >/dev/null || exit 1
+		tg_rotate_key || exit 1
 		rm -f $TG_WKRUN
 		tg_stop
 		if [ -f $TG_ON ]; then tg_apply; fi
@@ -703,6 +770,23 @@ case "$1" in
 		for h in $(tg_wk_hosts); do
 			(
 			k=$(tg_key_for "$h") || exit 0
+			if ! tg_wk_probe "$h" "$k" >/dev/null; then
+				if [ -s "$TG_OLDHOSTS" ] && grep -Fxq "$h" "$TG_OLDHOSTS"; then
+					old=$(cat "/etc/zapret2-luci/tg.epoch.$h" 2>/dev/null)
+					if [ -n "$old" ] && tg_wk_probe "$h" "$old" >/dev/null; then
+						k=$old
+					elif [ -s "$TG_PREVKEY" ] && tg_wk_probe "$h" "$(cat "$TG_PREVKEY")" >/dev/null; then
+						k=$(cat "$TG_PREVKEY")
+					fi
+				fi
+				if [ "$k" = "$(cat "$TG_ROUTER_KEY" 2>/dev/null)" ] && [ -s "$TG_LEGACY" ] && grep -Fxq "$h" "$TG_LEGACY"; then
+					old=$(cat "$TG_WKEY" 2>/dev/null)
+					ip=$(printf 'url = "https://%s/%s"\n' "$h" "$old" | curl -q -fsS -m 6 -K - -w '\n%{remote_ip}' 2>/dev/null)
+					if [ "$(echo "$ip" | head -n 1)" = ok ]; then
+						printf '%s|LEGACY|0|0|0|0|0|0\n' "$h"; exit 0
+					fi
+				fi
+			fi
 			nonce=$(head -c 32 /dev/urandom | sha256sum | cut -c1-21)A==
 			printf 'Authorization: Bearer %s\n' "$k" | curl -q -s --http1.1 -m 5 -H @- \
 				-H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \

@@ -160,7 +160,7 @@ func main() {
 		key = strings.TrimSpace(string(b))
 	}
 	if len(key) != 64 {
-		log.Fatal("expected a per-server key from LuCI")
+		log.Fatal("expected a router key from LuCI")
 	}
 	domains = append(domains, strings.Fields(strings.ToLower(os.Getenv("EXTRA_DOMAINS")))...)
 	addr := os.Getenv("LISTEN")

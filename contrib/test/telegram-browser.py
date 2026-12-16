@@ -28,18 +28,22 @@ with sync_playwright() as pw:
             'worker|beta.test|down','quality|alpha.test|10|9|80|155|1000000|123|456|70|60|1|1',
             'wkcl|alpha.test|client|6','stat|10|9|1|0|123|456|2'].join('\n');
           const deps = {E, _:s=>s,baseclass:{extend:x=>x},rpc:{declare:()=>()=>{}},uci:{},
-            env_tools:{load_env(ctx){ctx.AppName='Zapret2'}},ui:{createHandlerFn: (obj,fn)=>fn.bind(obj),addNotification(){}},
+            env_tools:{load_env(ctx){ctx.AppName='Zapret2'}},
             L:{resolveDefault: x=>x}, fs:{exec:async (_,args)=>{
               calls.push(args);
-              if(args[0]=='compare') return {code:0,stdout:'alpha.test|101|0.01|0.02|0.03|0.04|32776|0.05\nbeta.test|200|0|0|0|0|2|0'};
+              if(args[0]=='compare') return {code:0,stdout:'alpha.test|101|0.01|0.02|0.03|0.04|32776|0.05\nbeta.test|200|0|0|0|0|2|0\nold.test|LEGACY|0|0|0|0|0|0\nbad.test|404|0|0|0|0|0|0'};
+              if(args[0]=='worker') return {code:1,stdout:'ERROR: does not answer to the key of this router: alpha.test (deploy the code of the page as it is)'};
               return {code:0,stdout:args[0]=='history'?'100|123|456|80|1000000':status};
-            }}};
+            }},ui:{createHandlerFn: (obj,fn)=>fn.bind(obj),addNotification:(_,node)=>document.body.append(node)}};
           const load = code => new Function(...Object.keys(deps),code)(...Object.values(deps));
           deps.tools=load(toolsSrc);
           const view=load(viewSrc).viewDef();
           document.body.append(view.render({tg:status}));
         }""",src)
         assert page.evaluate("calls.length") == 0
+        page.get_by_text('Check and save',exact=True).click()
+        page.get_by_text('The Worker did not accept this router key.',exact=False).wait_for()
+        page.get_by_text('HTTP 404 can mean the code or key is outdated.',exact=False).wait_for()
         page.get_by_text('History and export',exact=True).click()
         page.wait_for_selector('canvas')
         assert page.locator('canvas').count()==2
@@ -51,6 +55,8 @@ with sync_playwright() as pw:
         page.get_by_text('Compare servers',exact=True).click()
         page.get_by_text('WSS · 32 KiB',exact=False).wait_for()
         page.get_by_text('Transfer not confirmed',exact=False).wait_for()
+        page.get_by_text('Legacy Worker · deploy current code to check transfer',exact=False).wait_for()
+        page.get_by_text('Check that this address serves the deployed code',exact=False).wait_for()
         assert page.get_by_text('Set up a server',exact=True).is_visible()
         for provider,domain in [('Oracle Cloud Always Free','docs.oracle.com'), ('Google Cloud e2-micro','cloud.google.com')]:
             page.get_by_label('Server type').select_option(provider)
@@ -58,7 +64,8 @@ with sync_playwright() as pw:
             assert page.get_by_text('Copy server key',exact=True).is_visible()
             assert not page.get_by_text('Copy the code of the Worker',exact=True).is_visible()
         host = page.get_by_label('Hostname from your provider')
-        host.fill('demo.example.org')
+        host.fill('https://demo.example.org/path')
+        assert host.input_value() == 'demo.example.org'
         for _ in range(2):
             page.get_by_text('Add to list',exact=True).click()
         assert page.locator('input').evaluate_all("els=>els.filter(e=>e.value=='demo.example.org').length")==2
