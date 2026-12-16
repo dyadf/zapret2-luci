@@ -665,7 +665,7 @@ lint()
 				if (fn == "luaexec") { rej("luaexec: runs arbitrary Lua code"); break }
 				if (fn ~ /^(pktdebug|argdebug|posdebug|detect_payload_str|orchestrate|desync_orchestrator_example)$/) { rej("debug function: " fn); break }
 				if (fn == "drop" && !sent) { rej("drop: the packet is dropped and never sent, the connection breaks"); break }
-				if (fn ~ /^(syndata|synack|synack_split|wsize|wssize|oob)$/) { rej("phase-zero technique: " fn " (acts before the hostname is known; wsize/wssize also cut the speed)"); break }
+				if (fn ~ /^(syndata|synack|synack_split|wsize|wssize|wssize_fixer|oob)$/) { rej("phase-zero technique: " fn " (acts before the hostname is known; wsize/wssize also cut the speed)"); break }
 				if (fn ~ /^(circular|condition|per_instance_condition|stopif|repeater)$/) { rej("orchestrator: " fn " (switches strategies by itself, cannot be measured as one)"); break }
 				if ((kind == "tls" || kind == "vtls") && fn ~ /^(udplen|dht_dn)$/) { rej("UDP-only function: " fn); break }
 				if (fn ~ /^http_/) { rej("HTTP-only function: " fn); break }

@@ -1,0 +1,8 @@
+doh|Cloudflare|cloudflare-dns.com|1.1.1.1|/dns-query
+doh|Google|dns.google|8.8.8.8|/dns-query
+doh|AdGuard|dns.adguard-dns.com|94.140.14.14|/dns-query
+doh|Quad9|dns.quad9.net|9.9.9.9|/dns-query
+dot|Cloudflare|cloudflare-dns.com|1.1.1.1|
+dot|Google|dns.google|8.8.8.8|
+dot|Quad9|dns.quad9.net|9.9.9.9|
+dot|AdGuard|dns.adguard-dns.com|94.140.14.14|

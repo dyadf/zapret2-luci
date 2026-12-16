@@ -31,6 +31,7 @@ const CDN_FILES = [
 ];
 
 const CAT_LOG = '/tmp/zapret2.d/catalog.log';
+const DNS_SCRIPT = '/usr/libexec/zapret2-luci/encrypted-dns.sh';
 
 const esc = (x) => ('' + (x == null ? '' : x)).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
@@ -60,7 +61,7 @@ let dnsBlock = function(bad, none, checked, dl, dnsx, plain, enc, open, key) {
         '• ' + _('all encrypted DNS is blocked: let zapret2 open the DoH server (its name in a profile), or use DNSCrypt.') + '\n\n' +
         _('Devices with their own secure DNS (a browser setting, Android Private DNS) do not use the router DNS, but the checks on the router do.');
     let where = (enc && enc.gl) ? _('GL.iNet panel: Network → DNS → Encrypted DNS (DNS over HTTPS or TLS).') :
-        _('OpenWrt: the package luci-app-https-dns-proxy (DoH) points dnsmasq at itself; stubby for DoT.');
+        _('OpenWrt: the package https-dns-proxy (DoH) points dnsmasq at itself; stubby for DoT.');
     let found = [ ];
     if (checked) {
         found.push(doh.length ? _('DoH answers from this router: %s.').format(doh.join(', ')) : _('No DoH server answered from this router.'));
@@ -82,12 +83,49 @@ let dnsBlock = function(bad, none, checked, dl, dnsx, plain, enc, open, key) {
         let title = (!none ? _('The router DNS gives wrong addresses') :
                 nf.length ? _('No strategy opened any blocked domain: the router DNS gives wrong addresses') :
                 _('No strategy opened any blocked domain, not even at the right addresses')) + ' (' + bad.map(x => x.d).join(', ') + ')';
+        let resultBox = E('div', { 'class': 'cbi-section-descr' }, '');
+        let installDns = async (protocol, button) => {
+            button.disabled = true;
+            resultBox.textContent = _('Installing the encrypted DNS service…');
+            try {
+                let result = await fs.exec(DNS_SCRIPT, [ 'setup', protocol ]);
+                if (result.code != 0) throw new Error(result.stderr || result.stdout || _('Installation failed'));
+                resultBox.textContent = result.stdout || _('Installation started');
+                let finished = false;
+                for (let i = 0; i < 300; i++) {
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                    let status = await fs.exec(DNS_SCRIPT, [ 'status' ]);
+                    let state = Object.fromEntries((status.stdout || '').split('\n').filter(line => line.includes('=')).map(line => line.split(/=(.*)/s).slice(0, 2)));
+                    if (state.LAST) resultBox.textContent = state.LAST;
+                    if (state.BUSY == '0') {
+                        resultBox.textContent = state.RC == '0' ? (state.LAST || _('Installation finished')) : (state.LAST || _('Installation failed'));
+                        finished = true;
+                        break;
+                    }
+                }
+                if (!finished) resultBox.textContent = _('Installation is still running. Check this warning again for the result.');
+            }
+            catch (e) {
+                resultBox.textContent = _('Installation failed: %s').format(e.message || e);
+            }
+            finally {
+                button.disabled = false;
+            }
+        };
+        let dnsSetup = !(enc && enc.gl) ? E('div', { 'class': 'cbi-section-descr' }, [
+            E('p', {}, _('Test the DNS servers included in this package with real DNS queries, configure the first resolver that also passes the router’s local DNS check.')),
+            tools.btnRow([
+                E('button', { 'class': tools.BTN.action, 'click': (ev) => installDns('auto', ev.currentTarget) }, _('Choose and configure a working encrypted DNS server')),
+            ]),
+            resultBox,
+        ]) : null;
         return E('div', { 'class': 'cbi-section-descr', 'style': 'border-left: 3px solid #c00; padding-left: .6em;' }, tools.fold(title, [
             info(det, howto) ].concat(body, [
             E('br'), E('b', {}, nf.length ? _('First make the router resolve through an encrypted server, then run the selection again.') :
                 _('Make the router resolve through an encrypted server: until then these domains do not open on the devices, whatever the strategy.')), ' ', where,
             svc ? E('br') : '', svc,
-            found.length ? E('br') : '', found.join(' ') ]), false, dnsFold, key));
+            found.length ? E('br') : '', found.join(' '),
+            dnsSetup ? E('br') : '', dnsSetup ]), false, dnsFold, key));
     }
     let unk = dl.filter(x => x.v == 'unknown');
     let why = !checked ? _('DNS was not checked in this run: if the provider replaces DNS answers, every strategy fails like this - check DNS first (Diagnostics, DNS check).') :
@@ -124,7 +162,8 @@ let h3Widget = function(onShow) {
         return o;
     };
     let render = async () => {
-        let r = await L.resolveDefault(fs.exec(H3_SCRIPT, [ 'status' ]), null);
+        let r = await L.resolveDefault(fs.exec(H3_SCRIPT, [ 'ensure' ]), null);
+        r = await L.resolveDefault(fs.exec(H3_SCRIPT, [ 'status' ]), null);
         let st = parse(r && r.stdout);
         let nodes = [ ];
         if (!r || st.HTTP3 == '1') {
@@ -133,7 +172,7 @@ let h3Widget = function(onShow) {
             return;
         }
         if (st.BUSY == '1') {
-            nodes.push(E('em', {}, _('Downloading curl with HTTP/3...') + (st.LAST ? ' ' + st.LAST : '')));
+            nodes.push(E('em', {}, _('Installing curl with HTTP/3 automatically...') + (st.LAST ? ' ' + st.LAST : '')));
             window.setTimeout(render, 2000);
         } else {
             nodes.push(E('div', { 'style': 'color:#c60' }, _('The curl of the router has no HTTP/3 (OpenWrt builds it without): QUIC strategies cannot be measured.')));
@@ -141,17 +180,9 @@ let h3Widget = function(onShow) {
                 nodes.push(E('div', {}, _('There is no ready-made curl with HTTP/3 for this CPU.')));
             } else {
                 if (st.RC && st.RC != '0' && st.LAST) {
-                    nodes.push(E('div', { 'style': 'color:#c00' }, _('The last download failed: %s').format(st.LAST)));
+                    nodes.push(E('div', { 'style': 'color:#c00' }, _('Automatic HTTP/3 curl installation failed: %s. Reinstall the package after fixing the cause.').format(st.LAST)));
                 }
-                let btn = E('button', { 'class': tools.BTN.action, 'title':
-                    _('stunnel/static-curl for %s from GitHub (about 4 MB, unpacked about 10 MB), checked against the SHA-256 GitHub publishes; used only by these checks. The curl of the router stays as it is. Nothing is downloaded until this button is pressed.').format(st.ARCH) },
-                    _('Download curl with HTTP/3'));
-                btn.onclick = ui.createHandlerFn(box, async () => {
-                    let res = await fs.exec(H3_SCRIPT, [ 'install' ]);
-                    if (res.code != 0) ui.addNotification(null, E('p', {}, ((res.stdout || '') + (res.stderr || '')).trim()));
-                    render();
-                });
-                nodes.push(tools.btnRow(btn));
+                nodes.push(E('div', {}, _('The package starts this setup automatically. The router curl stays unchanged.')));
             }
         }
         box.replaceChildren(...nodes);

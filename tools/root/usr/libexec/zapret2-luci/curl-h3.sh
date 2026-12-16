@@ -150,6 +150,21 @@ do_install()
 }
 
 case "$1" in
+	ensure)
+		if [ "${CURLH3_AUTO_INSTALL:-1}" = 0 ]; then
+			echo "HTTP/3 curl setup disabled"
+		elif has_http3 curl || { [ -x "$CURL_H3_BIN" ] && has_http3 "$CURL_H3_BIN"; }; then
+			echo "HTTP/3 curl is ready"
+		elif busy; then
+			echo "HTTP/3 curl setup is already running"
+		else
+			rm -f "$PID"
+			: > "$LOG"
+			start-stop-daemon -S -b -m -p "$PID" -x /bin/sh -- -c \
+				"CURLH3_JOB=1 '$EXE_DIR/curl-h3.sh' _install >> '$LOG' 2>&1; echo \$? > '$LOG.rc'" || die "cannot start HTTP/3 curl setup"
+			echo "HTTP/3 curl setup started"
+		fi
+		;;
 	status)
 		if [ -x "$CURL_H3_BIN" ] && has_http3 "$CURL_H3_BIN"; then
 			echo "INSTALLED=1"

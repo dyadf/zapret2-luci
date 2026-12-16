@@ -55,8 +55,10 @@ prepare_root()
 	fi
 	mount_root "$DIR"
 	mkdir -p "$DIR/tmp/lock" "$DIR/tmp/run" "$DIR/tmp/state"
+	mkdir -p "$DIR/etc/zapret2-luci"
+	echo 'CURLH3_AUTO_INSTALL=0' > "$DIR/etc/zapret2-luci/curlh3.test"
 	rm -f "$DIR/etc/resolv.conf"; cp /etc/resolv.conf "$DIR/etc/resolv.conf"
-	[ -s "$PREP" ] && return 0
+	[ -s "$PREP" ] && chroot "$DIR" /bin/sh -c 'command -v stunnel && test -s /etc/ssl/certs/ca-certificates.crt' && return 0
 
 	for f in "$DIR"/etc/apk/repositories.d/* "$DIR"/etc/opkg/distfeeds.conf; do
 		[ -f "$f" ] && sed -i 's#https://#http://#g' "$f"
@@ -64,11 +66,11 @@ prepare_root()
 	mkdir -p "$DIR/etc/zapret2-luci" && : > "$DIR/etc/zapret2-luci/fastfail.byhand"
 	for try in 1 2 3 4 5 6; do
 		if [ "$PM" = apk ]; then
-			chroot "$DIR" /bin/sh -c 'apk update >/dev/null 2>&1; apk add curl unzip jshn kmod-nft-queue >/dev/null 2>&1'
+			chroot "$DIR" /bin/sh -c 'apk update >/dev/null 2>&1; apk add curl unzip jshn kmod-nft-queue stunnel ca-bundle >/dev/null 2>&1'
 		else
-			chroot "$DIR" /bin/sh -c 'opkg update >/dev/null 2>&1; opkg install curl unzip jshn kmod-nft-queue >/dev/null 2>&1'
+			chroot "$DIR" /bin/sh -c 'opkg update >/dev/null 2>&1; opkg install curl unzip jshn kmod-nft-queue stunnel ca-bundle >/dev/null 2>&1'
 		fi
-		chroot "$DIR" /bin/sh -c 'command -v curl && command -v unzip && [ -f /usr/share/libubox/jshn.sh ] && { apk info -e kmod-nft-queue || opkg status kmod-nft-queue | grep -q installed; }' >/dev/null 2>&1 && break
+		chroot "$DIR" /bin/sh -c 'command -v stunnel && test -s /etc/ssl/certs/ca-certificates.crt && command -v curl && command -v unzip && [ -f /usr/share/libubox/jshn.sh ] && { apk info -e kmod-nft-queue || opkg status kmod-nft-queue | grep -q installed; }' >/dev/null 2>&1 && break
 		echo ">>> dependency install failed (try $try), retrying"
 		sleep 5
 	done

@@ -954,10 +954,27 @@ return view.extend({
 
     handleSaveApply: function(ev, mode)
     {
-        return this.handleSave(ev).then(() => {
+        let before = Object.fromEntries(uci.sections('zapret2').map(s => [s['.name'], { ...s }]));
+        return this.handleSave(ev).then(async () => {
             if (tools.checkUnsavedChanges()) {
-                ui.changes.apply(mode == '0');
-                tools.setDefferedAction('auto');
+                let pending = await uci.changes();
+                let rows = pending && pending.zapret2;
+                let apply = () => {
+                    ui.changes.apply(mode == '0');
+                    tools.setDefferedAction('auto');
+                };
+                if (!Array.isArray(rows) || !rows.length) return apply();
+                let preview = rows.map(([op, section, option, value]) => {
+                    let old = before[section]?.[option];
+                    let hide = /key|password|token|secret/i.test(option || '');
+                    return section + '.' + (option || '') + '  ' + (hide ? '•••' :
+                        String(old ?? '—') + ' → ' + (op == 'delete' ? '—' : String(value ?? op)));
+                });
+                ui.showModal(_('Review changes'), [
+                    E('pre', {style:'white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto'},preview.join(String.fromCharCode(10))),
+                    tools.btnRow(E('button',{class:tools.BTN.neutral,click:()=>ui.hideModal()},_('Cancel')),
+                        E('button',{class:tools.BTN.action,click:()=>{ui.hideModal(); apply();}},_('Apply')))
+                ]);
             } else {
                 tools.serviceActionEx('auto');
             }

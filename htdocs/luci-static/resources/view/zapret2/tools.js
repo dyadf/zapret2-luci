@@ -523,6 +523,7 @@ return baseclass.extend({
             [ '--lua-desync=syndata:blob=fake_default_tls', 'payload in SYN (phase zero)' ],
             [ '--lua-desync=fake:blob=fake_default_quic:repeats=11', 'QUIC fake' ],
             [ '--lua-desync=udplen:increment=2', 'change UDP payload length' ],
+            [ '--lua-desync=wssize_fixer:wsize=1:scale=6', 'zapret2 1.0.9+, window recovery, phase zero, requires conntrack' ],
             [ '--lua-desync=wssize:wsize=1:scale=6', 'TLS 1.2 last resort, slows down, phase zero' ],
             [ '--lua-desync=send:ipfrag', 'IP fragmentation of the current packet' ],
             [ '--lua-desync=circular:fails=3', 'rotate strategies marked strategy=N on failure' ],

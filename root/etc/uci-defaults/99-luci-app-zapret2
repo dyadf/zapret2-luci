@@ -5,6 +5,8 @@ ZAPRET_BASE=/opt/zapret2
 
 [ -f "$LUCI_DIR/comfunc.sh" ] || exit 0
 
+mkdir -p /tmp/zapret2.d || exit 0
+
 if [ -x "$LUCI_DIR/update-pkg.sh" ]; then
 	mode=-f
 	[ -x "$ZAPRET_BASE/nfq2/nfqws2" ] && mode=-n

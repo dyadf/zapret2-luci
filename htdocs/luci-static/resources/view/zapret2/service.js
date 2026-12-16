@@ -557,12 +557,12 @@ return view.extend({
         let fold = (id, summary, content) => { let d = tools.fold(summary, content); d.id = id; return d; };
         return E([
             E('h2', { 'class': 'fade-in' }, page_title),
-            E('div', { 'class': 'cbi-section-descr fade-in' }, [
-                E('a', { 'href': url1, 'target': '_blank' }, 'bol-van/zapret2'), ' · ',
-                E('a', { 'href': url2, 'target': '_blank' }, 'remittor/zapret-openwrt') ]),
             E('div', { 'class': 'cbi-section fade-in' }, [
                 status_string,
-                fold('status_fold', _('Details'), [ status_more ]),
+                fold('status_fold', _('Details'), [ status_more,
+                E('div', { 'class': 'cbi-section-descr fade-in' }, [
+                E('a', { 'href': url1, 'target': '_blank' }, 'bol-van/zapret2'), ' · ',
+                E('a', { 'href': url2, 'target': '_blank' }, 'remittor/zapret-openwrt') ]) ]),
             ]),
             E('div', { 'class': 'cbi-section fade-in' }, control),
             saved_section,

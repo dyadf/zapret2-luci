@@ -34,8 +34,14 @@ SDK=$WORK_DIR/$SDK_NAME
 cd "$SDK"
 
 echo ">>> preparing feeds"
-./scripts/feeds update -a >/dev/null
-./scripts/feeds install luci-base >/dev/null
+GIT_CONFIG_COUNT=1 \
+GIT_CONFIG_KEY_0=safe.directory \
+GIT_CONFIG_VALUE_0="$SDK/feeds/*" \
+	./scripts/feeds update -a >/dev/null
+GIT_CONFIG_COUNT=1 \
+GIT_CONFIG_KEY_0=safe.directory \
+GIT_CONFIG_VALUE_0="$SDK/feeds/*" \
+	./scripts/feeds install luci-base stunnel >/dev/null
 
 PKGS="luci-app-zapret2:.:.,tools,bundle luci-app-zapret2-lite:lite:. luci-app-zapret2-tools:tools:tools"
 for spec in $PKGS; do
@@ -43,7 +49,7 @@ for spec in $PKGS; do
 	echo ">>> staging $name"
 	rm -rf "package/$name"
 	mkdir -p "package/$name"
-	cp "$mkd/Makefile" "package/$name/"
+	python3 "$PKG_DIR/contrib/build-ipk.py" --render-makefile "$mkd/Makefile" > "package/$name/Makefile"
 	[ -z "$PKG_RELEASE_AS" ] || sed -i "s/^PKG_RELEASE:=.*/PKG_RELEASE:=$PKG_RELEASE_AS/" "package/$name/Makefile"
 	for t in $(echo "$trees" | tr ',' ' '); do
 		for item in htdocs root po luasrc; do
@@ -65,6 +71,8 @@ build_one()
 	echo ">>> building $fmt"
 	rm -f .config
 	for spec in $PKGS; do echo "CONFIG_PACKAGE_${spec%%:*}=m"; done > .config
+	echo "# CONFIG_ALL is not set" >> .config
+	echo "# CONFIG_ALL_KMODS is not set" >> .config
 	if [ "$fmt" = "ipk" ]; then
 		echo "# CONFIG_USE_APK is not set" >> .config
 	else

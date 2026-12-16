@@ -1090,8 +1090,8 @@ msgstr "Устройства со своим защищённым DNS (наст�
 msgid "GL.iNet panel: Network → DNS → Encrypted DNS (DNS over HTTPS or TLS)."
 msgstr "Панель GL.iNet: Network → DNS → Encrypted DNS (DNS over HTTPS или TLS)."
 
-msgid "OpenWrt: the package luci-app-https-dns-proxy (DoH) points dnsmasq at itself; stubby for DoT."
-msgstr "OpenWrt: пакет luci-app-https-dns-proxy (DoH) сам направляет dnsmasq на себя; для DoT - stubby."
+msgid "OpenWrt: the package https-dns-proxy (DoH) points dnsmasq at itself; stubby for DoT."
+msgstr "OpenWrt: пакет https-dns-proxy (DoH) сам направляет dnsmasq на себя; для DoT - stubby."
 
 msgid "DoH answers from this router: %s."
 msgstr "С этого роутера отвечает DoH: %s."
@@ -1168,6 +1168,9 @@ msgstr "Сколько лучших стратегий этого профиля
 msgid "Downloading curl with HTTP/3..."
 msgstr "Скачивание curl с HTTP/3..."
 
+msgid "Installing curl with HTTP/3 automatically..."
+msgstr "Автоматически устанавливается curl с HTTP/3..."
+
 msgid "The curl of the router has no HTTP/3 (OpenWrt builds it without): QUIC strategies cannot be measured."
 msgstr "curl роутера не умеет HTTP/3 (OpenWrt собирает его без этого): стратегии QUIC измерить нельзя."
 
@@ -1176,6 +1179,12 @@ msgstr "Для этого процессора нет готового curl с H
 
 msgid "The last download failed: %s"
 msgstr "Последнее скачивание не удалось: %s"
+
+msgid "Automatic HTTP/3 curl installation failed: %s. Reinstall the package after fixing the cause."
+msgstr "Не удалось автоматически установить curl с HTTP/3: %s. После устранения причины переустановите пакет."
+
+msgid "The package starts this setup automatically. The router curl stays unchanged."
+msgstr "Пакет сам запускает установку. Системный curl роутера не меняется."
 
 msgid "stunnel/static-curl for %s from GitHub (about 4 MB, unpacked about 10 MB), checked against the SHA-256 GitHub publishes; used only by these checks. The curl of the router stays as it is. Nothing is downloaded until this button is pressed."
 msgstr "stunnel/static-curl для %s с GitHub (около 4 МБ, в распакованном виде около 10 МБ), сверяется с SHA-256, который публикует GitHub; используется только этими проверками. curl роутера остаётся как есть. Ничего не скачивается, пока не нажата эта кнопка."
@@ -3070,3 +3079,231 @@ msgstr "Серверы, на которые действуют эти перек
 msgid "Zapret2"
 msgstr "Zapret2"
 
+
+msgid "Server address"
+msgstr "Адрес сервера"
+
+msgid "Cooling down"
+msgstr "Временно исключён"
+
+msgid "Last used"
+msgstr "Последний выбор"
+
+msgid "Sent %s, received %s. App score %s/100, web score %s/100."
+msgstr "Отправлено %s, получено %s. Приложения %s/100, сайты %s/100."
+
+msgid "Relay running"
+msgstr "Ретранслятор работает"
+
+msgid "Install stunnel and ca-bundle to use private servers."
+msgstr "Для своих серверов установите stunnel и ca-bundle."
+
+msgid "Preferred server"
+msgstr "Предпочтительный сервер"
+
+msgid "Enter the server name first."
+msgstr "Сначала укажите имя сервера."
+
+msgid "Failed"
+msgstr "Не удалось выполнить"
+
+msgid "Copied"
+msgstr "Скопировано"
+
+msgid "Copy server key"
+msgstr "Скопировать ключ сервера"
+
+msgid "Rotate key"
+msgstr "Сменить ключ"
+
+msgid "Replace the key for %s? Update the server before reconnecting."
+msgstr "Сменить ключ для %s? Перед подключением обновите ключ на сервере."
+
+msgid "History and export"
+msgstr "История и экспорт"
+
+msgid "No samples yet"
+msgstr "Данных пока нет"
+
+msgid "Peak %s"
+msgstr "Максимум %s"
+
+msgid "Export CSV"
+msgstr "Скачать CSV"
+
+msgid "Connection details"
+msgstr "Подробности соединения"
+
+msgid "Servers"
+msgstr "Серверы"
+
+msgid "Set up a server"
+msgstr "Настроить сервер"
+
+msgid "Enter a hostname and copy its key for Go or code for Cloudflare. Deploy it, then save the address above. Each server has its own key."
+msgstr "Укажите имя сервера. Для Go скопируйте ключ, для Cloudflare — код. После запуска сохраните адрес выше. У каждого сервера свой ключ."
+
+msgid "Separate domains with commas. Leave blank for the public list."
+msgstr "Разделяйте домены запятыми. Оставьте поле пустым для общего списка."
+
+msgid "Review changes"
+msgstr "Проверить изменения"
+
+msgid "Available"
+msgstr "Доступен"
+
+msgid "Unavailable"
+msgstr "Недоступен"
+
+msgid "Private servers unavailable. Using public domains when available."
+msgstr "Свои серверы недоступны. Роутер попробует общие домены."
+
+msgid "This month since boot: %s GB"
+msgstr "За этот месяц с загрузки роутера — %s ГБ"
+
+msgid " · %s GB left"
+msgstr " · осталось %s ГБ"
+
+msgid "%s · RAM %s · CPU %s ticks"
+msgstr "%s · память %s · процессор %s тактов"
+
+msgid "Check the server key, certificate and address."
+msgstr "Проверьте ключ, сертификат и адрес сервера."
+
+msgid "Monthly limit in GB"
+msgstr "Лимит на месяц в ГБ"
+
+msgid "Compare servers"
+msgstr "Сравнить серверы"
+
+msgid "DNS / TCP / TLS / first byte, cumulative ms"
+msgstr "Время от начала запроса в мс — DNS / TCP / TLS / первый байт"
+
+msgid "Add server"
+msgstr "Добавить сервер"
+
+msgid "Additional sites"
+msgstr "Дополнительные сайты"
+
+msgid "Update EXTRA_DOMAINS on Go or deploy the Worker again after changing sites."
+msgstr "После изменения списка обновите EXTRA_DOMAINS на Go-сервере или заново опубликуйте код Worker."
+
+msgid "Direct connection (relay off)"
+msgstr "Прямое подключение (ретранслятор выключен)"
+
+msgid "Transfer not confirmed"
+msgstr "Передача не подтверждена"
+
+msgid "Anonymous report"
+msgstr "Обезличенный отчёт"
+
+msgid "Server type"
+msgstr "Тип сервера"
+
+msgid "Mount the key file read-only and set KEY_FILE inside the container."
+msgstr "Подключите файл ключа только для чтения и задайте KEY_FILE внутри контейнера."
+
+msgid "Deploy the generated code for this hostname."
+msgstr "Опубликуйте код для этого имени сервера."
+
+msgid "Set KEY_FILE to the path of the private key file on the server."
+msgstr "Укажите в KEY_FILE путь к файлу ключа на сервере."
+
+msgid "Legacy Worker active. Update each saved Worker with its new code, then recheck the servers. Keep the old key until all have switched."
+msgstr "Сохранён старый Worker. Обновите код каждого Worker и повторите проверку серверов. Сохраните старый ключ до завершения перехода."
+
+msgid "Create a Worker in Workers & Pages. Enter its workers.dev address below, copy the code and publish it in the editor. The code contains your key."
+msgstr "В разделе Workers & Pages создайте Worker. Введите ниже его адрес на workers.dev. Скопируйте код, вставьте в редактор Cloudflare и нажмите Deploy. В коде есть ваш секретный ключ."
+
+msgid "Choose an Always Free VM if one is available. Point your domain to it, enable HTTPS on port 443 and run the Linux relay with KEY_FILE, TLS_CERT and TLS_KEY. Use LISTEN=:443 or map port 443 to 8443."
+msgstr "Выберите виртуальную машину с пометкой Always Free, если она доступна. Привяжите домен и настройте HTTPS. Запустите сервер для Linux с путями к ключу и сертификату в KEY_FILE, TLS_CERT и TLS_KEY. Задайте LISTEN=:443 или перенаправьте порт 443 на 8443."
+
+msgid "Create a Free Web Service from the relay Dockerfile. Expose port 8443 over HTTPS and store the key as a RELAY_KEY secret. Set TLS_TERMINATED=1 only behind the trusted HTTPS gateway. A sleeping instance may take time to respond."
+msgstr "Создайте Web Service на тарифе Free из Dockerfile сервера. Настройте доступ по HTTPS к порту 8443. Сохраните ключ в секрете RELAY_KEY. Включайте TLS_TERMINATED=1 только за доверенным HTTPS-шлюзом. После простоя первый запрос может занять больше времени."
+
+msgid "Open %s"
+msgstr "Открыть %s"
+
+msgid "Add to list"
+msgstr "Добавить в список"
+
+msgid "You can save up to 16 servers."
+msgstr "Можно сохранить до 16 серверов."
+
+msgid "Connection quality"
+msgstr "Качество связи"
+
+msgid "Compare sends 32 KiB per server. The choice applies to new connections."
+msgstr "При сравнении роутер получает по 32 КиБ с каждого сервера. Выбор сервера действует для новых подключений."
+
+msgid "Hostname from your provider"
+msgstr "Адрес сервера без https://"
+
+msgid "Once the server is running, add its address to the list and save."
+msgstr "Когда сервер заработает, добавьте его адрес в список и сохраните изменения."
+
+msgid "Replace a key"
+msgstr "Замена ключа"
+
+msgid "The old key stops working immediately. Update the server after you rotate it."
+msgstr "После замены роутер сразу перейдёт на новый ключ. Обновите ключ на сервере, чтобы восстановить связь."
+
+msgid "Use one address per line. Saving checks every server. If a check fails, your previous list stays in place."
+msgstr "Укажите по одному адресу в каждой строке. При сохранении роутер проверит каждый сервер. Если проверка не пройдёт, останется прежний список."
+
+msgid "Check and save"
+msgstr "Проверить и сохранить"
+
+msgid "Estimated this month: %s GB"
+msgstr "За этот месяц примерно %s ГБ"
+
+msgid "The router saves the monthly total every six hours. Recent traffic may be missing after a restart. Charts cover up to 24 hours since startup."
+msgstr "Роутер сохраняет расход трафика раз в шесть часов. После перезагрузки часть данных за последние часы может потеряться. Графики показывают последние сутки с момента запуска."
+
+msgid "Cloudflare runs the Worker code. Create a Worker, enter its address below, copy the generated code and deploy it. The code includes the server key."
+msgstr "Cloudflare запускает код Worker. Создайте Worker, введите его адрес ниже, скопируйте сгенерированный код и нажмите Deploy. Код содержит ключ сервера."
+
+msgid "This runs the Go relay, not Worker code. Create an Always Free VM, point a domain to it, set up HTTPS and run relay-linux-amd64 or relay-linux-arm64. Oracle currently lists 10 TB monthly outbound transfer for Always Free resources. Availability depends on region and capacity."
+msgstr "Здесь запускается Go-ретранслятор. Это не площадка для кода Worker. Создайте VM с пометкой Always Free, привяжите домен, настройте HTTPS и запустите relay-linux-amd64 или relay-linux-arm64. Oracle указывает квоту исходящего трафика 10 ТБ в месяц. Сервер зависит от региона и наличия ресурсов."
+
+msgid "This runs the Go relay, not Worker code. Google offers a free e2-micro VM in selected US regions with 1 GB monthly outbound transfer. A public IPv4 address costs about $3.65 per month. Create a VM, point a domain to it, set up HTTPS and run relay-linux-amd64."
+msgstr "Здесь запускается Go-ретранслятор. Это не площадка для кода Worker. VM e2-micro бесплатна в некоторых регионах США, исходящий трафик ограничен 1 ГБ в месяц. Публичный IPv4 стоит около 3,65 доллара в месяц. Создайте VM, привяжите домен, настройте HTTPS и запустите relay-linux-amd64."
+
+msgid "This runs the Go relay, not Worker code. The VM is free in selected US regions and includes 1 GB monthly outbound transfer. A public IPv4 address costs about $3.65 per month. Create a VM, point a domain to it, set up HTTPS and run relay-linux-amd64."
+msgstr "Здесь запускается Go-ретранслятор. VM e2-micro бесплатна в некоторых регионах США, в тариф включён 1 ГБ исходящего трафика в месяц. Публичный IPv4 стоит около 3,65 доллара в месяц. Создайте VM, привяжите домен, настройте HTTPS и запустите relay-linux-amd64."
+
+msgid "Cloudflare hosts Worker code. Oracle Cloud and Google Cloud run the Go relay and use a different key setup. Free plans have limits and regional availability."
+msgstr "Код Worker работает в Cloudflare. На Oracle Cloud и Google Cloud запускается Go-ретранслятор с другим способом настройки ключа. У бесплатных тарифов есть ограничения по трафику и регионам."
+
+msgid "Use one address per line. Save checks every server. If a check fails, the previous list is restored."
+msgstr "Укажите по одному адресу в строке. При сохранении роутер проверит каждый сервер. Если проверка не пройдёт, восстановит прежний список."
+
+msgid "Monthly usage is saved every six hours. A restart can lose recent traffic. Charts show up to 24 hours since startup."
+msgstr "Расход за месяц сохраняется раз в шесть часов. После перезагрузки последние данные могут потеряться. Графики показывают до суток с момента запуска."
+
+msgid "Installing the encrypted DNS service…"
+msgstr "Устанавливается служба зашифрованного DNS…"
+
+msgid "Installation failed"
+msgstr "Не удалось установить"
+
+msgid "Installation failed: %s"
+msgstr "Не удалось установить: %s"
+
+msgid "Test the DNS servers included in this package with real DNS queries, configure the first resolver that also passes the router’s local DNS check."
+msgstr "Проверить встроенные DNS-серверы реальными DNS-запросами и настроить первый резолвер, прошедший локальную проверку DNS роутера."
+
+msgid "Choose and configure a working encrypted DNS server"
+msgstr "Выбрать и настроить работающий шифрованный DNS-сервер"
+
+msgid "Installation started"
+msgstr "Установка запущена"
+
+msgid "Installation finished"
+msgstr "Установка завершена"
+
+msgid "Installation is still running. Check this warning again for the result."
+msgstr "Установка ещё выполняется. Вернитесь к этому предупреждению, чтобы увидеть результат."
+
+msgid "Export anonymous report"
+msgstr "Выгрузить обезличенный отчёт"

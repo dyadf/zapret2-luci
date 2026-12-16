@@ -1,0 +1,14 @@
+for backup in /tmp/zapret2-r192-@MODE@.??????; do
+	[ -f "$backup/pending" ] || continue
+	[ ! -L "$backup" ] && [ "$(ls -nd "$backup" | awk '{print $1 $3}')" = drwx------0 ] || continue
+	grep -qx '@RELEASE@' /www/luci-static/resources/view/zapret2/@MARKER@ || exit 1
+	if [ '@MODE@' = full ]; then
+		grep -qx '@RELEASE@' /www/luci-static/resources/view/zapret2/build-tools.txt || exit 1
+		grep -qx '1.0.9' /opt/zapret2/.zapret2-version || exit 1
+	fi
+	if [ -s "$backup/keys.sha256" ]; then
+		sha256sum -c "$backup/keys.sha256" || { echo "Check saved keys in $backup" >&2; exit 1; }
+	fi
+	mv "$backup/pending" "$backup/verified" || exit 1
+	echo "r192 upgrade verified. Private backup in $backup (lost on reboot)"
+done

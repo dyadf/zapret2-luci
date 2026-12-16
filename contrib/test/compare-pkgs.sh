@@ -1,6 +1,8 @@
 #!/bin/bash
 cd "$(dirname "$0")/../.." || exit 1
 APK=${APK:-$(ls /root/sdk/staging_dir/host/bin/apk /root/sdk/*/staging_dir/host/bin/apk 2>/dev/null | head -n 1)}
+DIST_DIR=${DIST_DIR:-dist}
+DIST="$PWD/$DIST_DIR"
 [ -x "$APK" ] || { echo "no apk tool of the SDK ($APK)"; exit 1; }
 T=$(mktemp -d /root/pkgcmp.XXXXXX)
 trap 'rm -rf "$T"' EXIT
@@ -8,15 +10,15 @@ fail=0
 bad() { echo "  [FAIL] $*"; fail=$((fail + 1)); }
 ok() { echo "  [ OK ] $*"; }
 
-names_apk=$(ls dist/*.apk 2>/dev/null | sed 's|.*/||; s/-[0-9][0-9.]*-r[0-9]*\.apk$//' | sort | tr '\n' ' ')
-names_ipk=$(ls dist/*.ipk 2>/dev/null | sed 's|.*/||; s/_.*//' | sort | tr '\n' ' ')
+names_apk=$(ls "$DIST"/*.apk 2>/dev/null | sed 's|.*/||; s/-[0-9][0-9.]*-r[0-9]*\.apk$//' | sort | tr '\n' ' ')
+names_ipk=$(ls "$DIST"/*.ipk 2>/dev/null | sed 's|.*/||; s/_.*//' | sort -u | tr '\n' ' ')
 echo "apk: $names_apk"
 echo "ipk: $names_ipk"
 [ -n "$names_apk" ] && [ "$names_apk" = "$names_ipk" ] && ok "the same package names" || bad "package names differ"
 
 for n in $names_apk; do
 	echo "== $n"
-	a=$(ls dist/$n-[0-9]*.apk | tail -n 1); i=$(ls dist/${n}_*.ipk | tail -n 1)
+		a=$(ls "$DIST"/$n-[0-9]*.apk | tail -n 1); i=$(ls "$DIST"/${n}_*.ipk | tail -n 1)
 	rm -rf "$T/a" "$T/i" "$T/x"; mkdir -p "$T/a" "$T/i" "$T/x"
 	"$APK" extract --allow-untrusted --destination "$T/a" "$a" >/dev/null 2>&1 || { bad "cannot unpack $a"; continue; }
 	tar -xzf "$i" -C "$T/x" && tar -xzf "$T/x/data.tar.gz" -C "$T/i" && mkdir -p "$T/x/c" && tar -xzf "$T/x/control.tar.gz" -C "$T/x/c" ||
@@ -45,7 +47,7 @@ for n in $names_apk; do
 	pa=$(awk '/^  provides:/ { f = 1; next } f && /^    - / { sub(/^    - /, ""); sub(/[<>=~].*/, ""); print; next } f { f = 0 }' "$T/adb" | grep -v -- '-any$' | sort -u | tr '\n' ' ')
 	pi=$(sed -n 's/^Provides: //p' "$T/x/c/control" | tr ',' '\n' | sed 's/^ *//; s/ .*//' | sort -u | tr '\n' ' ')
 	[ "$pa" = "$pi" ] && ok "provides: ${pa:-none}" || bad "provides: apk [$pa] ipk [$pi]"
-	for s in postinst-pkg prerm-pkg; do
+	for s in preinst postinst-pkg prerm-pkg; do
 		[ -f "$T/x/c/$s" ] || continue
 		miss=0
 		while IFS= read -r l; do

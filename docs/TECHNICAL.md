@@ -207,7 +207,7 @@ project checks these ports (their tests open discord.com and the main gateway on
    DoH/DoT. The page still names these domains in red - the devices do not
    reach them until the router DNS is fixed - says what answers from this
    router and where to set encrypted DNS (GL.iNet panel or
-   `luci-app-https-dns-proxy`), and which of them open without any strategy at
+   `https-dns-proxy`), and which of them open without any strategy at
    the right address (only DNS keeps them closed). When no strategy opened
    anything, the page and the log say whether DNS is the cause, is not (then
    most likely an address block, also when nothing opened at the right
@@ -464,10 +464,26 @@ addresses, that is a list Podkop did not take at its last start (fix: restart Po
 `diagnost.js` (translatable). A fix runs only from its button
 (`diag.sh fix start|restart|offload|ipv6|pin|kmod|podkop`).
 
+**Anonymous diagnostic export** downloads the latest saved results for health,
+sites, DNS, YouTube and TCP checks, together with a CPU, memory, connection and
+nfqws2 resource snapshot. The JSON keeps check timestamps and finding codes. It
+does not include raw logs, domain names, addresses, MAC addresses or keys.
+
 **GL.iNet firmware** is recognised (`/etc/glversion`, `gl_*` services): the
 findings name the GL panel settings, and a firewall table removed by the
 firmware's own reloads is reported with a restart as the fix. Nothing in the
 plugin depends on it: on stock OpenWrt these lines simply do not appear.
+
+**Encrypted DNS on stock OpenWrt** is a separate action in the strategy
+diagnostics. The tools package carries `dns-resolvers.tsv` with DoH and DoT
+endpoints and bootstrap addresses. The router tests each candidate with a real DNS-over-HTTPS request or TLS handshake,
+installs `https-dns-proxy` or Stubby, configures dnsmasq to use it and checks
+local DNS answers for `example.com`, `youtube.com`, `discord.com` and `t.me`
+before trying the next candidate. If the health check finds
+DNS spoofing on stock OpenWrt, its warning offers this installer. It keeps the
+first resolver that answers through the router's local DNS path and restores
+the saved DNS configuration if none pass. GL.iNet users keep using the
+firmware's encrypted DNS controls.
 
 **Devices** (Settings → Devices, `devices.sh`): `DEV_EXCLUDE` - devices zapret2
 leaves alone, `DEV_GROUP` - devices with their own strategy (their connections
@@ -1098,10 +1114,8 @@ build scripts stage the core tree (htdocs/, root/) and tools/ into Full.
 OpenWrt builds its curl without HTTP/3, so the QUIC profile cannot be measured
 with it. The strategy tools can use a separate curl with HTTP/3 (the
 static build of stunnel/static-curl for the router's CPU, about 4 MB, unpacked
-about 10 MB). Nothing downloads it by itself: the Autotune, Strategy catalogs and
-Blockcheck tabs show an "HTTP/3" row with a button while the router has no curl with
-HTTP/3 (`curl-h3.sh install`; not with less than 16 MB free), and `curl-h3.sh remove`
-deletes it. The archive is checked against the
+about 10 MB). When Full or Tools is installed, `curl-h3.sh ensure` starts a background
+download if neither curl supports HTTP/3. Installation requires 16 MB of free space. The archive is checked against the
 SHA-256 GitHub publishes for it and the binary against the SHA256SUMS inside,
 then kept at `/opt/zapret2-luci/curl-h3` and used only by these checks (also
 for TLS 1.3 where the router's curl has mbedTLS 2). The router's own curl is
@@ -1110,10 +1124,10 @@ strategy tools ship one (XZ Embedded, 0BSD, a ~25-55 KB static binary per
 CPU family, `contrib/build-xzdec.sh`); the install picks the one that runs on
 this router and keeps it at `/opt/zapret2-luci/xzdec`, so no package feed is
 needed (a blocked router often cannot reach it while zapret2 is not running
-yet). Only when none of them runs, the button installs the package `xzdec`
-from the OpenWrt repository first.
+yet). If none runs, the installer first fetches `xzdec`
+from the OpenWrt repository.
 
-"Remove" deletes it; removing the package does too.
+`curl-h3.sh remove` deletes the downloaded binary. Package removal also deletes it.
 
 zapret2 itself comes with the Full package: when the router has no zapret2 yet,
 the release shipped inside it (`/usr/share/zapret2-luci/bundle`, refreshed by
@@ -1220,7 +1234,8 @@ without a key (any data center answers it, so it teaches nothing) goes to the da
 range of the address; outside those ranges it is refused unless the app names its data center. A learned address is kept for 30 days and then
 learned again; `tg.sh relearn` forgets all of them.
 
-A Worker of one's own (optional). With its address set the apps go through it instead of the public domains. The
+A private endpoint can run the [Go relay](../relay/README.md) or a Cloudflare Worker.
+Below, Worker refers to either implementation. With its address set the apps go through it instead of the public domains. The
 table then hands the TCP connections of the devices to the networks of Telegram to the relay by tproxy (chain
 `luci_tgtp`, mark 0x10000000, routing table 251; status `mode|exact`), so the relay knows the address and port each
 connection was sent to, and asks the Worker for a TCP connection to that very address and port - media servers,
@@ -1229,20 +1244,35 @@ falls back to the ports by data center (`mode|ports`). When the Worker
 does not answer twice in a row for a connection, or at the minute check, the public domains are used. A connection
 that is used to learn the data center of an address always goes through the public domains: only the WebSocket
 entry says `-404`, a data center reached over plain TCP stays silent. A browser reaches `t.me`, `telegram.org` and `web.telegram.org` over HTTPS at
-the blocked addresses, which the entry of the web clients does not carry. `tg.sh workercode` prints the code of a
-Cloudflare Worker (`tg-worker.js`) with the key of this router in it (`/etc/zapret2-luci/tg.wkey`, made on the
-router, readable by root): the Worker answers only to that key, opens a TCP connection to the networks and the
-sites of Telegram only, and passes the bytes over a WebSocket. `tg.sh worker <address>` stores the address after
-the Worker answered to the key (`/etc/zapret2-luci/tg.worker`); the relay then takes a TLS connection to an address
-of Telegram, reads the server name of its hello and carries the connection through the Worker to that name.
-This also applies at the transparent listener. App traffic keeps its original address and port. The
-TLS session is between the browser and the site; the router and the Worker pass it unchanged. `worker -` removes it.
+the blocked addresses, which the entry of the web clients does not carry. `tg.sh workercode <hostname>` generates Worker code with a separate key for each hostname.
+The Go service reads the corresponding key from a file. Treat both the key and generated code as secrets.
+The router stores keys under `/etc/zapret2-luci/tg.epoch.<hostname>`. After an authenticated HTTPS
+check, stunnel verifies the server certificate and hostname on data connections to port 443.
+The browser's inner TLS connection remains end to end.
 
-Several Workers can be given (`tg.sh worker a,b`, the same code and key in each). The relay prefers the
-current Worker while it answers. If an app connection sends data and gets no payload back for 30 seconds,
-the relay closes that connection when another Worker is available and skips the silent Worker for a minute.
-Telegram can reconnect through the backup and retry the download. An established TCP connection cannot
-move to another Worker.
+`tg.sh worker a,b` sets up to 16 endpoints. `tg.sh worker -` removes the list.
+The relay ranks available endpoints for new connections by throughput, success rate, failures,
+first response and connection latency. Apps and sites have separate throughput and first-response estimates.
+An available preferred server takes precedence. With a backup ready, an app connection waiting for
+payload closes after 8 seconds plus eight times the estimated first-response time, capped at 30 seconds.
+Without an estimate the timeout is 30 seconds. The app must reconnect to use the backup.
+The router keeps up to 1,440 minute samples in RAM for 24 hours. Every six hours the router saves only the month, aggregate byte count and timestamp in /etc/zapret2-luci/tg.usage. A restart clears the chart and can lose the most recent six hours of usage. A manual comparison uses up to four parallel authenticated
+WebSocket upgrades with a 32 KiB response on /relay?probe=1. It measures the link to the
+relay only. The UI uses the status and byte count, without validating the payload contents.
+
+On upgrade from r192, tg.r192 records previously configured hostnames without a per-host
+key. Only those hosts may use the original tg.wkey over verified HTTPS/WSS. An empty
+migration file prevents re-enrolment. Generating code stages a per-host key. A successful
+modern health check retires compatibility for that host. The old key remains for rollback.
+Both project builders embed contrib/preinst.in and contrib/postinst.in in the package scripts.
+The r192 preflight archives settings under /tmp and checks Worker prerequisites.
+The post-install hook checks versions and key hashes. apk can unpack files even if
+pre-upgrade fails. Full and Tools declare stunnel and ca-bundle as dependencies. Lite alone does not require them.
+
+With 1.0.9 the declaration pass recognizes negative length references (-#). The catalog
+excludes wssize_fixer from automatic hostname-specific selection because it runs before
+the hostname is known. The strategy checker rejects --interpreter as a service option.
+
 The Telegram page shows full byte totals and counts closed connections by Worker hostname and reason.
 The same counts are available in `tg.sh status` as `wkcl|<hostname>|<reason>|<count>`. They distinguish
 client closures, idle timeouts, socket errors and WebSocket closures. Socket error numbers are shown when
@@ -1301,3 +1331,10 @@ excluded from zapret2. The profiles never reach UCI `NFQWS2_OPT`.
 
 After every config change `chgcheck.sh` tries the sites that opened before it
 again and the Service page names one that stopped opening.
+
+
+### Comparing Telegram releases
+
+On an isolated Linux amd64 test host with the OpenWrt 25.12.5 test rootfs, stunnel4 and OpenSSL, run
+`bash contrib/test/relay-compare.sh /path/to/rootfs /path/to/old /path/to/new`
+as root, using trusted release directories only. It alternates the two clients and Go servers three times, checks WSS echo and certificate rejection and reports medians for elapsed time and client peak RSS. Local loopback timings include deliberate pauses. They do not measure a hosting provider.

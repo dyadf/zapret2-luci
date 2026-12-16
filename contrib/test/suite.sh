@@ -123,9 +123,25 @@ echo
 echo "================ [t+$(( $(date +%s) - T0 ))s] 2. installed files ================"
 for f in comfunc.sh def-cfg.sh renew-cfg.sh restore-def-cfg.sh script-exec.sh \
          sync_config.sh update-pkg.sh autoupdate.sh check-opt.sh safe-apply.sh \
-         diag.sh blockcheck.sh customd.sh status-info.sh autotune.sh hostlist-ext.sh curl-h3.sh; do
+         diag.sh blockcheck.sh customd.sh status-info.sh autotune.sh hostlist-ext.sh curl-h3.sh encrypted-dns.sh; do
 	check "$LUCI/$f executable" "[ -x $LUCI/$f ]"
 done
+check "encrypted DNS module exposes DoH and DoT package status" "$LUCI/encrypted-dns.sh status | grep -q '^https-dns-proxy|missing$' && $LUCI/encrypted-dns.sh status | grep -q '^stubby|missing$'"
+check "encrypted DNS auto-selection uses packaged resolvers and validates DoH responses without optional binary tools" "[ -s /usr/share/zapret2-luci/dns-resolvers.tsv ] && grep -qF 'doh|Cloudflare|cloudflare-dns.com|1.1.1.1|/dns-query' /usr/share/zapret2-luci/dns-resolvers.tsv && grep -qF 'doh|Google|dns.google|8.8.8.8|/dns-query' /usr/share/zapret2-luci/dns-resolvers.tsv && grep -qF 'dot|Quad9|dns.quad9.net|9.9.9.9|' /usr/share/zapret2-luci/dns-resolvers.tsv && grep -qF 'application/dns-message' $LUCI/encrypted-dns.sh && grep -qF -- '--data-binary' $LUCI/encrypted-dns.sh && grep -qF '%{http_code}|%{content_type}' $LUCI/encrypted-dns.sh && ! grep -qF 'od -An' $LUCI/encrypted-dns.sh && grep -qF 'restore_state' $LUCI/encrypted-dns.sh && ! $LUCI/encrypted-dns.sh setup invalid >/dev/null 2>&1"
+mkdir -p /tmp/encrypted-dns-test/bin
+cat > /tmp/encrypted-dns-test/bin/nslookup <<'DNSLOOKUPEOF'
+#!/bin/sh
+echo "$1" >> /tmp/encrypted-dns-test/calls
+[ "$1" != discord.com ] || [ ! -f /tmp/encrypted-dns-test/fail-discord ] || exit 1
+printf 'Server: 127.0.0.1\nName: %s\nAddress: 192.0.2.1\n' "$1"
+DNSLOOKUPEOF
+cat > /tmp/encrypted-dns-test/bin/sleep <<'SLEEPEOF'
+#!/bin/sh
+exit 0
+SLEEPEOF
+chmod 755 /tmp/encrypted-dns-test/bin/nslookup /tmp/encrypted-dns-test/bin/sleep
+awk '/^case / { exit } { print }' $LUCI/encrypted-dns.sh > /tmp/encrypted-dns-test/functions.sh
+check "encrypted DNS validates DNS answers for bypass domains and rejects a resolver missing one" "PATH=/tmp/encrypted-dns-test/bin:\$PATH; . /tmp/encrypted-dns-test/functions.sh; verify_dns && grep -qx example.com /tmp/encrypted-dns-test/calls && grep -qx youtube.com /tmp/encrypted-dns-test/calls && grep -qx discord.com /tmp/encrypted-dns-test/calls && grep -qx t.me /tmp/encrypted-dns-test/calls && touch /tmp/encrypted-dns-test/fail-discord && : > /tmp/encrypted-dns-test/calls && ! verify_dns && [ \$(grep -c '^discord.com$' /tmp/encrypted-dns-test/calls) = 3 ]"
 check "uci-defaults script shipped or already consumed" \
       "[ -f /etc/uci-defaults/99-luci-app-zapret2 ] || [ -f /etc/config/zapret2 ]"
 check "LuCI views installed" "[ -f /www/luci-static/resources/view/zapret2/service.js ]"
@@ -388,6 +404,12 @@ printf '%s\n' '--payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld -
 $LUCI/check-opt.sh -t /tmp/nofilt.txt > /tmp/cow.log 2>&1; rc=$?
 grep -E 'WARNING|ERROR|RESULT' /tmp/cow.log | sed 's/^/    /'
 check "zapret2 1.0.8: a profile without a filter in front of another one passes and the warning of nfqws2 is shown" "[ $rc = 0 ] && grep -q '^WARNING ! Profile 1 .*empty filter' /tmp/cow.log"
+echo '--interpreter' > /tmp/interp.txt
+check "interpreter rejected in service options" "! $LUCI/check-opt.sh -t /tmp/interp.txt >/tmp/interp.log 2>&1 && grep -q 'not a service option' /tmp/interp.log"
+if [ "$(cat /opt/zapret2/.zapret2-version)" = 1.0.9 ]; then
+	echo '--filter-tcp=443 --lua-desync=wssize_fixer:wsize=1:scale=6' > /tmp/fix109.txt
+	check "1.0.9 wssize_fixer dry run" "$LUCI/check-opt.sh -t /tmp/fix109.txt > /tmp/fix109.log 2>&1"
+fi
 OPT0=$(uci -q get zapret2.config.NFQWS2_OPT)
 uci set zapret2.config.NFQWS2_OPT="$(cat /tmp/nonew.txt)"; uci commit zapret2
 $LUCI/safe-apply.sh apply 0 sync > /tmp/co8.log 2>&1; rc=$?
@@ -1172,6 +1194,7 @@ DIAG_DNS_TEST=$DF DIAG_DNS_DOMAINS=h.test DIAG_HEALTH_SITES=at1.test $LUCI/diag.
 DIAG_DNS_TEST=$DF DIAG_DNS_DOMAINS=i.test DIAG_HEALTH_SITES=at1.test $LUCI/diag.sh health 2>&1 | grep '^@.*|dns-' > /tmp/dnsi.out
 cat /tmp/dnsh.out /tmp/dnsi.out | cut -c1-100 | sed 's/^/    /'
 check "health: port 53 replaced while the router answers something else = only the provider is named (dns-isp); the router handing the replaced answer out = dns-router" "grep -q '^@ok|dns-isp|' /tmp/dnsh.out && grep -q '^@warn|dns-router|' /tmp/dnsi.out"
+check "DNS spoofing on stock OpenWrt offers the packaged automatic encrypted-DNS setup; GL.iNet keeps its own DNS controls" "grep -q '^@warn|dns-router|dns-encrypted|' /tmp/dnsi.out && grep -q 'dns_fix=dns-encrypted' $LUCI/diag.sh && grep -q 'encrypted-dns.sh' $LUCI/diag.sh && grep -q 'setup auto' $LUCI/diag.sh && grep -qF ': > /etc/config/stubby' $LUCI/encrypted-dns.sh && grep -qF ': > /etc/config/https-dns-proxy' $LUCI/encrypted-dns.sh && grep -q \"'dns-encrypted': () => _('Choose and configure a working encrypted DNS server')\" /www/luci-static/resources/view/zapret2/diagnost.js"
 check "dnsv: which encrypted resolvers answer from here, port 53 replaced" "grep -qx '#dnsdoh|cloudflare|ok' /tmp/dnsv.out && grep -qx '#dnsdoh|nextdns|fail' /tmp/dnsv.out && grep -qx '#dnsdot|dns.google|ok' /tmp/dnsv.out && grep -qx '#dnsdot|dns.quad9.net|fail' /tmp/dnsv.out && grep -qx '#dnsplain|tampered|blk.test' /tmp/dnsv.out"
 DIAG_DNS_TEST=$DF $LUCI/diag.sh dns blk.test,blk2.test > /tmp/dnst.out 2>&1
 check "diag dns (the page): in words, what answers here, what to do" "grep -q 'SPOOF' /tmp/dnst.out && grep -q 'DoH cloudflare *answers' /tmp/dnst.out && grep -q 'DoT dns.google:853 *handshake ok' /tmp/dnst.out && grep -q 'https-dns-proxy' /tmp/dnst.out"
@@ -3019,6 +3042,12 @@ SC=/tmp/sc; rm -rf $SC; mkdir -p $SC/pkg $SC/bad
 A=$( $H3 status | sed -n 's/^ARCH=//p' )
 XZ=/opt/zapret2-luci/xzdec
 check "the shipped xz unpacker that runs on this CPU is in place after the install" "[ -x $XZ ] && [ \"\$($XZ < /usr/share/zapret2-luci/xzdec/test.xz)\" = 'xz ok' ] && $H3 status | grep -q '^UNXZ=1'"
+mkdir -p $SC/mock
+printf '#!/bin/sh\n[ \"$1\" = -V ] && { echo \"curl 8.0\"; echo \"Features: IPv6\"; exit 0; }\nexit 1\n' > $SC/mock/curl
+printf '#!/bin/sh\necho called > %s\nexit 0\n' "$SC/ensure.called" > $SC/mock/start-stop-daemon
+chmod 755 $SC/mock/curl $SC/mock/start-stop-daemon
+CURLH3_AUTO_INSTALL=1 PATH=$SC/mock:$PATH $H3 ensure > /tmp/h3ensure.log 2>&1
+check "ensure starts the verified HTTP/3 curl setup automatically when system curl lacks HTTP/3" "grep -q 'setup started' /tmp/h3ensure.log && [ -f $SC/ensure.called ]"
 XD=/tmp/xzd; rm -rf $XD; mkdir -p $XD
 cp /usr/share/zapret2-luci/xzdec/* $XD/
 printf 'not a program\n' > $XD/xzdec.bad
@@ -3086,7 +3115,7 @@ $H3 remove > /tmp/h3r.log 2>&1
 check "remove" "grep -q removed /tmp/h3r.log && [ ! -e $CURL_H3_BIN ] && $H3 status | grep -q '^INSTALLED=0'"
 export CURL_H3_UNXZ="gunzip -c"
 $H3 auto > /tmp/h3a1.log 2>&1; rca=$?
-check "nothing downloads curl by itself: no such command, and the install of the package left no download behind" "[ $rca != 0 ] && [ ! -e $CURL_H3_BIN ] && ! grep -q 'curl-h3.sh auto' /usr/lib/opkg/info/luci-app-zapret2*.postinst /lib/apk/db/scripts.tar.gz 2>/dev/null"
+check "the package postinst starts HTTP/3 curl setup, no manual download command remains" "if command -v apk >/dev/null; then tar -xzOf /lib/apk/db/scripts.tar.gz 2>/dev/null | grep -q 'curl-h3.sh ensure'; else grep -q 'curl-h3.sh ensure' /usr/lib/opkg/info/luci-app-zapret2*.postinst-pkg; fi && ! grep -q 'Download curl with HTTP/3' /www/luci-static/resources/view/zapret2/atui.js"
 $H3 remove >/dev/null 2>&1
 CURL_H3_API=file://$SC/good.json $H3 install >/dev/null 2>&1; H3W
 check "install by hand after a removal" "$H3 status | grep -q '^INSTALLED=1'"
@@ -3367,6 +3396,15 @@ TSLOW=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e1
 TBACK=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a STALL 89 20 2>&1)
 sleep 6; $TGS status > /tmp/tg-switch-status.log
 check "telegram: a silent Worker is cooled down and the next app connection goes through the backup" "[ '$TSLOW' = closed ] && [ '$TBACK' = '$TX1' ] && grep -q '^wkcl|tgwk.test|stall|1$' /tmp/tg-switch-status.log && grep -q '^wkcl|tgwk2.test|client|1$' /tmp/tg-switch-status.log"
+check "telegram: quality and selection history without authorization headers" "grep -q '^quality|tgwk2.test|1|1|' /tmp/tg-switch-status.log && grep -q '^change|.*|tgwk2.test|app' /tmp/tg-switch-status.log && ! grep -qiE 'Bearer|suitekey' /tmp/tg-switch-status.log"
+$TGS limit 10; $TGS tick >/dev/null 2>&1
+check "telegram: RAM samples and monthly limit" "$TGS history | grep -Eq '^[0-9]+[|]' && $TGS status | grep -Eq '^month[|][0-9]+[|]10$' && ! $TGS limit abc"
+printf '200001 999999 %s 1\n' "$(cat /tmp/zapret2.d/tg.pid)" > /tmp/zapret2.d/tg.month
+echo "1|0|0|0|0" >> /tmp/zapret2.d/tg.history
+$TGS tick >/dev/null 2>&1
+expected=$(awk 'NR==1 {print $6+$7-1}' /tmp/zapret2.d/tg.stat)
+check "telegram: month change counts only new bytes and drops expired samples" "[ \"$(awk '{print $2}' /tmp/zapret2.d/tg.month)\" = '$expected' ] && ! $TGS history | grep -q '^1|'"
+check "telegram: reject unknown preference" "! $TGS prefer missing.test"
 TGC=$($TGS workercode); $TGS worker - >/dev/null 2>&1
 check "telegram: without a Worker the relay goes back to its ports: no tproxy chain, no routing rule" "$TGS status | grep -q '^mode|ports$' && ! nft list chain inet zapret2_luci_tg luci_tgtp >/dev/null 2>&1 && ! ip rule list | grep -q 'lookup 251' && nft list chain inet zapret2_luci_tg luci_tgnat | grep -q luci_tgdc"
 check "telegram: the code of the Worker is given with the key of the router in it; without a Worker nothing of it is left running" "echo \"\$TGC\" | grep -q 'const KEY = \\\"suitekey0123456789ab\\\";' && ! echo \"\$TGC\" | grep -q __KEY__ && ! $TGS status | grep -q '^worker|' && [ ! -e /tmp/zapret2.d/tg.wk ]"

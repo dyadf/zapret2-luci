@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-zapret2-tools
 PKG_VERSION:=1.0.20261014
-PKG_RELEASE:=192
+PKG_RELEASE:=212
 PKG_LICENSE:=MIT
 
 LUCI_TITLE:=Strategy tools for luci-app-zapret2 (catalogs, autotune, blockcheck, diagnostics)
@@ -12,7 +12,9 @@ LUCI_MINIFY_CSS:=0
 LUCI_MINIFY_LUA:=0
 RSTRIP:=:
 
-LUCI_DEPENDS:=+luci-app-zapret2-lite
+LUCI_DEPENDS:=+luci-app-zapret2-lite +stunnel +ca-bundle
+
+# @PREINST@
 
 define Package/$(PKG_NAME)/postinst
 #!/bin/sh
@@ -30,6 +32,7 @@ if [ -z "$${IPKG_INSTROOT}" ]; then
 	[ -x /usr/libexec/zapret2-luci/diag.sh ] && /usr/libexec/zapret2-luci/diag.sh fastfail refresh >/dev/null 2>&1
 	/usr/libexec/zapret2-luci/catalog.sh install-snapshot >/dev/null 2>&1
 	/usr/libexec/zapret2-luci/curl-h3.sh unxz-setup >/dev/null 2>&1
+	/usr/libexec/zapret2-luci/curl-h3.sh ensure >/dev/null 2>&1
 	/usr/libexec/zapret2-luci/ucsock.sh bg >/dev/null 2>&1
 	[ -x /usr/libexec/zapret2-luci/tg.sh ] && /usr/libexec/zapret2-luci/tg.sh upgraded >/dev/null 2>&1
 	[ -x /usr/libexec/zapret2-luci/diag.sh ] && /usr/libexec/zapret2-luci/diag.sh gvn clean >/dev/null 2>&1
@@ -38,6 +41,7 @@ if [ -z "$${IPKG_INSTROOT}" ]; then
 	/etc/init.d/rpcd reload
 	[ -f "/sbin/luci-reload" ] && /sbin/luci-reload
 	[ -f "/etc/init.d/uhttpd" ] && /etc/init.d/uhttpd reload
+# @VERIFY@
 fi
 exit 0
 endef

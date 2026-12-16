@@ -25,6 +25,7 @@
 				"/usr/libexec/zapret2-luci/status-info.sh*": [ "exec" ],
 				"/usr/libexec/zapret2-luci/hostlist-ext.sh*": [ "exec" ],
 				"/usr/libexec/zapret2-luci/devices.sh*": [ "exec" ],
+				"/usr/libexec/zapret2-luci/encrypted-dns.sh*": [ "exec" ],
 				"/usr/libexec/zapret2-luci/podkop-kill.sh*": [ "exec" ],
 				"/usr/libexec/zapret2-luci/uninstall.sh*": [ "exec" ]
 			},

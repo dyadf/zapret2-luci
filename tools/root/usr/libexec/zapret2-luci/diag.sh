@@ -335,7 +335,7 @@ dns_text()
 				print "The router passes wrong DNS answers on: zapret2 cannot open such sites, and the strategy"
 				print "selection finds nothing for them. Make the router resolve through an encrypted server"
 				print "that answers above (DoH, or DoT when port 853 gets through):"
-				print (gl == 1 ? "  GL.iNet panel: Network - DNS - Encrypted DNS (DNS over HTTPS/TLS)." : "  the package https-dns-proxy (luci-app-https-dns-proxy) sets dnsmasq up by itself; stubby for DoT.")
+				print (gl == 1 ? "  GL.iNet panel: Network - DNS - Encrypted DNS (DNS over HTTPS/TLS)." : "  the package https-dns-proxy sets dnsmasq up by itself; stubby for DoT.")
 			}
 		}' "$1"
 }
@@ -508,7 +508,7 @@ health_memory()
 
 health_dns()
 {
-	local d plain doh rt spoof= rbad= enc=
+	local d plain doh rt spoof= rbad= enc= dns_fix
 	for d in ${DIAG_DNS_DOMAINS:-rutracker.org rutor.info}; do
 		plain=$( resolve_plain "$d" 8.8.8.8 )
 		doh="$( resolve_doh "$d" google ) $( resolve_doh "$d" cloudflare )"
@@ -521,7 +521,9 @@ health_dns()
 	done
 	enc=$( enc_services )
 	if [ -n "$rbad" ]; then
-		H warn dns-router - "$rbad" "$( is_gl && echo 1 )"
+		dns_fix=dns-encrypted
+		is_gl && dns_fix=-
+		H warn dns-router "$dns_fix" "$rbad" "$( is_gl && echo 1 )"
 	elif [ -n "$spoof" ]; then
 		H ok dns-isp - "$spoof" "$enc"
 	else
@@ -639,6 +641,19 @@ do_fix()
 			nft_queue_ok || { echo "ERROR: kmod-nft-queue could not be installed (no connection to the package server?)"; return 1; }
 			echo "kmod-nft-queue installed"
 			pidof nfqws2 >/dev/null 2>&1 && "$EXE_DIR/safe-apply.sh" apply 0 restart
+			;;
+		dns-encrypted)
+			is_gl && { echo "ERROR: use the GL.iNet encrypted DNS settings"; return 1; }
+			"$EXE_DIR/encrypted-dns.sh" setup auto || return $?
+			while "$EXE_DIR/encrypted-dns.sh" status | grep -q '^BUSY=1$'; do sleep 1; done
+			local dns_status dns_rc
+			dns_status=$( "$EXE_DIR/encrypted-dns.sh" status )
+			printf '%s\n' "$dns_status"
+			dns_rc=$( printf '%s\n' "$dns_status" | sed -n 's/^RC=//p' )
+			if [ "$dns_rc" != 0 ]; then
+				tail -n 20 /tmp/zapret2.d/encrypted-dns.log 2>/dev/null
+				return 1
+			fi
 			;;
 		pin)
 			rm -f $PIN_OFF

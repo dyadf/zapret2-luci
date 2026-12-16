@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-zapret2-lite
 PKG_VERSION:=1.0.20261014
-PKG_RELEASE:=192
+PKG_RELEASE:=212
 PKG_LICENSE:=MIT
 
 LUCI_TITLE:=LuCI support for zapret2, Lite (service, settings, logs; luci-app-zapret2-tools adds the strategy tools)
@@ -15,6 +15,8 @@ PKG_PROVIDES:=zapret2-luci-core
 
 LUCI_DEPENDS:=+curl +unzip +jshn +usign
 LUCI_EXTRA_DEPENDS:=kmod-nft-queue (>=5)
+
+# @PREINST@
 
 define Package/$(PKG_NAME)/postinst
 #!/bin/sh
@@ -36,6 +38,7 @@ if [ -z "$${IPKG_INSTROOT}" ]; then
 	/etc/init.d/rpcd reload
 	[ -f "/sbin/luci-reload" ] && /sbin/luci-reload
 	[ -f "/etc/init.d/uhttpd" ] && /etc/init.d/uhttpd reload
+# @VERIFY@
 fi
 exit 0
 endef

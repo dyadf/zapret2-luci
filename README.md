@@ -21,12 +21,15 @@ Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 - **Strategy selection** - Autotune, strategy catalogs from open sources, Blockcheck. Profiles: general TLS,
   Google/YouTube, QUIC, Discord voice (UDP) and the Discord voice gateway (TLS on ports 2053-8443).
 - **YouTube** - the provider's cache, quick end of cut handshakes with a small window.
-- **Telegram** - where its addresses are blocked: the router carries the connections of the Telegram apps to
-  Telegram through Cloudflare; nothing is set up on the devices (OpenWrt 24.10 or newer; calls are not covered).
-  With a free Cloudflare Worker of your own (the page gives the code and the steps) t.me and the web version open too,
-  and other sites blocked by their address can be sent through it.
+- **Telegram** on OpenWrt 24.10 or later works without device configuration. Calls are unsupported.
+  For t.me and Telegram Web, use a [Go server or Cloudflare Worker](relay/README.md).
+  The Telegram page explains how to set up a Worker or host the Go relay on Oracle Cloud or Google Cloud. Google Cloud includes 1 GB of monthly outbound transfer, while a public IPv4 address costs about $3.65/month. The router checkpoints monthly usage every six hours.
+
+  Upgrading from r192 backs up settings and checks the migration. Full includes zapret2 v1.0.9. Full and Tools require `stunnel` and `ca-bundle`. Refresh the OpenWrt package lists before updating. Use the [migration guide](relay/README.md) to keep the old key and switch one host at a time.
 - **Devices** - exclude a device from the bypass or give it a strategy of its own.
 - **Diagnostics** - sites, DNS, TCP 16-20, YouTube.
+- **Encrypted DNS** - if diagnostics detect DNS spoofing on standard OpenWrt, use the warning to start automatic setup. The router tests the bundled DoH and DoT list and keeps the first resolver that answers for example.com, YouTube, Discord and Telegram.
+- **QUIC checks** - the package installs an HTTP/3-enabled curl automatically when the system curl lacks HTTP/3.
 - **External host lists** on a schedule.
 
 The interface is in English and Russian and follows the language of LuCI.
@@ -96,7 +99,7 @@ roll the configuration back. The strategy tools contact third-party servers from
 sites of your lists, YouTube video servers, Discord voice servers, CDNs and the hosts of the TCP 16-20 test. It
 works by changing packets of connections (DPI circumvention); it is not a VPN and does not hide traffic. The one
 exception is the Telegram switch (off by default): with it the connections of the Telegram apps, and of the
-sites added to the Worker, go through Cloudflare and third-party domains, which see the addresses and the amount of
+sites added to the list, go through the selected server or third-party domains, which see the addresses and the amount of
 data; the content stays encrypted between the device and Telegram or the site. Laws on circumventing network filtering differ between countries: you are responsible for using it where
 and how it is allowed. Service names (Discord, YouTube, Google, Cloudflare, OpenWrt, GL.iNet and others) are
 trademarks of their owners; this project is not affiliated with or endorsed by any of them.

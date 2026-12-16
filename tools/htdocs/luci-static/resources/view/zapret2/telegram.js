@@ -25,10 +25,10 @@ return baseclass.extend({
 
             wkRow: function(v)
             {
-                let inp = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'placeholder': 'https://name.account.workers.dev', 'style': 'max-width: 32em; width: 100%;', 'input': () => { this.wkDirty = true; } });
+                let inp = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'aria-label': _('Server address'), 'placeholder': 'relay.example.org', 'style': 'max-width: 32em; width: 100%;', 'input': () => { this.wkDirty = true; } });
                 inp.value = v || '';
                 let row = E('div', { 'style': 'display: flex; gap: .5em; align-items: center; margin: .25em 0;' }, [ inp ]);
-                let del = E('button', { 'class': tools.BTN.neutral, 'title': _('Remove this address') }, String.fromCharCode(8722));
+                let del = E('button', { 'class': tools.BTN.neutral, 'aria-label': _('Remove this address'), 'title': _('Remove this address') }, String.fromCharCode(8722));
                 del.onclick = ui.createHandlerFn(this, () => {
                     this.wkDirty = true;
                     this.wkRows = this.wkRows.filter(r => r.row !== row);
@@ -42,10 +42,10 @@ return baseclass.extend({
 
             stRow: function(v)
             {
-                let inp = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'placeholder': 'instagram.com', 'style': 'max-width: 24em; width: 100%;', 'input': () => { this.stDirty = true; } });
+                let inp = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'aria-label': _('Domain'), 'placeholder': 'example.org', 'style': 'max-width: min(100%, 24em); width: 100%;', 'input': () => { this.stDirty = true; } });
                 inp.value = v || '';
                 let row = E('div', { 'style': 'display: flex; gap: .5em; align-items: center; margin: .25em 0;' }, [ inp ]);
-                let del = E('button', { 'class': tools.BTN.neutral, 'title': _('Remove this site') }, String.fromCharCode(8722));
+                let del = E('button', { 'class': tools.BTN.neutral, 'aria-label': _('Remove this address'), 'title': _('Remove this site') }, String.fromCharCode(8722));
                 del.onclick = ui.createHandlerFn(this, () => {
                     this.stDirty = true;
                     this.stRows = this.stRows.filter(r => r.row !== row);
@@ -86,7 +86,15 @@ return baseclass.extend({
                 workers.forEach(f => {
                     let host = f[1], ok = f[2] == 'ok';
                     let status = [host, ' — ', E('span', { 'style': 'color: ' + (ok ? '#2ea256' : '#c60') },
-                        ok ? _('Worker responds') : _('Worker does not respond'))];
+                        ok ? _('Available') : _('Unavailable'))];
+                    let q = this.metrics.find(x => x[1] == host);
+                    if (q && +q[2]) {
+                        status.push(' · ' + Math.round(100 * q[3] / q[2]) + '%');
+                        if (+q[5]) status.push(' · ' + q[5] + ' ms');
+                        if (+q[6]) status.push(' · ' + (+q[6] / 125000).toFixed(1) + ' Mbit/s');
+                        if (+q[11] == 0) status.push(' · ' + _('Cooling down'));
+                        else if (+q[12]) status.push(' · ' + _('Last used'));
+                    }
                     let rows = endings.filter(entry => entry[1] == host).map(entry => {
                         let code = /^(error-u|server)-(\d+)$/.exec(entry[2]);
                         let reason = reasons[entry[2]] || (code
@@ -94,14 +102,15 @@ return baseclass.extend({
                             : entry[2]);
                         return E('tr', { 'class': 'tr' }, [reason, entry[3]].map(value => E('td', { 'class': 'td' }, value)));
                     });
-                    if (!rows.length) {
+                    if (!rows.length && !q) {
                         this.wkStatusBox.appendChild(E('div', {}, status));
                         return;
                     }
                     let headers = [_('Connection closed: reason'), _('Count')];
                     let details = E('details', { 'data-worker': host, 'style': 'margin: .25em 0;' }, [
                         E('summary', { 'style': 'cursor: pointer;' }, status),
-                        E('table', { 'class': 'table' }, [
+                        q ? E('p', {}, _('Sent %s, received %s. App score %s/100, web score %s/100.').format(this.size(q[7]), this.size(q[8]), q[9], q[10])) : '',
+                        !rows.length ? '' : E('table', { 'class': 'table' }, [
                             E('tr', { 'class': 'tr table-titles' }, headers.map(label => E('th', { 'class': 'th' }, label))),
                             ...rows
                         ])
@@ -128,8 +137,8 @@ return baseclass.extend({
 
                 let text, color = '';
                 if (!sock) { text = _('Not available: the ucode socket module is not installed (OpenWrt 24.10 or newer is needed).'); color = '#c00'; }
-                else if (!on) text = _('Off.');
-                else if (relay && nft) { text = _('Works: Telegram of every device goes through Cloudflare (%d domains in use).').format(ups.length); color = '#2ea256'; }
+                else if (!on) text = _('Direct connection (relay off)');
+                else if (relay && nft) { text = _('Relay running'); color = '#2ea256'; }
                 else if (!ups.length) { text = _('On, but no Cloudflare domain answers now. It is tried again every minute.'); color = '#c60'; }
                 else { text = _('On, but the relay is not running. It is started again within a minute.'); color = '#c60'; }
                 this.stateLine.textContent = text;
@@ -167,10 +176,34 @@ return baseclass.extend({
                     this.wkRows = [ ];
                     (wks.length ? wks.map(f => f[1]) : [ '' ]).forEach(h => this.wkRow(h));
                 }
-                this.wkLine.textContent = !wks.length ? '' : !on ? _('Saved. It is used when the switch above is on.')
-                    : wok ? _('Connected (%d of %d): Telegram goes through it. Connections of the apps: %d, of browsers to the sites of Telegram: %d.').format(wok, wks.length, +(raw[2] || 0), +(raw[1] || 0))
-                    : _('The Worker does not answer now: the public domains are used. It is asked again every minute.');
+                this.wkLine.textContent = !on || !wks.length || wok ? '' : _('Private servers unavailable. Using public domains when available.');
                 this.wkLine.style.color = !wks.length || !on ? '' : wok == wks.length ? '#2ea256' : '#c60';
+                let month = get('month'), used = (+month[1] || 0) / 1e9, limit = +month[2] || 0;
+                if (document.activeElement !== this.limit) this.limit.value = limit || '';
+                this.month.textContent = _('Estimated this month: %s GB').format(used.toFixed(2)) +
+                    (limit ? _(' · %s GB left').format(Math.max(0,limit-used).toFixed(2)) : '');
+                for (let r of lines.filter(f => f[0] == 'resource'))
+                    this.statBox.appendChild(E('div', {}, _('%s · RAM %s · CPU %s ticks').format(r[1], this.size(+r[2]*1024), r[3])));
+                this.metrics = lines.filter(f => f[0] == 'quality');
+                // Export only known counters. Hostnames, timestamps and log text stay on the router.
+                this.report = {
+                    enabled:on, running:relay, firewall:nft,
+                    servers:wks.map((f,i) => {
+                        let q = this.metrics.find(r => r[1] == f[1]) || [];
+                        let [attempts,opened,handshake_ms,first_byte_ms,bytes_per_second,tx,rx,app,web] =
+                            Array.from({length:9}, (_,k) => Number(q[k+2]) || 0);
+                        let closes = lines.filter(r => r[0]=='wkcl' && r[1]==f[1])
+                            .map(r => [/^(client|idle|stall|bad-frame|error-[cu](-[0-9]+)?|server-[0-9]+(-(connect|read|write|eof))?)$/.test(r[2]) ? r[2] : 'other', +r[3] || 0]);
+                        return {id:i+1, available:f[2]=='ok',attempts,opened,handshake_ms,first_byte_ms,bytes_per_second,tx,rx,app,web,closes};
+                    }),
+                    resources:lines.filter(f => f[0]=='resource' && ['tg','tg.tls'].includes(f[1]))
+                        .map(f => ({process:f[1],rss_kib:+f[2],cpu_ticks:+f[3]}))
+                };
+                this.changes.textContent = lines.filter(f => f[0] == 'change').map(f => new Date(+f[1] * 1000).toLocaleTimeString() + '  ' + f[2] + '  ' + f[3]).reverse().join(NL);
+                this.warning.textContent = get('tls')[1] == 'missing' ? _('Install stunnel and ca-bundle to use private servers.') : get('legacy')[1] == 'yes' ? _('Legacy Worker active. Update each saved Worker with its new code, then recheck the servers. Keep the old key until all have switched.') : '';
+                this.prefer.replaceChildren(E('option', {value:'-'}, _('Auto')), ...wks.map(f => E('option', {value:f[1]}, f[1])));
+                this.prefer.value = get('prefer')[1] || '-';
+                this.prefer.hidden = wks.length < 2;
                 this.showWorkerStatuses(on ? wks : [], lines.filter(f => f[0] == 'wkcl'));
                 let sl = lines.filter(f => f[0] == 'site').map(f => f[1]), al = lines.filter(f => f[0] == 'autosite').map(f => f[1]), ss = get('sites');
                 this.autoLine.textContent = al.length ? _('Added by themselves (blocked by address, no working address found; taken out again when they open directly): %s').format(al.join(', ')) : '';
@@ -203,7 +236,9 @@ return baseclass.extend({
                 this.stateLine.style.color = '';
                 return L.resolveDefault(fs.exec(TG, args), null).then(res => {
                     let out = ((res && res.stdout) || '').trim();
-                    if (/does not answer to the key/.test(out)) ui.addNotification(null, E('p', { }, _('The Worker at this address does not answer to the key of this router. Open the Worker in Cloudflare, press Edit code, replace all of its code with the one from the button "Copy the code of the Worker", press Deploy, then save the address again.')));
+                    if (args[0] == 'worker' && res && res.code === 0 && !/^ERROR/.test(out)) this.wkDirty = false;
+                    if (res && res.code && !out) out = 'ERROR: ' + _('Failed');
+                    if (/does not answer to the key/.test(out)) ui.addNotification(null, E('p', { }, _('Check the server key, certificate and address.')));
                     else if (/^ERROR/.test(out)) ui.addNotification(null, E('p', { }, out));
                     return this.refresh();
                 });
@@ -218,7 +253,7 @@ return baseclass.extend({
                 this.statBox = E('div', { 'style': 'margin-top: .6em;' });
                 this.chkBox = E('div', { 'style': 'margin-top: .6em;' });
                 this.listLine = E('span', { 'style': 'color:#888' }, '');
-                this.domInput = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'placeholder': 'example.com', 'style': 'max-width: 24em;' });
+                this.domInput = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'aria-label': _('My domain:'), 'placeholder': 'example.com', 'style': 'max-width: min(100%, 24em);' });
                 this.btn_check = mk(_('Check the domains'), tools.BTN.action, () => this.act([ 'check' ]));
                 this.btn_refresh = mk(_('Refresh'), tools.BTN.neutral, () => this.refresh());
                 this.btn_dom = mk(_('Save'), tools.BTN.action, () => {
@@ -226,7 +261,7 @@ return baseclass.extend({
                     return this.act([ 'domain', v || '-' ]);
                 });
                 this.wkBox = E('div', { });
-                this.wkStatusBox = E('div', { 'style': 'margin-top: .5em;' });
+                this.wkStatusBox = E('div', { 'style': 'margin-top: .5em;overflow-wrap:anywhere' });
                 this.stBox = E('div', { });
                 this.stRows = [ ];
                 this.stDirty = false;
@@ -244,66 +279,180 @@ return baseclass.extend({
                 this.wkLine = E('span', { 'style': 'font-weight: bold;' }, '');
                 this.codeArea = E('textarea', { 'readonly': true, 'rows': 12, 'wrap': 'off', 'style': 'width:100% !important; font-family: monospace; display: none; margin-top: .5em;' });
                 this.copyLine = E('span', { 'style': 'font-weight: bold;' }, '');
-                this.btn_code = mk(_('Copy the code of the Worker'), tools.BTN.action, () => L.resolveDefault(fs.exec(TG, [ 'workercode' ]), null).then(res => {
+                this.month = E('div', {});
+                this.limit = E('input', {type:'number', min:0, max:999999, placeholder:'GB', 'aria-label':_('Monthly limit in GB'), style:'width:8em'});
+                let saveLimit = mk(_('Save'),tools.BTN.action, () => {
+                    if (this.limit.reportValidity()) return this.act(['limit',this.limit.value || '0']);
+                });
+                let comparison = E('div', {role:'status',style:'white-space:pre-wrap;overflow-wrap:anywhere'});
+                let compare = mk(_('Compare servers'),tools.BTN.action, async () => {
+                    comparison.textContent = _('Working...');
+                    let r = await L.resolveDefault(fs.exec(TG,['compare']),null);
+                    comparison.textContent = !r || !r.stdout ? _('No samples yet') :
+                        _('DNS / TCP / TLS / first byte, cumulative ms') + NL +
+                        r.stdout.trim().split(NL).map(l => {
+                            let [h,code,dns,tcp,tls,first,bytes,total] = l.split('|');
+                            let times = [dns,tcp,tls,first];
+                            let payload = code == '101' && +bytes >= 32772 && +bytes <= 32900;
+                            let result = payload ? 'WSS · 32 KiB · ' + Math.round(total*1000) + ' ms' :
+                                'HTTP ' + code + ' · ' + _('Transfer not confirmed');
+                            return h + ' · ' + times.map(v => Math.round(+v*1000)).join(' / ') + ' · ' + result;
+                        }).join(NL);
+                });
+                this.warning = E('p', {role:'status'});
+                this.changes = E('div', {style:'white-space:pre-wrap;overflow-wrap:anywhere'});
+                this.prefer = E('select', { 'aria-label': _('Preferred server'), 'change': () => this.act(['prefer', this.prefer.value]) });
+                this.host = E('input', {'aria-label': _('Hostname from your provider'), placeholder:'relay.example.org', style:'max-width:100%'});
+                let name = () => this.host.value.trim().toLowerCase().replace(/^https?:\/\//,'').split('/')[0];
+                let copy = cmd => {
+                    if (!/^[a-z0-9.-]+\.[a-z]+$/.test(name())) { this.copyLine.textContent = _('Enter the server name first.'); return; }
+                    const requested = name(), type = deployment.value;
+                    return L.resolveDefault(fs.exec(TG, [ cmd, requested ]), null).then(res => {
+                    if (requested != name() || type != deployment.value) return;
                     let code = (res && res.stdout) || '', ok = false;
+                    if (!code || res.code) { this.copyLine.textContent = _('Failed'); return; }
                     this.codeArea.value = code;
                     this.codeArea.style.display = '';
                     if (this.codeArea.select) { this.codeArea.focus(); this.codeArea.select(); }
                     let done = good => {
-                        this.copyLine.textContent = good ? _('Copied. Paste it into the editor of the Worker.') : _('Not copied by the browser: the code is selected below, press Ctrl+C.');
-                        this.copyLine.style.color = good ? '#2ea256' : '#c60';
+                        this.copyLine.textContent = good ? _('Copied') : _('Not copied by the browser: the code is selected below, press Ctrl+C.');
+                        if (good) { this.codeArea.value = ''; this.codeArea.style.display = 'none'; }
                     };
-                    try { ok = code && typeof(document) == 'object' && document.execCommand && document.execCommand('copy'); } catch (e) { ok = false; }
+                    try { ok = document.execCommand && document.execCommand('copy'); } catch (e) { ok = false; }
                     if (ok) return done(true);
-                    if (code && typeof(navigator) == 'object' && navigator.clipboard && navigator.clipboard.writeText)
+                    if (navigator.clipboard && navigator.clipboard.writeText)
                         return navigator.clipboard.writeText(code).then(() => done(true), () => done(false));
                     done(false);
-                }));
-                this.btn_wkadd = mk('+', tools.BTN.neutral, () => { this.wkDirty = true; this.wkRow(''); });
-                this.btn_wkadd.title = _('Add one more Worker');
-                this.btn_wk = mk(_('Save'), tools.BTN.action, () => {
+                });
+                };
+                this.btn_key = mk(_('Copy server key'), tools.BTN.neutral, () => copy('serverkey'));
+                this.btn_rotate = mk(_('Rotate key'), tools.BTN.neutral, () => {
+                    if (name() && window.confirm(_('Replace the key for %s? Update the server before reconnecting.').format(name()))) {
+                        this.codeArea.value = ''; this.codeArea.style.display = 'none'; this.copyLine.textContent = '';
+                        return this.act(['rotate', name()]);
+                    }
+                });
+                this.btn_code = mk(_('Copy the code of the Worker'), tools.BTN.neutral, () => copy('workercode'));
+                const options = [
+                    ['Cloudflare Worker', 'https://dash.cloudflare.com/', _('Cloudflare runs the Worker code. Create a Worker, enter its address below, copy the generated code and deploy it. The code includes the server key.')],
+                    ['Oracle Cloud Always Free', 'https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm', _('This runs the Go relay, not Worker code. Create an Always Free VM, point a domain to it, set up HTTPS and run relay-linux-amd64 or relay-linux-arm64. Oracle currently lists 10 TB monthly outbound transfer for Always Free resources. Availability depends on region and capacity.')],
+                    ['Google Cloud e2-micro', 'https://cloud.google.com/free/docs/free-cloud-features', _('This runs the Go relay, not Worker code. The VM is free in selected US regions and includes 1 GB monthly outbound transfer. A public IPv4 address costs about $3.65 per month. Create a VM, point a domain to it, set up HTTPS and run relay-linux-amd64.')],
+                    ['Docker', '', _('Mount the key file read-only and set KEY_FILE inside the container.')],
+                    ['Go', '', _('Set KEY_FILE to the path of the private key file on the server.')]
+                ];
+                let deployment = E('select', {'aria-label':_('Server type'),style:'max-width:100%'},
+                    options.map(([t]) => E('option',{value:t},t)));
+                let deploymentHelp = E('div',{style:'line-height:1.55;margin:.8em 0'});
+                const clearSecret = () => {
+                    this.codeArea.value = ''; this.codeArea.style.display = 'none'; this.copyLine.textContent = '';
+                };
+                this.host.oninput = clearSecret;
+                deployment.onchange = () => {
+                    clearSecret();
+                    const [title,url,help] = options[deployment.selectedIndex];
+                    this.btn_key.hidden = title == 'Cloudflare Worker';
+                    this.btn_code.hidden = !this.btn_key.hidden;
+                    this.btn_key.style.display = this.btn_key.hidden ? 'none' : '';
+                    this.btn_code.style.display = this.btn_code.hidden ? 'none' : '';
+                    this.host.placeholder = this.btn_key.hidden ? 'my-relay.example.workers.dev' : 'relay.example.org';
+                    deploymentHelp.replaceChildren(E('p',{},help));
+                    if (url) deploymentHelp.appendChild(E('a',{href:url,target:'_blank',rel:'noopener noreferrer'},_('Open %s').format(title)));
+                };
+                deployment.onchange();
+                const insertHost = mk(_('Add to list'),tools.BTN.action, () => {
+                    const h = name();
+                    if (!/^[a-z0-9.-]+\.[a-z]+$/.test(h)) { this.copyLine.textContent = _('Enter the server name first.'); return; }
+                    let row = this.wkRows.find(r => r.inp.value.trim().toLowerCase() == h);
+                    if (!row) {
+                        row = this.wkRows.find(r => !r.inp.value.trim());
+                        if (!row && this.wkRows.length >= 16) { this.copyLine.textContent = _('You can save up to 16 servers.'); return; }
+                        if (!row) { this.wkRow(h); row = this.wkRows[this.wkRows.length-1]; }
+                        row.inp.value = h;
+                        this.wkDirty = true;
+                    }
+                    clearSecret();
+                    row.inp.focus();
+                });
+                this.btn_wkadd = mk(_('Add server'), tools.BTN.neutral, () => { this.wkDirty = true; this.wkRow(''); });
+                this.btn_wkadd.title = _('Add server');
+                this.btn_wkadd.setAttribute('aria-label', this.btn_wkadd.title);
+                this.btn_stadd.setAttribute('aria-label', this.btn_stadd.title);
+                this.btn_wk = mk(_('Check and save'), tools.BTN.positive, () => {
                     let v = this.wkRows.map(r => (r.inp.value || '').trim()).filter(x => x);
-                    this.wkDirty = false;
                     return this.act([ 'worker', v.join(',') || '-' ]);
                 });
                 this.show(data.tg);
+                let history = E('div', {});
+                let report = mk(_('Anonymous report'),tools.BTN.neutral, () => {
+                    let link = document.createElement('a');
+                    link.href = URL.createObjectURL(new Blob([JSON.stringify(this.report,null,2)],{type:'application/json'}));
+                    link.download = 'telegram.json'; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+                });
+                let graph = tools.fold(_('History and export'), [tools.btnRow(report), this.month, E('p',{},_('Monthly usage is saved every six hours. A restart can lose recent traffic. Charts show up to 24 hours since startup.')), tools.btnRow(_('Monthly limit in GB'),this.limit,saveLimit),history, this.changes], false);
+                graph.addEventListener('toggle', async () => {
+                    if (!graph.open) return;
+                    let res = await L.resolveDefault(fs.exec(TG, ['history']), null);
+                    let rows = ((res && res.stdout) || '').trim().split(NL).filter(Boolean).map(l => l.split('|').map(Number));
+                    history.replaceChildren();
+                    if (!rows.length) { history.textContent = _('No samples yet'); return; }
+                    history.appendChild(E('p',{},new Date(rows[0][0]*1000).toLocaleString()+' – '+new Date(rows[rows.length-1][0]*1000).toLocaleString()));
+                    for (let [i, unit, div] of [[3,'ms',1],[4,'Mbit/s',125000]]) {
+                        let peak = Math.max(...rows.map(r => r[i])) / div;
+                        let plot = E('canvas', {width:720,height:76,style:'width:100%;height:76px', 'aria-label':unit, role:'img'});
+                        history.appendChild(E('div', {}, _('Peak %s').format(peak.toFixed(1) + ' ' + unit)));
+                        history.appendChild(plot);
+                        let ctx = plot.getContext('2d');
+                        ctx.fillStyle = '#16867f';
+                        rows.forEach((r, k) => {
+                            let h = peak ? r[i] / div / peak * 74 : 0;
+                            ctx.fillRect(720*k/rows.length, 76-h, Math.ceil(720/rows.length), h);
+                        });
+                    }
+                    history.appendChild(mk(_('Export CSV'), tools.BTN.neutral, () => {
+                        let link = document.createElement('a');
+                        link.href = URL.createObjectURL(new Blob(['unix,tx,rx,handshake_ms,bytes_per_second' + NL + rows.map(r => r.join(',')).join(NL)]));
+                        link.download = 'telegram.csv'; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+                    }));
+                });
+                const panel = (heading, children) => E('section', {style:'min-width:0;padding:1em 0;border-top:1px solid #8885;line-height:1.5'},
+                    [E('h3',{style:'margin:0 0 .8em'},heading), ...children]);
+                const label = (text,input) => E('label',{style:'display:grid;gap:.4em;margin:.8em 0;min-width:0'},[text,input]);
                 return E([
-                    E('h2', { 'class': 'fade-in' }, tools.AppName + ' - ' + _('Telegram')),
-                    E('div', { 'class': 'cbi-section fade-in' }, [
-                        E('p', { 'class': 'cbi-section-descr' }, [ _('For a provider that blocks the addresses of Telegram: the router takes the connections of the Telegram apps and carries them to Telegram through Cloudflare. Nothing is set up on the devices.'), ' ',
-                            tools.tip(_('A strategy cannot open an address that is blocked: the connection never starts. Telegram has an entry for web clients (WebSocket), and a domain behind Cloudflare can point at it. The router catches the TCP connections of the devices to the networks of Telegram, checks that it is the Telegram protocol, and passes the same bytes inside a WebSocket to such a domain. The messages stay encrypted by Telegram: neither the router nor Cloudflare can read them. Not covered: calls (they use UDP), the web version and links of t.me in a browser.')) ]),
-                        tools.btnRow(this.segBox, this.stateLine),
-                        this.statBox,
-                        E('div', { 'style': 'margin-top: .8em;' }, [ tools.btnRow(this.btn_check, this.btn_refresh) ]),
-                        this.chkBox,
-                    ]),
-                    E('div', { 'class': 'cbi-section fade-in' }, [
-                        E('h3', { }, [ _('Domains'), ' ',
-                            tools.tip(_('By default the public list of the tg-ws-proxy project is read from GitHub once a day and the first domains that answer are used. They are shared by many people and may stop answering. A domain of your own is steadier: add it to Cloudflare (proxied), set SSL/TLS to Flexible and make the records kws1 149.154.175.50, kws2 149.154.167.51, kws3 149.154.175.100, kws4 149.154.167.91, kws5 149.154.171.5, kws203 91.105.192.100. Several domains are written with commas. An empty field returns to the public list.')) ]),
-                        tools.btnRow(E('span', { }, _('My domain:')), this.domInput, this.btn_dom, this.listLine),
-                    ]),
-                    E('div', { 'class': 'cbi-section fade-in' }, [
-                        E('h3', { }, [ _('My Worker'), ' ',
-                            tools.tip(_('A Cloudflare Worker is a small free program in your own Cloudflare account that opens a connection to Telegram for the router. With its address in the field below Telegram of every device goes through it and not through the public domains, which are shared by many people; t.me, telegram.org and the web version open in a browser as well. With the field empty, or when the Worker does not answer, the public domains are used. The code lets through only the networks and the sites of Telegram and only requests that carry the key of this router, so nobody else can use it. The address of the Worker is kept on the router only.')) ]),
-                        E('ol', { 'style': 'margin: .4em 0 .6em 1.4em;' }, [
-                            E('li', { }, _('Open dash.cloudflare.com and create a free account (or sign in).')),
-                            E('li', { }, _('Choose Compute - Workers & Pages, then Create application - Start with Hello World! - Deploy.')),
-                            E('li', { }, _('Press the button "Copy the code of the Worker" below, then in Cloudflare press Edit code, delete everything on the left and paste.')),
-                            E('li', { }, _('Press Deploy and copy the address of the Worker (name.account.workers.dev).')),
-                            E('li', { }, _('Paste the address into the field below and press Save. One more Worker (for example in another account, with the same code) is added with the + button, each in a line of its own: they are used in turn, and one that stops answering is left out.')),
+                    E('h2', {}, tools.AppName + ' - ' + _('Telegram')),
+                    E('div', { 'class':'cbi-section', style:'overflow-wrap:anywhere;display:grid;grid-template-columns:minmax(0,1fr);gap:1em' }, [
+                        tools.btnRow(this.segBox, this.stateLine, this.btn_refresh),
+                        this.warning, this.wkLine,
+                        panel(_('Connection quality'), [
+                            this.wkStatusBox, label(_('Preferred server'),this.prefer),
+                            tools.btnRow(compare), comparison,
+                            E('p',{},_('Compare sends 32 KiB per server. The choice applies to new connections.')),
+                            tools.fold(_('Connection details'), [this.statBox, this.listLine, tools.btnRow(this.btn_check), this.chkBox], false),
+                            graph
                         ]),
-                        tools.btnRow(this.btn_code, this.copyLine),
-                        this.codeArea,
-                        E('div', { 'style': 'margin-top: .8em;' }, [ E('div', { }, _('Addresses of my Workers:')), this.wkBox, tools.btnRow(this.btn_wkadd, this.btn_wk, this.wkLine), this.wkStatusBox ]),
-                    ]),
-                    E('div', { 'class': 'cbi-section fade-in' }, [
-                        E('h3', { }, [ _('Other sites through my Worker'), ' ',
-                            tools.tip(_('For a site blocked by its address, which no strategy can open. The router learns the addresses of these names from the answers of its DNS and sends the HTTPS connections of the devices to them through your Worker; the Worker connects to the site by its name from abroad. HTTP/3 (QUIC) to these addresses is refused, so that a browser uses HTTPS over TCP. Not covered: devices with a DNS of their own (secure DNS in a browser), sites that are themselves behind Cloudflare. The free plan of Cloudflare allows 100,000 connections through Workers a day. After an update of the plugin copy the code of the Worker again.')) ]),
-                        E('p', { 'class': 'cbi-section-descr' }, _('One name per row; its subdomains are included (instagram.com covers www.instagram.com). A site the check of blocked addresses (Diagnostics) finds blocked by its address, with no working address to put in its place, is added by itself.')),
-                        this.stBox,
-                        tools.btnRow(this.btn_stadd, this.btn_st, this.stLine),
-                        this.autoLine,
-                    ]),
+                        E('div',{style:'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));gap:1.5em;align-items:start'},[
+                            panel(_('Set up a server'), [
+                                E('p',{},_('Cloudflare hosts Worker code. Oracle Cloud and Google Cloud run the Go relay and use a different key setup. Free plans have limits and regional availability.')),
+                                label(_('Server type'),deployment), deploymentHelp,
+                                label(_('Hostname from your provider'),this.host),
+                                tools.btnRow(this.btn_key, this.btn_code), this.copyLine, this.codeArea,
+                                E('p',{},_('Once the server is running, add its address to the list and save.')),
+                                tools.btnRow(insertHost),
+                                tools.fold(_('Replace a key'),[E('p',{},_('The old key stops working immediately. Update the server after you rotate it.')),tools.btnRow(this.btn_rotate)],false)
+                            ]),
+                            panel(_('Servers'), [
+                                E('p',{},_('Use one address per line. Save checks every server. If a check fails, the previous list is restored.')),
+                                this.wkBox, tools.btnRow(this.btn_wkadd, this.btn_wk)
+                            ])
+                        ]),
+                        tools.fold(_('Domains'), [
+                            tools.btnRow(this.domInput, this.btn_dom),
+                            E('p', {}, _('Separate domains with commas. Leave blank for the public list.'))
+                        ], false),
+                        tools.fold(_('Additional sites'), [
+                            E('p',{},_('Update EXTRA_DOMAINS on Go or deploy the Worker again after changing sites.')),
+                            this.stBox, tools.btnRow(this.btn_stadd, this.btn_st), this.stLine, this.autoLine
+                        ], false)
+                    ])
                 ]);
             },
 

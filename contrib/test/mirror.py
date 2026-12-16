@@ -200,7 +200,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.unquote(self.path.split("?")[0])
-        if path == "/suitekey0123456789ab":
+        if path == "/relay" and self.headers.get("Authorization") == "Bearer suitekey0123456789ab":
             return self._wk()
         if path == "/apiws":
             return self._ws()

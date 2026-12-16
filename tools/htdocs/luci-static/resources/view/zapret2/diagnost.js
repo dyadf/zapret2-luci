@@ -119,6 +119,7 @@ const FIXES = {
     'kmod':    () => _('Install kmod-nft-queue'),
     'ipv6':    () => _('Enable IPv6'),
     'podkop':  () => _('Restart Podkop'),
+    'dns-encrypted': () => _('Choose and configure a working encrypted DNS server'),
 };
 const LEVEL = {
     ok:   { mark: '✓', color: '#2ea256' },
@@ -176,6 +177,7 @@ return baseclass.extend({
             {
                 [ this.btn_health, this.btn_sites, this.btn_dns, this.btn_tcp, this.btn_yt, this.btn_wnow ].forEach(b => b.disabled = busy);
                 this.healthBox.querySelectorAll('button').forEach(b => b.disabled = busy);
+                if (this.btn_export) this.btn_export.disabled = busy;
             },
 
             getDomains: function(el)
@@ -303,6 +305,68 @@ return baseclass.extend({
                 return L.resolveDefault(fs.exec(tools.diagPath, [ 'last' ]), null).then(res => this.showLast((res && res.stdout) || '', false));
             },
 
+            exportReport: async function()
+            {
+                const kinds = [ 'health', 'sites', 'dns', 'youtube', 'tcp1620' ];
+                this.btn_export.disabled = true;
+                let checks, load;
+                try {
+                    checks = await Promise.all(kinds.map(async kind => {
+                        const res = await L.resolveDefault(fs.exec(tools.diagPath, [ 'last', kind ]), null);
+                        const lines = ((res && res.stdout) || '').split('\n');
+                        const check = { kind, available: !!(res && res.code == 0 && lines.some(line => line.trim())), timestamp: null, findings: [] };
+
+                        lines.forEach(line => {
+                            const finding = line.replace(/^F@/, '@');
+                            const fields = finding.startsWith('@') ? finding.substring(1).split('|') : line.split('|');
+                            if (fields[0] == 'kind' && fields[1] == kind && /^\d+$/.test(fields[2] || ''))
+                                check.timestamp = +fields[2];
+                            if (!finding.startsWith('@') || !/^(crit|warn|info|ok)$/.test(fields[0] || '') || !/^[a-z0-9_-]+$/i.test(fields[1] || ''))
+                                return;
+
+                            check.findings.push({ severity: fields[0], code: fields[1] });
+                        });
+
+                        return check;
+                    }));
+
+                    const res = await L.resolveDefault(fs.exec(tools.diagPath, [ 'load' ]), null);
+                    const values = {};
+                    ((res && res.stdout) || '').split('\n').forEach(line => {
+                        const fields = line.split('|');
+                        if (fields[0] == 'cpu' && fields.slice(1, 3).every(v => /^\d+$/.test(v)))
+                            values.cpu = { percent: +fields[1], cores: +fields[2] };
+                        else if (fields[0] == 'load' && fields.slice(1, 4).every(v => /^\d+(\.\d+)?$/.test(v)))
+                            values.load_average = fields.slice(1, 4).map(Number);
+                        else if (fields[0] == 'mem' && fields.slice(1, 3).every(v => /^\d+$/.test(v)))
+                            values.memory_mb = { total: +fields[1], free: +fields[2] };
+                        else if (fields[0] == 'ct' && fields.slice(1, 3).every(v => /^\d+$/.test(v)))
+                            values.connections = { current: +fields[1], limit: +fields[2] };
+                        else if (fields[0] == 'nfq' && fields.slice(2, 4).every(v => /^\d+$/.test(v))) {
+                            values.nfqws2 = values.nfqws2 || { processes: 0, memory_mb: 0, cpu_ticks: 0 };
+                            values.nfqws2.processes++;
+                            values.nfqws2.memory_mb += +fields[2];
+                            values.nfqws2.cpu_ticks += +fields[3];
+                        }
+                    });
+                    load = Object.keys(values).length ? values : null;
+                }
+                finally {
+                    this.btn_export.disabled = false;
+                }
+                const report = {
+                    schema: 1,
+                    created_at: new Date().toISOString(),
+                    router_load: load,
+                    checks
+                };
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(new Blob([ JSON.stringify(report, null, 2) ], { type: 'application/json' }));
+                link.download = 'zapret2-diagnostics.json';
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            },
+
             fold: function(key, open, summary, content)
             {
                 return tools.fold(summary, content, open, this._open = this._open || { }, key);
@@ -418,6 +482,8 @@ return baseclass.extend({
                 this.btn_dns = btn(btn_style_action, _('DNS check'), DESCR.dns, 'dns');
                 this.btn_tcp = btn(btn_style_action, _('TCP 16-20 check'), DESCR.tcp, 'tcp1620');
                 this.btn_yt = btn(btn_style_action, _('YouTube check'), DESCR.yt, 'youtube');
+                this.btn_export = E('button', { 'class': btn_style_neutral }, _('Export anonymous report'));
+                this.btn_export.onclick = ui.createHandlerFn(this, () => this.exportReport());
                 this.healthBox = E('div', { });
                 this.loadBox = E('span', { });
 
@@ -467,7 +533,7 @@ return baseclass.extend({
                     E('div', { 'class': 'cbi-section fade-in' }, [
                         E('h3', { }, _('Checks')),
                         field(_('Domains'), _('Comma separated. Used by "Sites check" and "DNS check".'), [ this.domainInput ]),
-                        field('', null, [ tools.btnRow(this.btn_health, this.btn_sites, this.btn_dns, this.btn_tcp, this.btn_yt),
+                        field('', null, [ tools.btnRow(this.btn_health, this.btn_sites, this.btn_dns, this.btn_tcp, this.btn_yt, this.btn_export),
                             this.fold('checks', false, _('What each check does'), E('div', { 'class': 'cbi-section-descr' }, [
                                 E('b', _('Health check')), ': ', DESCR.health, E('br'),
                                 E('b', _('Sites check')), ': ', DESCR.sites, E('br'),

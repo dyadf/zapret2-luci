@@ -934,6 +934,7 @@ opt_new_check()
 {
 	opt_fold | awk "$OPT_AWK"'
 	END {
+		if (OPT_TEXT ~ /(^| )--interpreter(=| |$)/) { print "--interpreter is not a service option"; exit 1 }
 		opt_parse(OPT_TEXT)
 		p = 0
 		for (k = 1; k <= NP; k++) {
@@ -996,7 +997,7 @@ decl_fix()
 	local t n
 	t=$( cat )
 	if [ -z "$1" ]; then
-		for n in $( printf '%s\n' "$t" | grep -oE '((blob|pattern|seqovl_pattern|fallback)=|=[#%])ext_[A-Za-z0-9_]+' | sed 's/^[a-z_]*=//; s/^[#%]//' | sort -u ); do
+		for n in $( printf '%s\n' "$t" | grep -oE '((blob|pattern|seqovl_pattern|fallback)=|=(-#|[#%]))ext_[A-Za-z0-9_]+' | sed 's/^[a-z_]*=//; s/^-\{0,1\}[#%]//' | sort -u ); do
 			[ -f "$CATALOG_BLOBS/$n.bin" ] && continue
 			[ -f "$CATALOG_SNAPSHOT_BLOBS/$n.bin" ] || continue
 			mkdir -p "$CATALOG_BLOBS" && cp -f "$CATALOG_SNAPSHOT_BLOBS/$n.bin" "$CATALOG_BLOBS/"
@@ -1028,6 +1029,7 @@ decl_fix()
 						if (a[1] == "tls_client_hello_clone" && key == "blob") { made[v] = 1; continue }
 						if (a[1] ~ /^z2l_/ && key == "to") { made[v] = 1; continue }
 						if (key ~ /^(blob|pattern|seqovl_pattern|fallback)$/) x = v
+						else if (v ~ /^-#/) x = substr(v, 3)
 						else if (v ~ /^[#%]/) x = substr(v, 2)
 						else continue
 						if (x !~ /^[A-Za-z_][A-Za-z0-9_]*$/ || (x in used)) continue
@@ -1113,6 +1115,7 @@ strat_fix()
 						if (c) {
 							key = substr(a[j], 1, c - 1); v = substr(a[j], c + 1)
 							if (key ~ /^(blob|pattern|seqovl_pattern|fallback)$/ && (v in ren)) { use[v] = 1; v = ren[v] }
+							else if (v ~ /^-#/ && (substr(v, 3) in ren)) { use[substr(v, 3)] = 1; v = "-#" ren[substr(v, 3)] }
 							else if (v ~ /^[#%]/ && (substr(v, 2) in ren)) { use[substr(v, 2)] = 1; v = substr(v, 1, 1) ren[substr(v, 2)] }
 							a[j] = key "=" v
 						}

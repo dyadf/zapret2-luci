@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+[ -z "${IPKG_INSTROOT:-}" ] && [ "${IPKG_NO_SCRIPT:-}" != 1 ] || exit 0
+base=/www/luci-static/resources/view/zapret2
+[ "$(cat "$base/@MARKER@" 2>/dev/null)" = 192 ] || exit 0
+umask 077
+mode=@MODE@
+fail() { echo "$*" >&2; exit 1; }
+d=/etc/zapret2-luci
+backup=$(mktemp -d /tmp/zapret2-r192-@MODE@.XXXXXX)
+echo "Private backup (RAM, lost on reboot): $backup"
+(
+	cd /
+	set --
+	for f in etc/config/zapret2 etc/zapret2-luci opt/zapret2/config opt/zapret2/ipset; do
+		if [ -e "$f" ]; then set -- "$@" "$f"; fi
+	done
+	tar czf "$backup/settings.tar.gz" "$@"
+	tar tzf "$backup/settings.tar.gz" >/dev/null
+	for f in "$d"/tg.wkey "$d"/tg.worker "$d"/tg.epoch.* "$d"/tg.sites; do
+		if [ -f "$f" ]; then sha256sum "$f"; fi
+	done > "$backup/keys.sha256"
+)
+if { [ "$mode" != lite ] || [ -f "$base/build-tools.txt" ]; } && [ -s "$d/tg.worker" ]; then
+	[ -f "$d/tg.wkey" ] && [ "$(awk 'END{print NR}' "$d/tg.wkey")" = 1 ] &&
+		grep -Eq '^[A-Za-z0-9]{16,64}$' "$d/tg.wkey" || fail "Check the saved Worker key before upgrading"
+fi
+touch "$backup/pending"

@@ -50,7 +50,7 @@ tg_alive()
 	case "$p" in ''|*[!0-9]*) return 1 ;; esac
 	kill -0 "$p" 2>/dev/null && grep -q 'tgws.uc' /proc/$p/cmdline 2>/dev/null
 }
-tg_valid() { echo "$1" | grep -qE '^[a-z0-9]([a-z0-9-]{0,62}\.)+[a-z]{2,24}$'; }
+tg_valid() { [ "${#1}" -le 230 ] && [ "$(printf %s "$1" | tr -cd 'a-z0-9.-')" = "$1" ] && echo "$1" | grep -qE '^[a-z0-9]([a-z0-9-]{0,62}\.)+[a-z]{2,24}$'; }
 
 tg_wkey()
 {
@@ -64,30 +64,182 @@ tg_wkey()
 	echo "$k"
 }
 
+TG_TLS=/tmp/zapret2.d/tg.tls
+TG_PREF=/etc/zapret2-luci/tg.prefer
+TG_HIST=/tmp/zapret2.d/tg.history
+TG_MONTH=/tmp/zapret2.d/tg.month
+TG_SAVED=/etc/zapret2-luci/tg.usage
+TG_LIMIT=/etc/zapret2-luci/tg.limit
+
+# Counters are local estimates. Keep samples off flash and handle relay restarts.
+tg_sample()
+{
+	local month pid now saved
+	[ -s $TG_STAT ] || return 0
+	pid=$(cat $TG_PID 2>/dev/null) || return 0
+	month=$(date +%Y%m)
+	if [ ! -f "$TG_MONTH" ]; then
+		awk -v m="$month" '$1==m && $2 ~ /^[0-9]+$/ {print m,$2,0,0; exit}' "$TG_SAVED" 2>/dev/null > "$TG_MONTH" || :
+	fi
+	awk -v m="$month" -v pid="$pid" '
+	FILENAME == ARGV[1] {if ($1 == m) sum=$2; if ($3 == pid) prev=$4; next}
+	FNR==1 {delta=$6+$7-prev; if (delta<0) delta=$6+$7; printf "%s %.0f %s %.0f\n",m,sum+delta,pid,$6+$7}
+	' $TG_MONTH $TG_STAT > $TG_MONTH.new && [ -s $TG_MONTH.new ] && mv $TG_MONTH.new $TG_MONTH
+	# Only aggregate bytes and the checkpoint time go to flash, never peer names.
+	now=$(tg_now)
+	saved=$(awk '$3 ~ /^[0-9]+$/ {print $3; exit}' "$TG_SAVED" 2>/dev/null)
+	if [ "$now" -ge 1704067200 ] && { [ "$now" -lt "${saved:-0}" ] || [ $((now-${saved:-0})) -ge 21600 ]; }; then
+		(umask 077
+			awk -v now="$now" 'NF==4 {print $1,$2,now}' "$TG_MONTH" > "$TG_SAVED.new" &&
+			[ -s "$TG_SAVED.new" ] && mv "$TG_SAVED.new" "$TG_SAVED"
+		) || :
+	fi
+	awk 'NR==1 {t=$1; up=$6; down=$7} $1=="quality" && $13==1 {ms=$5; rate=$7} END {if(t) print t "|" up "|" down "|" ms+0 "|" rate+0}' $TG_STAT >> $TG_HIST
+	awk -F'|' -v now="$(tg_now)" '$1>now-86400 && $1<=now {bucket=int($1/60); if(last && bucket!=last) print row; last=bucket; row=$0} END {if(row) print row}' $TG_HIST | tail -n 1440 > $TG_HIST.new && mv $TG_HIST.new $TG_HIST
+}
+
+tg_resources()
+{
+	local pid name
+	for name in tg tg.tls; do
+		pid=$(cat "/tmp/zapret2.d/$name.pid" 2>/dev/null) || continue
+		case "$pid" in ''|*[!0-9]*) continue;; esac
+		[ -r "/proc/$pid/status" ] || continue
+		awk -v n="$name" '/^VmRSS:/ {mem=$2} FILENAME==ARGV[2] {print "resource|" n "|" mem+0 "|" $14+$15}' "/proc/$pid/status" "/proc/$pid/stat" 2>/dev/null
+	done
+}
+
+
+# Snapshot only pre-upgrade names. Never give a newly added host the shared key.
+TG_LEGACY=/etc/zapret2-luci/tg.r192
+tg_migrate()
+{
+	local h
+	[ -f "$TG_WKEY" ] && chmod 600 "$TG_WKEY"
+	[ ! -e "$TG_LEGACY" ] && [ -s "$TG_WKEY" ] && [ -s "$TG_WK" ] || return 0
+	(umask 077
+		tg_wk_hosts | while read -r h; do
+			[ -e "/etc/zapret2-luci/tg.epoch.$h" ] || echo "$h"
+		done > "$TG_LEGACY.$$" && mv "$TG_LEGACY.$$" "$TG_LEGACY")
+}
+
+tg_retire()
+{
+	[ -s "$TG_LEGACY" ] || return 0
+	awk -v h="$1" '$0!=h' "$TG_LEGACY" > "$TG_LEGACY.$$" && mv "$TG_LEGACY.$$" "$TG_LEGACY"
+}
+
+tg_connect_key()
+{
+	local h="$1" k ip
+	if [ -s "$TG_LEGACY" ] && grep -Fxq "$h" "$TG_LEGACY" && [ -z "$TG_FIXIP" ]; then
+		if [ -s "/etc/zapret2-luci/tg.epoch.$h" ]; then
+			k=$(tg_key_for "$h") || return 1
+			if ip=$(tg_wk_probe "$h" "$k"); then
+				tg_retire "$h"
+				echo "$k $ip"
+				return
+			fi
+		fi
+		k=$(cat "$TG_WKEY") || return 1
+		[ "$(printf %s "$k" | tr -cd 'A-Za-z0-9')" = "$k" ] && [ "${#k}" -ge 16 ] && [ "${#k}" -le 64 ] || return 1
+		# The old Worker requires a path. Keep it off argv and refuse redirects.
+		ip=$(printf 'url = "https://%s/%s"\n' "$h" "$k" | curl -q -fsS -m 6 -K - -w '\n%{remote_ip}' 2>/dev/null) || return 1
+		[ "$(echo "$ip" | head -n 1)" = ok ] || return 1
+		echo "!$k $(echo "$ip" | tail -n 1) $h"
+		return
+	fi
+	k=$(tg_key_for "$h") || return 1
+	ip=$(tg_recent_payload "$h") || ip=$(tg_wk_probe "$h" "$k") || return 1
+	echo "$k $ip"
+}
+
+tg_key_for()
+{
+	if [ "$TG_FIXIP" = 127.0.0.1 ]; then tg_wkey; return; fi
+	local file="/etc/zapret2-luci/tg.epoch.$1"
+	mkdir -p /etc/zapret2-luci
+	if [ ! -s "$file" ]; then
+		(umask 077; set -C; head -c 32 /dev/urandom | sha256sum | cut -d' ' -f1 > "$file") 2>/dev/null
+	fi
+	grep -Ex '[a-f0-9]{64}' "$file"
+}
+
+tg_tls_alive()
+{
+	local pid
+	pid=$(cat $TG_TLS.pid 2>/dev/null)
+	case "$pid" in ''|*[!0-9]*) return 1;; esac
+	grep -Fq "$TG_TLS.conf" /proc/$pid/cmdline 2>/dev/null
+}
+
+tg_tls_stop()
+{
+	if tg_tls_alive; then
+		kill "$(cat $TG_TLS.pid)" 2>/dev/null
+		sleep 1
+	fi
+	rm -f $TG_TLS.pid $TG_TLS.conf
+}
+
+tg_tls_start()
+{
+	local h ip key hh
+	[ "$TG_FIXIP" = 127.0.0.1 ] && return 0
+	command -v stunnel >/dev/null || return 1
+	{
+		printf 'pid = %s.pid\nclient = yes\nverifyChain = yes\nCAfile = /etc/ssl/certs/ca-certificates.crt\nTIMEOUTclose = 0\n' "$TG_TLS"
+		while read -r h ip key hh; do
+			printf '[%s]\naccept = %s:18843\nconnect = %s:443\nsni = %s\ncheckHost = %s\ndelay = yes\n' "$h" "$ip" "$h" "$h" "$h"
+		done < $TG_WKRUN
+	} > $TG_TLS.new
+	if tg_tls_alive && [ "$(cat $TG_TLS.new)" = "$(cat $TG_TLS.conf)" ]; then rm -f $TG_TLS.new; return 0; fi
+	tg_tls_stop
+	mv $TG_TLS.new $TG_TLS.conf
+	stunnel $TG_TLS.conf >/dev/null 2>&1 || return 1
+	sleep 1
+	tg_tls_alive
+}
+
 tg_wk_probe()
 {
-	local out body ip hh
-	for hh in "$1." "$1"; do
-		out=$( curl -4 -s -m 6 ${TG_FIXIP:+--resolve "$1:$TG_UPORT:$TG_FIXIP"} -H "Host: $hh" -w '\n%{remote_ip}' "http://$1:$TG_UPORT/$2" 2>/dev/null )
+	local out body ip hh url
+	[ -n "$2" ] || return 1
+	url=https://$1/relay
+	[ "$TG_FIXIP" = 127.0.0.1 ] && url=http://127.0.0.1:$TG_UPORT/relay
+	for hh in "$1" "$1."; do
+		out=$( printf 'Authorization: Bearer %s\n' "$2" | curl -q -s -m 6 -H @- -H "Host: $hh" -w '\n%{remote_ip}' "$url" 2>/dev/null ) || continue
 		body=$( echo "$out" | head -n 1 ); ip=$( echo "$out" | tail -n 1 )
-		[ "$body" = ok ] && tg_ip "$ip" && { echo "$ip $hh"; return 0; }
+		[ "$body" = ok ] && [ -n "$ip" ] && { echo "$ip $hh"; return 0; }
 	done
 	return 1
 }
 
 tg_wk_hosts() { [ -s $TG_WK ] && tr ', ' '\n\n' < $TG_WK | grep -v '^$' | head -n 16 | while read -r h; do tg_valid "$h" && echo "$h"; done; }
 
+# An active, recently delivering relay needs no separate HTTPS poll.
+tg_recent_payload()
+{
+	[ "$TG_FIXIP" != 127.0.0.1 ] && [ -s "$TG_WKRUN" ] && [ -s "$TG_STAT" ] && tg_alive || return 1
+	awk -v host="$1" -v now="$(tg_now)" 'NR==1 {fresh=now-$1>=0 && now-$1<30}
+	$1=="quality" && $2==host && $12==1 && $14>0 && now>=$14 && now-$14<90 {live=1}
+	END {exit !(fresh && live)}' "$TG_STAT" || return 1
+	awk -v h="$1" '$1==h {print $2, $4; found=1} END {exit !found}' "$TG_WKRUN"
+}
+
 tg_wk_run()
 {
-	local h ip k new=/tmp/zapret2.d/tg.wk.new
-	k=$( tg_wkey )
+	local h ip k n=0 new=/tmp/zapret2.d/tg.wk.new
 	( umask 077; : > $new )
 	for h in $( tg_wk_hosts ); do
-		ip=$( tg_wk_probe "$h" "$k" ) || ip=$( tg_wk_probe "$h" "$k" ) || continue
+		ip=$(tg_connect_key "$h") || continue
+		n=$((n+1))
+		k=${ip%% *}; ip=${ip#* }
+		[ "$TG_FIXIP" = 127.0.0.1 ] || ip="127.77.0.$n ${ip#* }"
 		echo "$h ${ip% *} $k ${ip#* }" >> $new
 	done
 	if [ ! -s $new ]; then rm -f $new $TG_WKRUN; return 1; fi
-	if [ -s $TG_WKRUN ] && [ "$( cut -d' ' -f1,3,4 $TG_WKRUN )" = "$( cut -d' ' -f1,3,4 $new )" ]; then rm -f $new; return 0; fi
+	if [ -s $TG_WKRUN ] && [ "$(cat $TG_WKRUN)" = "$(cat $new)" ]; then rm -f $new; return 0; fi
 	mv -f $new $TG_WKRUN
 }
 
@@ -324,7 +476,7 @@ $( [ $ex = 1 ] && printf '\t\tchain luci_tgtp {\n\t\t\ttype filter hook prerouti
 
 tg_stop()
 {
-	if tg_alive; then kill "$( cat $TG_PID )" 2>/dev/null; fi
+	if tg_alive; then tg_sample; kill "$( cat $TG_PID )" 2>/dev/null; fi
 	rm -f $TG_PID $TG_ARGS $TG_STAT $TG_POOL
 }
 
@@ -332,7 +484,16 @@ tg_start()
 {
 	local args="$TG_LISTEN X18488 Lf=$TG_LEARNED P=$TG_UPORT" d ip
 	[ -n "$TG_STALL_MS" ] && args="$args S=$TG_STALL_MS"
-	if [ -s $TG_WK ] && tg_wk_run; then args="$args Wf=$TG_WKRUN"; fi
+	if [ -s $TG_WK ] && tg_wk_run && tg_tls_start; then
+		args="$args Wf=$TG_WKRUN R=$(cut -d' ' -f1,2,4 $TG_WKRUN | md5sum | cut -c1-12)"
+		[ "$TG_FIXIP" = 127.0.0.1 ] || args="$args TLS"
+		d=$(cat $TG_PREF 2>/dev/null)
+		tg_valid "$d" && args="$args Prefer=$d"
+	else
+		tg_tls_stop
+		rm -f $TG_WKRUN
+		[ -s $TG_UP ] || return 1
+	fi
 	while read -r d ip; do [ -n "$ip" ] && args="$args D=$d@$ip"; done < $TG_UP
 	if tg_alive && [ "$( sed 's/@[0-9.,]*//g' $TG_ARGS 2>/dev/null )" = "$( echo "$args" | sed 's/@[0-9.,]*//g' )" ]; then return 0; fi
 	tg_stop
@@ -372,7 +533,7 @@ tg_off_now()
 {
 	local was=0
 	tg_nft_ok && was=1
-	tg_nft_down; tg_stop; rm -f $TG_WKRUN
+	tg_nft_down; tg_stop; tg_tls_stop; rm -f $TG_WKRUN
 	tg_sites_apply
 	[ $was = 1 ] && zap_log "Telegram: the relay through Cloudflare is stopped"
 	return 0
@@ -393,7 +554,7 @@ tg_apply()
 				: > $TG_UP
 			elif [ ! -s $TG_UP ]; then
 				tg_nft_ok && zap_log "Telegram: no Cloudflare domain answers, the relay is stopped until one does"
-				tg_nft_down; tg_stop; rmdir $TG_LOCK 2>/dev/null
+				tg_nft_down; tg_stop; tg_tls_stop; rmdir $TG_LOCK 2>/dev/null
 				echo "no domain answers"; return 1
 			else
 				touch $TG_UP
@@ -412,7 +573,7 @@ tg_apply()
 			: > /tmp/zapret2.d/tg.noexact
 		fi
 		if ! tg_nft_ok && ! tg_nft_up 2>/tmp/zapret2.d/tg.err; then
-			tg_stop; rmdir $TG_LOCK 2>/dev/null
+			tg_stop; tg_tls_stop; rmdir $TG_LOCK 2>/dev/null
 			zap_log "Telegram: the firewall table was not accepted: $( head -n 1 /tmp/zapret2.d/tg.err )"
 			echo "nft error"; return 1
 		fi
@@ -439,12 +600,18 @@ tg_status()
 	fi
 	echo "own|$( tg_own | tr '\n' ',' | sed 's/,$//' )"
 	echo "mode|$( nft list chain inet $TG_T luci_tgtp >/dev/null 2>&1 && echo exact || echo ports )"
-	for s in $( tg_wk_hosts ); do echo "worker|$s|$( grep -q "^$s " $TG_WKRUN 2>/dev/null && echo ok || echo down )"; done
+	tg_resources
+	usage=$TG_MONTH; [ -s "$usage" ] || usage=$TG_SAVED
+	echo "month|$(awk -v m="$(date +%Y%m)" '$1==m {print $2}' "$usage" 2>/dev/null)|$(cat $TG_LIMIT 2>/dev/null)"
+	echo "prefer|$(cat $TG_PREF 2>/dev/null)"
+	[ ! -s "$TG_LEGACY" ] || echo "legacy|yes"
+	command -v stunnel >/dev/null || echo "tls|missing"
+	for s in $( tg_wk_hosts ); do echo "worker|$s|$( cut -d" " -f1 $TG_WKRUN 2>/dev/null | grep -Fxq "$s" && echo ok || echo down )"; done
 	s=$( sed -n '1s/^#//p' $TG_LIST 2>/dev/null )
 	echo "list|$( awk '!/^#/ { n++ } END { print n + 0 }' $TG_LIST 2>/dev/null )|$s"
 	[ -s $TG_UP ] && awk '{ print "up|" $1 "|" $2 }' $TG_UP
 	if [ -s $TG_STAT ]; then
-		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%s|%s|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 } $1 == "why" || $1 == "hs" || $1 == "tr" || $1 == "raw" || $1 == "pl" || $1 == "cl" || $1 == "wkcl" || $1 == "big" { gsub(/ /, "|"); print }' $TG_STAT
+		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%s|%s|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 } $1 == "why" || $1 == "hs" || $1 == "tr" || $1 == "raw" || $1 == "pl" || $1 == "cl" || $1 == "quality" || $1 == "change" || $1 == "wkcl" || $1 == "big" { gsub(/ /, "|"); print }' $TG_STAT
 	fi
 	[ -s $TG_SITES ] && sed 's/^/site|/' $TG_SITES
 	[ -s $TG_AUTO ] && sed 's/^/autosite|/' $TG_AUTO
@@ -488,40 +655,106 @@ case "$1" in
 		[ -f $TG_ON ] || { tg_nft_ok || tg_alive || exit 0; }
 		tg_apply; rc=$?
 		tg_learn
+		tg_sample
 		exit $rc
 		;;
 	upgraded)
+		tg_migrate || exit 1
 		tg_alive && tg_stop
 		tg_calls_gone
 		tg_nft_down
 		[ -f $TG_ON ] && tg_apply
 		exit 0
 		;;
+	serverkey)
+		tg_valid "$2" || exit 1
+		tg_key_for "$2"
+		;;
 	workercode)
 		[ -f $TG_WKJS ] || exit 1
-		sed "s/__KEY__/$( tg_wkey )/" $TG_WKJS
+		if [ "$TG_FIXIP" = 127.0.0.1 ]; then k=$(tg_wkey)
+		else tg_valid "$2" || exit 1; k=$(tg_key_for "$2") || exit 1; fi
+		list=$( { printf '%s\n' $TG_WEB; tg_site_list; } | sort -u | tr '\n' ',' | sed 's/,$//' )
+		sed "s/__KEY__/$k/;s/__DOMAINS__/$list/" $TG_WKJS
+		;;
+	prefer)
+		if [ "$2" = - ]; then rm -f $TG_PREF
+		else tg_wk_hosts | grep -Fxq "$2" || exit 1; echo "$2" > $TG_PREF; fi
+		if [ -f $TG_ON ]; then tg_apply; fi
+		;;
+	rotate)
+		tg_valid "$2" || exit 1
+		mkdir -p /etc/zapret2-luci
+		tg_retire "$2" || exit 1
+		rm -f "/etc/zapret2-luci/tg.epoch.$2"
+		tg_key_for "$2" >/dev/null || exit 1
+		rm -f $TG_WKRUN
+		tg_stop
+		if [ -f $TG_ON ]; then tg_apply; fi
+		;;
+	limit)
+		echo "$2" | grep -Eq '^[0-9]{1,6}$' || exit 1
+		mkdir -p /etc/zapret2-luci
+		echo "$2" > $TG_LIMIT
+		;;
+	compare)
+		# A single binary frame followed by a close frame, with no upstream connection.
+		n=0
+		for h in $(tg_wk_hosts); do
+			(
+			k=$(tg_key_for "$h") || exit 0
+			nonce=$(head -c 32 /dev/urandom | sha256sum | cut -c1-21)A==
+			printf 'Authorization: Bearer %s\n' "$k" | curl -q -s --http1.1 -m 5 -H @- \
+				-H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' \
+				-H "Sec-WebSocket-Key: $nonce" -o /dev/null \
+				-w "$h|%{http_code}|%{time_namelookup}|%{time_connect}|%{time_appconnect}|%{time_starttransfer}|%{size_download}|%{time_total}\n" \
+				"https://$h/relay?probe=1" || :
+			) &
+			n=$((n+1))
+			[ $((n%4)) -ne 0 ] || wait
+		done
+		wait
+		;;
+	history)
+		awk -F'|' -v now="$(tg_now)" '$1>now-86400 && $1<=now' $TG_HIST 2>/dev/null || :
 		;;
 	workerkey)
-		echo "$2" | grep -qE '^[A-Za-z0-9]{16,64}$' || { echo "ERROR: bad key"; exit 1; }
+		[ "$TG_FIXIP" = 127.0.0.1 ] && echo "$2" | grep -qE '^[A-Za-z0-9]{16,64}$' || { echo "ERROR: bad key"; exit 1; }
 		mkdir -p /etc/zapret2-luci; ( umask 077; echo "$2" > $TG_WKEY )
 		rm -f $TG_WKRUN
 		;;
 	worker)
+		previous=$(cat $TG_WK 2>/dev/null)
 		if [ "$2" = "-" ] || [ -z "$2" ]; then
 			rm -f $TG_WK $TG_WKRUN
 		else
-			good=; bad=
+			if [ "$TG_FIXIP" != 127.0.0.1 ] && ! command -v stunnel >/dev/null; then echo "ERROR: install stunnel and ca-bundle"; exit 1; fi
+			good=; bad=; count=0
 			for a in $( echo "$2" | tr 'A-Z,;' 'a-z  ' ); do
 				h=$( echo "$a" | sed 's|^[a-z]*://||; s|[/?#].*$||; s|:.*$||' )
 				tg_valid "$h" || { echo "ERROR: bad address: $a"; exit 1; }
-				if tg_wk_probe "$h" "$( tg_wkey )" >/dev/null; then good="$good $h"; else bad="$bad $h"; fi
+				case "$good " in *" $h "*) continue;; esac
+				count=$((count+1))
+				[ "$count" -le 16 ] || { echo "ERROR: maximum 16 servers"; exit 1; }
+				if tg_connect_key "$h" >/dev/null; then good="$good $h"; else bad="$bad $h"; fi
 			done
 			[ -z "$bad" ] || { echo "ERROR: does not answer to the key of this router:$bad (deploy the code of the page as it is)"; exit 1; }
 			[ -n "$good" ] || { echo "ERROR: no address"; exit 1; }
 			mkdir -p /etc/zapret2-luci; echo $good | tr ' ' '\n' | head -n 16 > $TG_WK
 		fi
 		rm -f $TG_WKRUN
-		if [ -f $TG_ON ]; then tg_stop; tg_apply; fi
+		if [ -f $TG_ON ]; then
+			tg_stop
+			if ! tg_apply || { [ -s $TG_WK ] && [ ! -s $TG_WKRUN ]; }; then
+				if [ -n "$previous" ]; then echo "$previous" > $TG_WK; else rm -f $TG_WK; fi
+				tg_stop; tg_apply >/dev/null
+				echo "ERROR: restored previous server list"
+				exit 1
+			fi
+		fi
+		for h in $previous; do
+			tg_wk_hosts | grep -Fxq "$h" || tg_retire "$h"
+		done
 		;;
 	sites)
 		if [ "$2" = "-" ] || [ -z "$2" ]; then
@@ -562,9 +795,9 @@ case "$1" in
 		[ -f $TG_ON ] && tg_apply
 		;;
 	clean)
-		tg_nft_down; tg_stop; tg_calls_gone
+		tg_nft_down; tg_stop; tg_tls_stop; tg_calls_gone
 		for d in $( tg_dirs ); do [ -f "$d/$TG_SDROP" ] && { rm -f "$d/$TG_SDROP"; tg_dns_restart; }; done
-		rm -f $TG_UP $TG_CHK /tmp/zapret2.d/tg.err; rmdir $TG_LOCK 2>/dev/null
+		rm -f $TG_UP $TG_CHK $TG_WKRUN $TG_HIST $TG_MONTH /tmp/zapret2.d/tg.err; rmdir $TG_LOCK 2>/dev/null
 		;;
 	*)
 		echo "usage: tg.sh status|on|off|domain <name[,name]|->|worker <address[,address]|->|workercode|sites <name[,name]|->|check|relearn|tick"
