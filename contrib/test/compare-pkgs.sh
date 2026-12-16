@@ -4,7 +4,7 @@ APK=${APK:-$(find "${WORK_DIR:-/root/sdk}" -path '*/staging_dir/host/bin/apk' -t
 DIST_DIR=${DIST_DIR:-dist}
 DIST="$PWD/$DIST_DIR"
 [ -x "$APK" ] || { echo "no apk tool of the SDK ($APK)"; exit 1; }
-T=$(mktemp -d /root/pkgcmp.XXXXXX)
+T=$(mktemp -d "${TMPDIR:-/tmp}/pkgcmp.XXXXXX")
 trap 'rm -rf "$T"' EXIT
 fail=0
 bad() { echo "  [FAIL] $*"; fail=$((fail + 1)); }
