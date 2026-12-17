@@ -4,6 +4,7 @@
 'require baseclass';
 'require view.zapret2.tools as tools';
 'require view.zapret2.pins as pins';
+'require view.zapret2.encrypted_dns as encryptedDNS';
 
 const btn_style_action   = tools.BTN.action;
 const btn_style_positive = tools.BTN.positive;
@@ -178,6 +179,7 @@ return baseclass.extend({
                 [ this.btn_health, this.btn_sites, this.btn_dns, this.btn_tcp, this.btn_yt, this.btn_wnow ].forEach(b => b.disabled = busy);
                 this.healthBox.querySelectorAll('button').forEach(b => b.disabled = busy);
                 if (this.btn_export) this.btn_export.disabled = busy;
+                if (this.btn_dns_settings) this.btn_dns_settings.disabled = busy;
             },
 
             getDomains: function(el)
@@ -201,7 +203,7 @@ return baseclass.extend({
                     let lv = LEVEL[f[0]] || LEVEL.info;
                     let text = HEALTH[f[1]] ? HEALTH[f[1]](f.slice(3)) : f.slice(1).join(' ');
                     let fix = FIXES[f[2]] ? E('button', {
-                        'class': btn_style_positive, 'style': 'margin-left: 0.6em;',
+                        'class': f[2] == 'dns-encrypted' ? btn_style_neutral : btn_style_positive, 'style': 'margin-left: 0.6em;',
                         'click': ui.createHandlerFn(this, () => this.fix(f[2])),
                     }, FIXES[f[2]]()) : '';
                     return E('div', { 'style': 'display: flex; align-items: flex-start; gap: 0.6em; padding: 0.35em 0;' }, [
@@ -254,6 +256,7 @@ return baseclass.extend({
 
             fix: function(id)
             {
+                if (id == 'dns-encrypted') return encryptedDNS.open(() => this.run('health'));
                 return this.run('fix', [ id ]);
             },
 
@@ -480,6 +483,7 @@ return baseclass.extend({
                 this.btn_health = btn(btn_style_positive, _('Health check'), DESCR.health, 'health');
                 this.btn_sites = btn(btn_style_action, _('Sites check'), DESCR.sites, 'sites');
                 this.btn_dns = btn(btn_style_action, _('DNS check'), DESCR.dns, 'dns');
+                this.btn_dns_settings = E('button', { 'class': btn_style_neutral, 'click': () => encryptedDNS.open() }, _('Encrypted DNS'));
                 this.btn_tcp = btn(btn_style_action, _('TCP 16-20 check'), DESCR.tcp, 'tcp1620');
                 this.btn_yt = btn(btn_style_action, _('YouTube check'), DESCR.yt, 'youtube');
                 this.btn_export = E('button', { 'class': btn_style_neutral }, _('Export anonymous report'));
@@ -533,7 +537,7 @@ return baseclass.extend({
                     E('div', { 'class': 'cbi-section fade-in' }, [
                         E('h3', { }, _('Checks')),
                         field(_('Domains'), _('Comma separated. Used by "Sites check" and "DNS check".'), [ this.domainInput ]),
-                        field('', null, [ tools.btnRow(this.btn_health, this.btn_sites, this.btn_dns, this.btn_tcp, this.btn_yt, this.btn_export),
+                        field('', null, [ tools.btnRow(this.btn_health, this.btn_sites, this.btn_dns, this.btn_tcp, this.btn_yt, this.btn_export, this.btn_dns_settings),
                             this.fold('checks', false, _('What each check does'), E('div', { 'class': 'cbi-section-descr' }, [
                                 E('b', _('Health check')), ': ', DESCR.health, E('br'),
                                 E('b', _('Sites check')), ': ', DESCR.sites, E('br'),

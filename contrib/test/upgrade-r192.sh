@@ -114,13 +114,37 @@ if [ "$mode" != lite ]; then
 			esac
 			printf "ok\n192.0.2.1\n"
 		}
-		test "$(tg_connect_key new.test)" = "$(cat tg.routerkey) 192.0.2.1"
+		test "$(tg_connect_key new.test)" = "$(cat tg.routerkey) 192.0.2.1 new.test"
 		! tg_connect_key one.test
 		touch /tmp/ready
-		test "$(tg_connect_key one.test)" = "$(cat tg.routerkey) 192.0.2.1"
+		test "$(tg_connect_key one.test)" = "$(cat tg.routerkey) 192.0.2.1 one.test"
 		test "$(cat tg.r192)" = two.test
 		test "$(tg_connect_key two.test)" = "!$(cat tg.wkey) 192.0.2.1 two.test"
 		test "$(tg_key_for one.test)" = "$(tg_key_for two.test)"
+		TG_WKRUN=/tmp/mock-workers
+		TG_WK=$TG_WKRUN
+		TG_ARGS=/tmp/mock-args
+		TG_UP=/dev/null
+		TG_PREF=/dev/null
+		TG_POOL=/tmp/mock-pool
+		tg_wk_run() { :; }
+		tg_tls_start() { :; }
+		tg_alive() { test -s "$TG_ARGS"; }
+		tg_stop() { echo restart >> /tmp/restarts; }
+		tg_nft_down() { :; }
+		sleep() { :; }
+		mkdir -p /tmp/mock-bin
+		printf "#!/bin/sh\nexit 0\n" > /tmp/mock-bin/start-stop-daemon
+		chmod +x /tmp/mock-bin/start-stop-daemon
+		PATH=/tmp/mock-bin:$PATH
+		echo "one.test 127.77.0.1 oldkey one.test" > "$TG_WKRUN"
+		tg_start
+		tg_start
+		test "$(wc -l < /tmp/restarts)" -eq 1
+		echo "one.test 127.77.0.1 newkey one.test" > "$TG_WKRUN"
+		tg_start
+		test "$(wc -l < /tmp/restarts)" -eq 2
+		! grep -q newkey "$TG_ARGS"
 		echo "Shared router key and r192 transition PASS"
 	' "$t"
 	sh -e -c '
@@ -160,7 +184,8 @@ if [ "$mode" != lite ]; then
 	test ! -s tg.r192
 	$t upgraded
 	test ! -s tg.r192
-	test "$(cat tg.wkey)" = testOnly192key1234567890
+	test ! -e tg.wkey
+	test "$(cat tg.routerkey)" = "$router"
 fi
 echo 'Upgrade PASS'
 SH

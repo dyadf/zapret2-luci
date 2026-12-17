@@ -7,11 +7,81 @@ say() { printf '%s\n' "$*"; }
 fail() { say "ERROR: $*"; exit 1; }
 LOG=/tmp/zapret2.d/encrypted-dns.log
 PID=/tmp/zapret2.d/encrypted-dns.pid
+LOCK=/tmp/zapret2.d/encrypted-dns.lock
+JOB=/tmp/zapret2.d/encrypted-dns.servers
 SERVER_LIST=/usr/share/zapret2-luci/dns-resolvers.tsv
 BACKUP=/tmp/zapret2.d/encrypted-dns-backup
 DNS_TEST_DOMAINS="example.com youtube.com discord.com t.me"
 
-busy() { [ -f "$PID" ] && kill -0 "$(cat "$PID" 2>/dev/null)" 2>/dev/null; }
+. "$EXE_DIR/dns-monitor.sh"
+
+busy()
+{
+	local pid
+	[ ! -f "$LOG.rc" ] && [ -f "$PID" ] || return 1
+	read -r pid < "$PID" || return 1
+	case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+	[ -r "/proc/$pid/cmdline" ] && tr '\000' '\n' < "/proc/$pid/cmdline" | grep -Fxq "$EXE_DIR/encrypted-dns.sh"
+}
+is_gl() { [ -f /etc/glversion ] || [ -f /etc/config/glconfig ] || [ -d /usr/share/glinet ] || ls /etc/init.d/gl_* >/dev/null 2>&1; }
+
+ipv4()
+{
+	printf '%s\n' "$1" | awk -F. '
+		NF != 4 {exit 1}
+		{for (i = 1; i <= 4; i++) if ($i !~ /^[0-9]+$/ || length($i) > 3 || ($i ~ /^0./) || $i+0 > 255) exit 1}'
+}
+
+valid_host()
+{
+	case "$1" in *[!0-9.]*)
+		printf '%s\n' "$1" | awk -F. 'length($0)>253 {exit 1}
+			{for (i=1; i<=NF; i++) if (length($i)>63 || $i !~ /^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$/) exit 1}'
+		;; *) ipv4 "$1" ;; esac
+}
+
+# Emit one data row, never a shell command. The fourth column is the dial IP;
+# the optional sixth column names a port-53 resolver for https-dns-proxy -b.
+manual_row()
+{
+	local proto name endpoint ip rest authority host port path
+	proto=$1; name=$2; endpoint=$3; ip=${4:-}
+	[ -n "$name" ] && [ "${#name}" -le 64 ] || fail "enter a server name (up to 64 characters)"
+	case "$name" in *'|'*|*[[:cntrl:]]*) fail "invalid server name" ;; esac
+	[ -n "$endpoint" ] && [ "${#endpoint}" -le 2048 ] || fail "enter a server address"
+	case "$endpoint" in *[![:graph:]]*|*'|'*|*'#'*|*'\'*|*'{'*|*'}'*|*'['*|*']'*) fail "invalid server address" ;; esac
+	case "$ip" in *[!0-9a-fA-F.:]*) fail "invalid IP address" ;; esac
+	[ -z "$ip" ] || valid_ip "$ip" || fail "invalid IP address"
+	case "$proto" in
+		doh)
+			case "$endpoint" in https://*) rest=${endpoint#https://} ;; *) fail "enter an https:// DNS URL" ;; esac
+			authority=${rest%%[/?]*}
+			path=${rest#"$authority"}
+			case "$path" in /*) ;; *) path=/$path ;; esac
+			printf '%s\n' "$path" | awk '{gsub(/%[0-9a-fA-F][0-9a-fA-F]/,""); if (index($0,"%") || $0 ~ /["<>^`]/) exit 1}' ||
+				fail "invalid URL path or percent encoding"
+			;;
+		dot)
+			[ -n "$ip" ] || fail "enter the IP address of the TLS server"
+			authority=${endpoint#tls://}
+			path=
+			;;
+		*) fail "choose doh or dot" ;;
+	esac
+	host=${authority%%:*}
+	valid_host "$host" || fail "invalid server hostname"
+	case "$authority" in
+		*:*) port=${authority#*:}
+			case "$port" in ''|0*|*[!0-9]*) fail "invalid server port" ;; esac
+			[ "${#port}" -le 5 ] && [ "$port" -le 65535 ] || fail "invalid server port"
+			;;
+	esac
+	if [ "$proto" = doh ]; then
+		printf 'doh|%s|%s||%s|%s\n' "$name" "$authority" "$path" "$ip"
+	else
+		printf 'dot|%s|%s|%s|\n' "$name" "$authority" "$ip"
+	fi
+}
 
 installed()
 {
@@ -31,69 +101,87 @@ install_packages()
 		opkg update >/dev/null 2>&1 || :
 		opkg install "$@"
 	else
-		fail "no supported OpenWrt package manager found"
+		say "No supported OpenWrt package manager found."
+		return 1
 	fi
 }
 
 probe_doh()
 {
-	local host ip url query answer metadata size
-	host=$1; ip=$2; url=$3
-	query=/tmp/zapret2.d/doh-query.$$
-	answer=/tmp/zapret2.d/doh-answer.$$
+	local authority host port ip url bootstrap query answer metadata
+	authority=$1; ip=$2; url=$3; bootstrap=${4:-}
+	host=${authority%%:*}; port=${authority#*:}; [ "$port" != "$authority" ] || port=443
+	if [ -z "$ip" ] && [ -n "$bootstrap" ]; then
+		if ipv4 "$host"; then ip=$host
+		else
+			ip=$(nslookup -type=A -timeout=3 "$host" "$bootstrap" 2>/dev/null | awk '
+				/^Name:/ {answer=1}
+				answer && /^Address/ {v=$NF; if (v ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/) {print v; exit}}')
+			valid_ip "$ip" || return 1
+		fi
+	fi
+	set --
+	case "$ip" in *:*) ip="[$ip]" ;; esac
+	[ -z "$ip" ] || set -- --resolve "$host:$port:$ip"
+	query=$(mktemp "$TMP.query.XXXXXX") || return 1
+	answer=$query.answer
 	mkdir -p /tmp/zapret2.d || return 1
-	printf '\000\001\001\000\000\001\000\000\000\000\000\000\007example\003com\000\000\001\000\001' > "$query" || return 1
-	metadata=$(curl -fsS --max-time 7 --resolve "$host:443:$ip" \
+	dns_query > "$query" || return 1
+	metadata=$(curl -q -gfsS --max-filesize 65535 --max-time 7 "$@" \
 		-H 'accept: application/dns-message' -H 'content-type: application/dns-message' \
-		--data-binary "@$query" "https://$host$url" -o "$answer" \
+		--data-binary "@$query" "https://$authority$url" -o "$answer" \
 		-w '%{http_code}|%{content_type}' 2>/dev/null) || {
 		rm -f "$query" "$answer"
 		return 1
 	}
-	size=$(wc -c < "$answer" 2>/dev/null)
+	local rc=1
+	case "$metadata" in '200|application/dns-message'|'200|application/dns-message;'*)
+		valid_answer "$answer" && rc=0 ;;
+	esac
 	rm -f "$query" "$answer"
-	[ "$metadata" = '200|application/dns-message' ] && [ "${size:-0}" -gt 12 ]
-}
-
-probe_dot()
-{
-	local host ip elapsed
-	host=$1; ip=$2
-	elapsed=$(curl -sS -o /dev/null --max-time 6 --connect-to "$host:853:$ip:853" \
-		-w '%{time_appconnect}' "https://$host:853/" 2>/dev/null)
-	awk -v t="$elapsed" 'BEGIN { sub(",", ".", t); exit !(t + 0 > 0) }'
+	return "$rc"
 }
 
 configure_doh()
 {
-	local name host ip path section stale
+	local name host ip path section bootstrap_dns alternate
 	name=$1; host=$2; ip=$3; path=$4
 	[ -f /etc/config/https-dns-proxy ] || : > /etc/config/https-dns-proxy || return 1
 	uci -q get https-dns-proxy.config >/dev/null 2>&1 || uci set https-dns-proxy.config=main || return 1
-	uci -q del_list 'dhcp.@dnsmasq[0].server=127.0.0.1#5453' || :
-	for stale in $(uci -q get 'dhcp.@dnsmasq[0].doh_server' 2>/dev/null); do
-		uci -q del_list "dhcp.@dnsmasq[0].server=$stale" || :
-	done
-	uci -q delete 'dhcp.@dnsmasq[0].doh_server' || :
-	uci set https-dns-proxy.config.force_dns='1' || return 1
-	uci set https-dns-proxy.config.dnsmasq_config_update='*' || return 1
+	uci set https-dns-proxy.config.force_dns='0' || return 1
+	uci set https-dns-proxy.config.dnsmasq_config_update='-' || return 1
 	while uci -q get 'https-dns-proxy.@https-dns-proxy[0]' >/dev/null 2>&1; do
 		uci delete 'https-dns-proxy.@https-dns-proxy[0]' || return 1
 	done
 	section=$(uci add https-dns-proxy https-dns-proxy) || return 1
-	uci set "https-dns-proxy.$section.bootstrap_dns=$ip" || return 1
+	if [ -n "$ip" ]; then
+		# https-dns-proxy/c-ares exits during startup with only one bootstrap
+		# resolver. Keep the selected address first and add a distinct fallback.
+		case "$ip" in
+			1.1.1.1) alternate=1.0.0.1 ;;
+			1.0.0.1) alternate=1.1.1.1 ;;
+			8.8.8.8) alternate=8.8.4.4 ;;
+			8.8.4.4) alternate=8.8.8.8 ;;
+			*) alternate=1.1.1.1 ;;
+		esac
+		bootstrap_dns=$ip,$alternate
+		uci set "https-dns-proxy.$section.bootstrap_dns=$bootstrap_dns" || return 1
+	fi
 	uci set "https-dns-proxy.$section.resolver_url=https://$host$path" || return 1
 	uci set "https-dns-proxy.$section.listen_port=5053" || return 1
 	uci commit https-dns-proxy || return 1
-	/etc/init.d/https-dns-proxy restart
+	/etc/init.d/https-dns-proxy restart && route_dns 5053
 }
 
 configure_dot()
 {
-	local host ip
-	host=$1; ip=$2
+	local host ip port
+	host=${1%%:*}; port=${1#*:}; ip=$2
 	[ -f /etc/config/stubby ] || : > /etc/config/stubby || return 1
 	uci -q get stubby.global >/dev/null 2>&1 || uci set stubby.global=stubby || return 1
+	uci set stubby.global.manual='0' || return 1
+	uci -q delete stubby.global.dns_transport || :
+	uci add_list stubby.global.dns_transport='GETDNS_TRANSPORT_TLS' || return 1
 	uci set stubby.global.tls_authentication='1' || return 1
 	uci -q delete stubby.global.listen_address || :
 	uci add_list stubby.global.listen_address='127.0.0.1@5453' || return 1
@@ -104,16 +192,10 @@ configure_dot()
 	section=$(uci add stubby resolver) || return 1
 	uci set "stubby.$section.address=$ip" || return 1
 	uci set "stubby.$section.tls_auth_name=$host" || return 1
+	[ "$port" = "$1" ] || uci set "stubby.$section.tls_port=$port" || return 1
 	uci commit stubby || return 1
 	/etc/init.d/stubby restart || return 1
-	uci -q get 'dhcp.@dnsmasq[0]' >/dev/null || return 1
-	uci -q delete 'dhcp.@dnsmasq[0].server' || :
-	uci -q delete 'dhcp.@dnsmasq[0].doh_server' || :
-	uci -q delete 'dhcp.@dnsmasq[0].doh_backup_server' || :
-	uci -q delete 'dhcp.@dnsmasq[0].doh_backup_noresolv' || :
-	uci add_list 'dhcp.@dnsmasq[0].server=127.0.0.1#5453' || return 1
-	uci set 'dhcp.@dnsmasq[0].noresolv=1' || return 1
-	uci commit dhcp && /etc/init.d/dnsmasq restart
+	route_dns 5453
 }
 
 verify_dns()
@@ -122,7 +204,11 @@ verify_dns()
 	for domain in $DNS_TEST_DOMAINS; do
 		found=
 		for attempt in 1 2 3; do
-			answer=$(nslookup "$domain" 127.0.0.1 2>/dev/null)
+			if [ -n "${1:-}" ]; then
+				answer=$(nslookup "-port=$1" -timeout=3 "$domain" 127.0.0.1 2>/dev/null)
+			else
+				answer=$(nslookup "$domain" 127.0.0.1 2>/dev/null)
+			fi
 			if printf '%s\n' "$answer" | awk '
 			function ipv4(value) { return value ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ }
 			/^[[:space:]]*Name:/ { in_answer = 1; next }
@@ -147,7 +233,7 @@ save_state()
 	old=$BACKUP.old.$$
 	rm -rf "$dir" "$old" || return 1
 	mkdir -p "$dir" || return 1
-	for file in /etc/config/dhcp /etc/config/stubby /etc/config/https-dns-proxy /etc/zapret2-luci/encrypted-dns.active; do
+	for file in /etc/config/firewall /etc/config/dhcp /etc/config/stubby /etc/config/https-dns-proxy /etc/zapret2-luci/encrypted-dns.active; do
 		name=${file##*/}
 		if [ -f "$file" ]; then cp -p "$file" "$dir/$name" || return 1
 		else : > "$dir/$name.absent" || return 1; fi
@@ -178,145 +264,266 @@ save_state()
 	rm -rf "$old"
 }
 
-restore_state()
+restore_configs()
 {
-	local file name service
-	for file in /etc/config/dhcp /etc/config/stubby /etc/config/https-dns-proxy /etc/zapret2-luci/encrypted-dns.active; do
+	local file name
+	for file in /etc/config/firewall /etc/config/dhcp /etc/config/stubby /etc/config/https-dns-proxy /etc/zapret2-luci/encrypted-dns.active; do
 		name=${file##*/}
-		if [ -f "$BACKUP/$name.absent" ]; then rm -f "$file"
-		elif [ -f "$BACKUP/$name" ]; then cp -p "$BACKUP/$name" "$file"
+		if [ -f "$BACKUP/$name.absent" ]; then rm -f "$file" || return 1
+		else cp -p "$BACKUP/$name" "$file" || return 1
 		fi
 	done
+}
+
+restore_state()
+{
+	local service pkg
+	for pkg in dhcp stubby https-dns-proxy firewall; do uci -q revert "$pkg" || :; done
+	# https-dns-proxy edits dhcp on stop. Stop it before restoring any files.
+	for service in https-dns-proxy stubby; do
+		[ ! -x "/etc/init.d/$service" ] || "/etc/init.d/$service" stop >/dev/null 2>&1 || :
+	done
+	restore_configs || return 1
 	for service in https-dns-proxy stubby; do
 		[ -x "/etc/init.d/$service" ] || continue
 		if grep -q '^yes$' "$BACKUP/enabled.$service" 2>/dev/null; then
-			"/etc/init.d/$service" enable >/dev/null 2>&1
+			"/etc/init.d/$service" enable >/dev/null 2>&1 || return 1
 		else
-			"/etc/init.d/$service" disable >/dev/null 2>&1
+			"/etc/init.d/$service" disable >/dev/null 2>&1 || return 1
 		fi
 		if grep -q '^yes$' "$BACKUP/running.$service" 2>/dev/null; then
-			"/etc/init.d/$service" restart >/dev/null 2>&1
-		else
-			"/etc/init.d/$service" stop >/dev/null 2>&1
+			"/etc/init.d/$service" start >/dev/null 2>&1 || return 1
 		fi
 	done
+	# Its start may also rewrite dhcp. Restore the exact snapshot before reloading dnsmasq.
+	restore_configs || return 1
+	if [ -x /etc/init.d/firewall ]; then /etc/init.d/firewall reload >/dev/null 2>&1 || return 1; fi
 	[ -x /etc/init.d/dnsmasq ] && /etc/init.d/dnsmasq restart >/dev/null 2>&1
+}
+
+rollback_setup()
+{
+	# Merge DNS into the latest DHCP state if another client committed unrelated edits.
+	if [ -s "$BACKUP/dhcp" ] && [ -f /etc/config/dhcp ] && command -v uci >/dev/null &&
+		uci -q get "$DNSMASQ" >/dev/null && grep -q 'config.*dnsmasq' "$BACKUP/dhcp"; then
+		rm -rf "$TMP.uci"
+		mkdir -p "$TMP.uci/deltas" || return 1
+		[ ! -f "$TMP.exceptions" ] || cp "$TMP.exceptions" "$BACKUP/exceptions"
+		original_dhcp "$BACKUP" "$BACKUP" || return 1
+		rm -rf "$TMP.uci"
+	fi
+	restore_state
 }
 
 start_job()
 {
-	local action value command
-	action=$1; value=$2
+	local rows
+	rows=$1
+	is_gl && fail "use the GL.iNet encrypted DNS settings"
 	mkdir -p /tmp/zapret2.d || fail "cannot create the job directory"
-	rm -f "$LOG.rc"
-	: > "$LOG"
-	command="DNS_JOB=1 '$EXE_DIR/encrypted-dns.sh' _run '$action' '$value' >> '$LOG' 2>&1; rc=\$?; echo \$rc > '$LOG.rc'; rm -f '$PID'"
-	start-stop-daemon -S -b -m -p "$PID" -x /bin/sh -- -c "$command" || fail "cannot start the DNS setup"
+	umask 077
+	exec 9>"$LOCK" || fail "cannot open the setup lock"
+	flock -n 9 && ! busy || fail "an encrypted DNS setup is already running"
+	printf '%s\n' "$rows" > "$JOB" || fail "cannot write the DNS server selection"
+	printf '%s\n%s\n' "$MODE" "$OPTIONS" > "$TMP.request" || fail "cannot write job settings"
+	rm -f "$LOG.rc" "$PID"
+	: > "$LOG" || fail "cannot open the DNS setup log"
+	# start-stop-daemon writes the worker PID and detaches it from rpcd.
+	DNS_JOB=1 start-stop-daemon -S -b -m -p "$PID" -x /bin/sh -- "$EXE_DIR/encrypted-dns.sh" _run 9>&- ||
+		fail "cannot start the DNS setup"
+	# BusyBox's launcher can return before its detached child has written the PID.
+	# The worker keeps its PID until it obtains this lock for cleanup below.
+	local attempt
+	for attempt in 1 2 3 4 5; do busy && break; sleep 1; done
+	busy || fail "the DNS setup worker did not start"
+	exec 9>&-
 }
 
 setup()
 {
-	local wanted proto name host ip path service doh_state=untested dot_state=untested
-	wanted=$1
-	case "$wanted" in auto|doh|dot) ;; *) fail "usage: encrypted-dns.sh setup auto|doh|dot" ;; esac
-	[ -r "$SERVER_LIST" ] || fail "the packaged DNS server list is missing"
+	local proto name host ip path bootstrap service other port pkg dirty=0 selected
+	local doh_state=untested dot_state=untested
+	is_gl && fail "use the GL.iNet encrypted DNS settings"
+	clean_uci
+	if [ -d "$BACKUP" ]; then
+		restore_state || fail "could not restore interrupted DNS setup; backup at $BACKUP"
+	fi
+	if [ "$MODE" = auto ]; then benchmark || fail "no stable DNS servers"; fi
+	clean_uci
 	save_state || fail "could not save the existing DNS configuration"
-	while IFS='|' read -r proto name host ip path; do
-		case "$proto:$wanted" in
-			doh:dot|dot:doh) continue ;;
-			doh:auto|dot:auto|doh:doh|dot:dot) ;;
-			*) continue ;;
-		esac
+	remember || fail "cannot save original DNS settings"
+	while IFS='|' read -r proto name host ip path bootstrap; do
+		selected="$proto|$name|$host|$ip|$path|$bootstrap"
 		printf 'probe|%s|%s|%s\n' "$proto" "$name" "$host" >&2
 		case "$proto" in
 			doh)
 				[ "$doh_state" = failed ] && continue
-				probe_doh "$host" "$ip" "$path" || { say "$name did not answer a DoH DNS query."; continue; }
-				if [ "$doh_state" = untested ]; then
-					if install_packages https-dns-proxy; then
-						doh_state=ready
-					else
-						doh_state=failed
-						say "Could not install the DoH service; testing DoT servers."
-						restore_state
-						continue
-					fi
-				fi
-				if ! configure_doh "$name" "$host" "$ip" "$path"; then
-					say "Configuration failed for $name. Testing the next server."
-					restore_state
-					continue
-				fi
+				bootstrap=${bootstrap:-$ip}
+				probe_doh "$host" "$ip" "$path" "$bootstrap" || { say "$name did not answer a DoH DNS query."; continue; }
+				service=https-dns-proxy; other=stubby; port=5053
 				;;
 			dot)
 				[ "$dot_state" = failed ] && continue
-				probe_dot "$host" "$ip" || { say "$name did not complete a DoT TLS handshake."; continue; }
-				if [ "$dot_state" = untested ]; then
-					if install_packages stubby; then
-						dot_state=ready
-					else
-						dot_state=failed
-						say "Could not install the DoT service; testing the next server."
-						restore_state
-						continue
-					fi
-				fi
-				if ! configure_dot "$host" "$ip"; then
-					say "Configuration failed for $name. Testing the next server."
-					restore_state
-					continue
-				fi
+				service=stubby; other=https-dns-proxy; port=5453
 				;;
+			plain) service=plain; port= ;;
 			*) continue ;;
 		esac
-		sleep 2
-		if verify_dns; then
-			service=https-dns-proxy
-			[ "$proto" = dot ] && service=stubby
-			if /etc/init.d/"$service" enable && mkdir -p /etc/zapret2-luci &&
-				printf '%s|%s|%s\n' "$proto" "$name" "$host" > /etc/zapret2-luci/encrypted-dns.active; then
-				rm -rf "$BACKUP"
-				say "Configured $proto with $name ($host). The router now uses the selected encrypted DNS server."
-				return 0
-			fi
+		dirty=1
+		if [ "$service" != plain ] && ! installed "$service" && ! install_packages "$service"; then
+			if [ "$proto" = doh ]; then doh_state=failed; else dot_state=failed; fi
+			say "Could not install $service."
+		elif activate_resolver && { [ -z "$port" ] || verify_dns "$port"; } && verify_dns &&
+			redirect "$force" && schedule 1 &&
+			printf '%s|%s|%s\n' "$proto" "$name" "$host" > "$ACTIVE.new" &&
+			mv "$ACTIVE.new" "$ACTIVE" && plan; then
+			cp "$TMP.exceptions" "$BASE.original/exceptions"
+			record "$MODE" "$proto|$name|$host"
+			echo "$(date +%s) 0 $(date +%s)" > "$TMP.health"
+			rm -f "$TMP.live"
+			rm -rf "$BACKUP"
+			check_route || :
+			say "Configured $proto with $name ($host)."
+			return 0
+		else
+			say "$name did not pass setup and local DNS checks."
 		fi
-		say "$name did not pass the local DNS test. Restoring the previous settings and testing the next server."
-		restore_state
-	done < "$SERVER_LIST"
-	restore_state
+		rollback_setup || fail "could not fully restore DNS settings; backup at $BACKUP"
+	done < "$JOB"
 	rm -rf "$BACKUP"
-	fail "no packaged DoH or DoT server passed the router's DNS test; previous DNS configuration restored"
+	[ "$dirty" = 1 ] && fail "no selected server passed the router DNS check; previous settings restored"
+	fail "no selected encrypted DNS server answered its probe"
+}
+
+activate_resolver()
+{
+	if [ "$proto" = plain ]; then
+		local item
+		for item in stubby https-dns-proxy; do
+			[ ! -x "/etc/init.d/$item" ] || { "/etc/init.d/$item" stop && "/etc/init.d/$item" disable; } || return 1
+		done
+		route_dns plain
+		return
+	fi
+	# The other managed service must not reclaim dnsmasq on its next restart.
+	if [ -x "/etc/init.d/$other" ] && { [ "$other" = https-dns-proxy ] ||
+		grep -q '^dot|' "$BACKUP/encrypted-dns.active" 2>/dev/null; }; then
+		"/etc/init.d/$other" stop || ! pidof "$other" >/dev/null 2>&1 || return 1
+		"/etc/init.d/$other" disable || return 1
+	fi
+	"/etc/init.d/$service" enable || return 1
+	if [ "$proto" = doh ]; then configure_doh "$name" "$host" "$bootstrap" "$path"
+	else configure_dot "$host" "$ip"; fi
+}
+
+finish_job()
+{
+	local rc=$?
+	exec 9>"$LOCK" || return 1
+	flock 9 || return 1
+	rm -f "$JOB" "$TMP.request"
+	printf '%s\n' "$rc" > "$LOG.rc"
+	rm -f "$PID"
 }
 
 case "${1:-}" in
+	measure|check|disable)
+		MODE=$1
+		case "$MODE" in
+			measure)
+				case "${2:-auto}" in auto|doh|dot) ;; *) fail "invalid filter" ;; esac
+				rows=$(awk -F'|' -v p="${2:-auto}" 'p=="auto" || $1==p' "$SERVER_LIST")
+				start_job "$rows" ;;
+			*) start_job - ;;
+		esac
+		;;
+	tick)
+		[ -s "$BASE.plan" ] || exit 0
+		is_gl && exit 0
+		umask 077
+		mkdir -p /tmp/zapret2.d || exit 1
+		exec 9>"$LOCK" || exit 1
+		flock -n 9 && ! busy || exit 0
+		MODE=tick
+		tick
+		;;
+	results) [ ! -f "$RESULTS" ] || cat "$RESULTS" ;;
+	history) [ ! -f "$HISTORY" ] || cat "$HISTORY" ;;
+	list)
+		cut -d '|' -f 1-5 "$SERVER_LIST"
+		;;
 	status)
+		is_gl && say "GL=1" || say "GL=0"
 		for pkg in https-dns-proxy stubby; do
 			if installed "$pkg"; then say "$pkg|installed"; else say "$pkg|missing"; fi
 		done
-		busy && say "BUSY=1" || say "BUSY=0"
+		if busy || { [ -d /tmp/zapret2.d ] && ! (exec 9>"$LOCK"; flock -n 9) 2>/dev/null; }; then
+			say "BUSY=1"
+		else
+			say "BUSY=0"
+		fi
+		[ ! -s "$TMP.request" ] || say "ACTION=$(head -n 1 "$TMP.request")"
+		say "CONFLICTS=$(conflicts | tr '\n' ' ')"
+		[ ! -d "$BASE.original" ] || say "RESTORE=1"
+		[ ! -s "$TMP.live" ] || say "LIVE=$(cat "$TMP.live")"
+		if [ -s "$BASE.plan" ]; then
+			say "OPTIONS=$(head -n 1 "$BASE.plan")"
+			say "PLAN=$(tail -n +2 "$BASE.plan" | cut -d'|' -f1,2 | tr '\n' ';')"
+		fi
 		[ -s /etc/zapret2-luci/encrypted-dns.active ] && say "ACTIVE=$(cat /etc/zapret2-luci/encrypted-dns.active)"
-		[ -f "$LOG.rc" ] && say "RC=$(cat "$LOG.rc")"
-		[ -f "$LOG" ] && say "LAST=$(tail -n 1 "$LOG")"
+		if [ ! -f "$HISTORY" ] || [ ! "$HISTORY" -nt "$LOG.rc" ] || busy; then
+			[ -f "$LOG.rc" ] && say "RC=$(cat "$LOG.rc")"
+			[ -f "$LOG" ] && say "LAST=$(tail -n 1 "$LOG")"
+		fi
+		:
 		;;
-	install)
-		case "${2:-}" in
-			doh|dot) protocol=$2 ;;
-			*) fail "usage: encrypted-dns.sh install doh|dot" ;;
+	install|setup|manage)
+		if [ "$1" = manage ]; then
+			[ "$#" -ge 10 ] || fail "missing DNS settings"
+			shift
+			for arg in "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8"; do
+				case "$arg" in *'|'*|*[[:cntrl:]]*) fail "invalid DNS setting" ;; esac
+			done
+			OPTIONS="$1|$2|$3|$4|$5|$6|$7|$8"
+			settings
+			shift 8
+			set -- setup "$@"
+		fi
+		case "$1:${2:-}" in
+			setup:auto|setup:doh|setup:dot|install:doh|install:dot)
+				[ "$#" = 2 ] || fail "unexpected setup arguments"
+				MODE=auto
+				rows=$(awk -F'|' -v p="$2" 'p=="auto" || $1==p' "$SERVER_LIST") || exit 1
+				;;
+			setup:preset)
+				[ "$#" = 4 ] || fail "usage: setup preset doh|dot name"
+				case "$3" in doh|dot) ;; *) fail "choose doh or dot" ;; esac
+				rows=$(awk -F'|' -v p="$3" -v n="$4" '$1==p && $2==n' "$SERVER_LIST") || exit 1
+				;;
+			setup:manual)
+				[ "$#" = 5 ] || [ "$#" = 6 ] || fail "usage: setup manual doh|dot name endpoint [IPv4]"
+				rows=$(manual_row "$3" "$4" "$5" "${6:-}") || { say "$rows"; exit 1; }
+				;;
+			*) fail "choose auto, doh, dot, preset or manual" ;;
 		esac
-		busy && { say "An encrypted DNS installation is already running."; exit 0; }
-		start_job setup "$protocol"
-		say "Testing the packaged DNS servers and configuring the first resolver that passes the router's local DNS check."
-		;;
-	setup)
-		case "${2:-}" in auto|doh|dot) wanted=$2 ;; *) fail "usage: encrypted-dns.sh setup auto|doh|dot" ;; esac
-		busy && { say "An encrypted DNS setup is already running."; exit 0; }
-		start_job setup "$wanted"
-		say "Testing the packaged DNS servers and configuring the first resolver that passes the router's local DNS check."
+		[ -n "$rows" ] || fail "no matching DNS server"
+		start_job "$rows"
+		say "Checking the selected DNS servers."
 		;;
 	_run)
 		[ "${DNS_JOB:-}" = 1 ] || fail "internal command"
-		[ "${2:-}" = setup ] || fail "invalid background operation"
-		setup "${3:-auto}"
+		exec >> "$LOG" 2>&1
+		trap finish_job EXIT
+		MODE=$(head -n 1 "$TMP.request")
+		OPTIONS=$(sed -n '2p' "$TMP.request")
+		settings
+		case "$MODE" in
+			measure) benchmark || fail "no stable DNS servers"; say "DNS measurement complete" ;;
+			check) check_route || fail "DNS verification failed"; say "DNS verified" ;;
+			disable) disable_dns ;;
+			setup|auto) setup ;;
+			*) fail "unknown DNS operation" ;;
+		esac
 		;;
-	*) fail "usage: encrypted-dns.sh status | setup auto|doh|dot" ;;
+	*) fail "usage: encrypted-dns.sh list | status | setup auto|doh|dot|preset|manual" ;;
 esac

@@ -4,6 +4,7 @@
 'require uci';
 'require ui';
 'require view.zapret2.tools as tools';
+'require view.zapret2.encrypted_dns as encryptedDNS';
 
 const btn_style_action   = tools.BTN.action;
 const btn_style_positive = tools.BTN.positive;
@@ -31,7 +32,6 @@ const CDN_FILES = [
 ];
 
 const CAT_LOG = '/tmp/zapret2.d/catalog.log';
-const DNS_SCRIPT = '/usr/libexec/zapret2-luci/encrypted-dns.sh';
 
 const esc = (x) => ('' + (x == null ? '' : x)).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
@@ -83,42 +83,8 @@ let dnsBlock = function(bad, none, checked, dl, dnsx, plain, enc, open, key) {
         let title = (!none ? _('The router DNS gives wrong addresses') :
                 nf.length ? _('No strategy opened any blocked domain: the router DNS gives wrong addresses') :
                 _('No strategy opened any blocked domain, not even at the right addresses')) + ' (' + bad.map(x => x.d).join(', ') + ')';
-        let resultBox = E('div', { 'class': 'cbi-section-descr' }, '');
-        let installDns = async (protocol, button) => {
-            button.disabled = true;
-            resultBox.textContent = _('Installing the encrypted DNS service…');
-            try {
-                let result = await fs.exec(DNS_SCRIPT, [ 'setup', protocol ]);
-                if (result.code != 0) throw new Error(result.stderr || result.stdout || _('Installation failed'));
-                resultBox.textContent = result.stdout || _('Installation started');
-                let finished = false;
-                for (let i = 0; i < 300; i++) {
-                    await new Promise(resolve => setTimeout(resolve, 1000));
-                    let status = await fs.exec(DNS_SCRIPT, [ 'status' ]);
-                    let state = Object.fromEntries((status.stdout || '').split('\n').filter(line => line.includes('=')).map(line => line.split(/=(.*)/s).slice(0, 2)));
-                    if (state.LAST) resultBox.textContent = state.LAST;
-                    if (state.BUSY == '0') {
-                        resultBox.textContent = state.RC == '0' ? (state.LAST || _('Installation finished')) : (state.LAST || _('Installation failed'));
-                        finished = true;
-                        break;
-                    }
-                }
-                if (!finished) resultBox.textContent = _('Installation is still running. Check this warning again for the result.');
-            }
-            catch (e) {
-                resultBox.textContent = _('Installation failed: %s').format(e.message || e);
-            }
-            finally {
-                button.disabled = false;
-            }
-        };
-        let dnsSetup = !(enc && enc.gl) ? E('div', { 'class': 'cbi-section-descr' }, [
-            E('p', {}, _('Test the DNS servers included in this package with real DNS queries, configure the first resolver that also passes the router’s local DNS check.')),
-            tools.btnRow([
-                E('button', { 'class': tools.BTN.action, 'click': (ev) => installDns('auto', ev.currentTarget) }, _('Choose and configure a working encrypted DNS server')),
-            ]),
-            resultBox,
-        ]) : null;
+        let dnsSetup = !(enc && enc.gl) ? E('button', { 'class': tools.BTN.neutral,
+            'click': () => encryptedDNS.open() }, _('Choose and configure a working encrypted DNS server')) : null;
         return E('div', { 'class': 'cbi-section-descr', 'style': 'border-left: 3px solid #c00; padding-left: .6em;' }, tools.fold(title, [
             info(det, howto) ].concat(body, [
             E('br'), E('b', {}, nf.length ? _('First make the router resolve through an encrypted server, then run the selection again.') :

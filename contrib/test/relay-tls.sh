@@ -19,6 +19,7 @@ echo '127.0.0.1 localhost' > "$dir/etc/hosts"
 cp "${TG_CLIENT:-tools/root/usr/share/zapret2-luci/tgws.uc}" "$dir/tmp/tgws.uc"
 sed -n '/^tg_tls_alive()/,/^tg_wk_probe()/p' tools/root/usr/libexec/zapret2-luci/tg.sh | sed '$d' > "$dir/tls"
 {
+    sed -n '/^tg_wk_probe()/,/^}/p' tools/root/usr/libexec/zapret2-luci/tg.sh
     echo 'compare() {'
     sed -n '/^\s*compare)$/, /^\s*;;$/p' tools/root/usr/libexec/zapret2-luci/tg.sh | sed '1d;$d'
     echo '}'
@@ -77,7 +78,7 @@ if [ -z "${BASELINE:-}${LEGACY:-}" ]; then
 curl() { chroot "$dir" /usr/bin/curl --show-error "$@" --cacert /tls.crt; }
 export dir
 export -f curl
-bash -c 'source ./compare; compare' > result.txt
+bash -c 'source ./compare; tg_wk_probe localhost "$RELAY_KEY" >/dev/null && compare' > result.txt
 unset -f curl
 result=$(cat result.txt)
 echo "$result"

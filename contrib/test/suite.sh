@@ -123,7 +123,7 @@ echo
 echo "================ [t+$(( $(date +%s) - T0 ))s] 2. installed files ================"
 for f in comfunc.sh def-cfg.sh renew-cfg.sh restore-def-cfg.sh script-exec.sh \
          sync_config.sh update-pkg.sh autoupdate.sh check-opt.sh safe-apply.sh \
-         diag.sh blockcheck.sh customd.sh status-info.sh autotune.sh hostlist-ext.sh curl-h3.sh encrypted-dns.sh; do
+         diag.sh blockcheck.sh customd.sh status-info.sh autotune.sh hostlist-ext.sh curl-h3.sh encrypted-dns.sh dns-monitor.sh; do
 	check "$LUCI/$f executable" "[ -x $LUCI/$f ]"
 done
 check "encrypted DNS module exposes DoH and DoT package status" "$LUCI/encrypted-dns.sh status | grep -q '^https-dns-proxy|missing$' && $LUCI/encrypted-dns.sh status | grep -q '^stubby|missing$'"
@@ -140,7 +140,21 @@ cat > /tmp/encrypted-dns-test/bin/sleep <<'SLEEPEOF'
 exit 0
 SLEEPEOF
 chmod 755 /tmp/encrypted-dns-test/bin/nslookup /tmp/encrypted-dns-test/bin/sleep
-awk '/^case / { exit } { print }' $LUCI/encrypted-dns.sh > /tmp/encrypted-dns-test/functions.sh
+awk '/^case / { exit } { print }' $LUCI/encrypted-dns.sh | sed "s@^EXE_DIR=.*@EXE_DIR=$LUCI@" > /tmp/encrypted-dns-test/functions.sh
+cat > /tmp/encrypted-dns-test/restore.sh <<'DNSRESTORE'
+#!/bin/sh
+set -e
+. /tmp/encrypted-dns-test/functions.sh
+BASE=/tmp/encrypted-dns-test/base
+TMP=/tmp/encrypted-dns-test/run
+restore=/tmp/encrypted-dns-test/restore
+mkdir -p "$BASE.original" "$TMP.uci/deltas" "$restore"
+printf "config dnsmasq\\n list server '127.0.0.1#5053'\\n list server '127.0.0.1#5054'\\n option noresolv '1'\\n" > "$BASE.original/dhcp"
+original_dhcp
+test "$(uci -c "$restore" get "$DNSMASQ.server")" = '127.0.0.1#5053 127.0.0.1#5054'
+test "$(uci -c "$restore" get "$DNSMASQ.noresolv")" = 1
+DNSRESTORE
+check "encrypted DNS restores original upstreams from isolated UCI snapshot" "sh /tmp/encrypted-dns-test/restore.sh"
 check "encrypted DNS validates DNS answers for bypass domains and rejects a resolver missing one" "PATH=/tmp/encrypted-dns-test/bin:\$PATH; . /tmp/encrypted-dns-test/functions.sh; verify_dns && grep -qx example.com /tmp/encrypted-dns-test/calls && grep -qx youtube.com /tmp/encrypted-dns-test/calls && grep -qx discord.com /tmp/encrypted-dns-test/calls && grep -qx t.me /tmp/encrypted-dns-test/calls && touch /tmp/encrypted-dns-test/fail-discord && : > /tmp/encrypted-dns-test/calls && ! verify_dns && [ \$(grep -c '^discord.com$' /tmp/encrypted-dns-test/calls) = 3 ]"
 check "uci-defaults script shipped or already consumed" \
       "[ -f /etc/uci-defaults/99-luci-app-zapret2 ] || [ -f /etc/config/zapret2 ]"

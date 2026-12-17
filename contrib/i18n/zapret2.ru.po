@@ -1147,27 +1147,6 @@ msgstr "Ни одна стратегия не открыла ни одного �
 msgid "No strategy opened any blocked domain, not even at the right addresses"
 msgstr "Ни одна стратегия не открыла ни одного заблокированного домена, даже по правильным адресам"
 
-msgid "Installing the encrypted DNS service…"
-msgstr "Устанавливается служба зашифрованного DNS…"
-
-msgid "Installation failed"
-msgstr "Не удалось установить"
-
-msgid "Installation started"
-msgstr "Установка запущена"
-
-msgid "Installation finished"
-msgstr "Установка завершена"
-
-msgid "Installation is still running. Check this warning again for the result."
-msgstr "Установка ещё выполняется. Вернитесь к этому предупреждению, чтобы увидеть результат."
-
-msgid "Installation failed: %s"
-msgstr "Не удалось установить: %s"
-
-msgid "Test the DNS servers included in this package with real DNS queries, configure the first resolver that also passes the router’s local DNS check."
-msgstr "Проверить встроенные DNS-серверы реальными DNS-запросами и настроить первый резолвер, прошедший локальную проверку DNS роутера."
-
 msgid "Choose and configure a working encrypted DNS server"
 msgstr "Выбрать и настроить работающий шифрованный DNS-сервер"
 
@@ -2308,6 +2287,9 @@ msgstr "Проверка сайтов"
 msgid "DNS check"
 msgstr "Проверка DNS"
 
+msgid "Encrypted DNS"
+msgstr "Зашифрованный DNS"
+
 msgid "TCP 16-20 check"
 msgstr "Проверка TCP 16-20"
 
@@ -2382,6 +2364,66 @@ msgstr "Тест не запущен."
 
 msgid "No result yet."
 msgstr "Результата пока нет."
+
+msgid "Manual entry"
+msgstr "Ввести вручную"
+
+msgid "Protocol"
+msgstr "Протокол"
+
+msgid "DoH URL"
+msgstr "Адрес DoH (URL)"
+
+msgid "Bootstrap DNS (IPv4, optional)"
+msgstr "DNS для поиска имени сервера (IPv4, необязательно)"
+
+msgid "Copy the full HTTPS URL from your provider. If the router cannot resolve the server name, enter a DNS server that can, for example 1.1.1.1. A second bootstrap resolver is added automatically."
+msgstr "Скопируйте у провайдера полный HTTPS-адрес. Если роутеру не удаётся найти сервер по имени, укажите DNS для начального запроса, например 1.1.1.1. Второй резервный DNS добавится автоматически."
+
+msgid "DoT hostname"
+msgstr "Имя сервера DoT"
+
+msgid "Server IPv4 address"
+msgstr "IPv4-адрес сервера"
+
+msgid "Copy the TLS hostname and IPv4 address of the same resolver. For Google DNS, enter dns.google and 8.8.8.8. The router uses the hostname to verify the certificate."
+msgstr "Укажите имя и IPv4-адрес одного сервера. Для Google DNS введите dns.google и 8.8.8.8. По имени роутер проверит TLS-сертификат."
+
+msgid "For a personal NextDNS profile, replace abc123 with your profile ID in https://dns.nextdns.io/abc123 (DoH) or abc123.dns.nextdns.io (DoT)."
+msgstr "Для личного профиля NextDNS подставьте свой ID вместо abc123 в адрес https://dns.nextdns.io/abc123 (DoH) или в имя abc123.dns.nextdns.io (DoT)."
+
+msgid "Test and apply"
+msgstr "Проверить и применить"
+
+msgid "In use: %s via %s (%s)"
+msgstr "Сейчас используется %s по %s (%s)"
+
+msgid "The router tries the packaged servers in order and keeps the first one that resolves the test domains."
+msgstr "Роутер переберёт серверы из пакета и выберет первый, через который получит адреса проверочных доменов."
+
+msgid "Enter the full HTTPS URL from your provider."
+msgstr "Введите полный HTTPS-адрес, который указал провайдер."
+
+msgid "Enter the TLS hostname from your provider."
+msgstr "Введите имя TLS-сервера, которое указал провайдер."
+
+msgid "Enter a valid IPv4 address."
+msgstr "Введите корректный IPv4-адрес."
+
+msgid "The router is using the selected encrypted DNS server."
+msgstr "Роутер перешёл на выбранный сервер зашифрованного DNS."
+
+msgid "Installation failed"
+msgstr "Не удалось установить"
+
+msgid "Testing the DNS settings…"
+msgstr "Проверяем настройки DNS…"
+
+msgid "DNS provider"
+msgstr "DNS-провайдер"
+
+msgid "Applying restarts the DNS service. If the check fails, the router restores its previous DNS settings."
+msgstr "При применении роутер перезапустит службу DNS. Если проверка не пройдёт, роутер вернёт прежние настройки."
 
 msgid "Discord voice gateway"
 msgstr "Шлюз голоса Discord"
@@ -3204,3 +3246,129 @@ msgstr "Серверы, на которые действуют эти перек
 
 msgid "Zapret2"
 msgstr "Zapret2"
+
+msgid "Bootstrap DNS (IPv4 or IPv6, optional)"
+msgstr "Bootstrap DNS для запуска (IPv4 или IPv6, необязательно)"
+
+msgid "Server IPv4 or IPv6 address"
+msgstr "IPv4 или IPv6 сервера"
+
+msgid "Copy the TLS hostname and IP address of the same resolver. For Google DNS, enter dns.google and 8.8.8.8. The router uses the hostname to verify the certificate."
+msgstr "Скопируйте имя TLS и IP-адрес одного сервера. Для Google DNS укажите dns.google и 8.8.8.8. Роутер проверит сертификат по имени сервера."
+
+msgid "DoH and DoT"
+msgstr "DoH и DoT"
+
+msgid "Automatic selection"
+msgstr "Автоподбор"
+
+msgid "Automatic or none"
+msgstr "Автоматически или без резерва"
+
+msgid "Advanced DNS settings"
+msgstr "Расширенные настройки DNS"
+
+msgid "Backup server"
+msgstr "Резервный сервер"
+
+msgid "Additional server"
+msgstr "Дополнительный сервер"
+
+msgid "Automatic mode keeps up to two measured backups. For a fixed server, select backups here."
+msgstr "При автоподборе роутер сохранит до двух резервных серверов. При ручном выборе укажите их здесь."
+
+msgid "Check interval, minutes"
+msgstr "Интервал проверки, мин"
+
+msgid "Consecutive failures before switching"
+msgstr "Сколько ошибок подряд до переключения"
+
+msgid "Wait before returning to primary, minutes"
+msgstr "Задержка возврата на основной сервер, мин"
+
+msgid "Allow unencrypted WAN DNS if all servers fail"
+msgstr "Разрешить незашифрованный DNS провайдера при отказе всех серверов"
+
+msgid "Redirect LAN DNS to this router (TCP/UDP 53)"
+msgstr "Перенаправлять DNS из LAN на роутер (TCP/UDP 53)"
+
+msgid "Domain exceptions"
+msgstr "Исключения для доменов"
+
+msgid "Use domain@IP, separated by commas. These DNS queries go directly to the specified servers without encryption."
+msgstr "Введите домен@IP через запятую. Запросы к этим доменам пойдут напрямую на указанные серверы без шифрования."
+
+msgid "Disable and restore previous settings"
+msgstr "Отключить и восстановить прежние настройки"
+
+msgid "Switch history"
+msgstr "История переключений"
+
+msgid "DNS checks passed"
+msgstr "Проверки DNS прошли"
+
+msgid "Resolver unavailable"
+msgstr "Сервер DNS недоступен"
+
+msgid "Check the dnsmasq route"
+msgstr "Проверьте маршрут запросов dnsmasq"
+
+msgid "Unencrypted WAN DNS"
+msgstr "Незашифрованный DNS провайдера"
+
+msgid "Check duration: %s ms"
+msgstr "Проверка заняла %s мс"
+
+msgid "Not checked yet"
+msgstr "Ещё не проверено"
+
+msgid "Priority order"
+msgstr "Порядок выбора"
+
+msgid "Other DNS services detected: %s. Applying may replace their settings or interrupt DNS."
+msgstr "Обнаружены другие службы DNS — %s. Применение может изменить их настройки или прервать работу DNS."
+
+msgid "Mean latency"
+msgstr "Средняя задержка"
+
+msgid "Successful queries"
+msgstr "Успешные запросы"
+
+msgid "Configured: %s via %s (%s)"
+msgstr "Настроено — %s через %s (%s)"
+
+msgid "Three queries per server. The router ranks by successful responses, then mean latency. Comparison does not change DNS settings."
+msgstr "По три запроса на сервер. Сначала учитывается число успешных ответов, затем средняя задержка. Сравнение не меняет настройки DNS."
+
+msgid "Enter a valid IPv4 or IPv6 address."
+msgstr "Введите корректный адрес IPv4 или IPv6."
+
+msgid "Comparison complete. DNS settings are unchanged."
+msgstr "Сравнение завершено. Настройки DNS не изменены."
+
+msgid "Previous DNS settings restored."
+msgstr "Прежние настройки DNS восстановлены."
+
+msgid "Verification complete."
+msgstr "Проверка завершена."
+
+msgid "Use 1–1440 minutes and 1–20 failures."
+msgstr "Укажите от 1 до 1440 минут и от 1 до 20 ошибок."
+
+msgid "Choose different DNS servers."
+msgstr "Выберите разные DNS-серверы."
+
+msgid "Restore the DNS settings saved before the first setup?"
+msgstr "Восстановить настройки DNS, сохранённые перед первой настройкой?"
+
+msgid "Applied"
+msgstr "Настроено"
+
+msgid "Switched"
+msgstr "Переключение"
+
+msgid "Check failed"
+msgstr "Ошибка проверки"
+
+msgid "Restored"
+msgstr "Восстановлено"

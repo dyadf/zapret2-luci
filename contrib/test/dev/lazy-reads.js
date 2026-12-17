@@ -142,6 +142,78 @@ const attach = node => { const pane = E('div', { 'data-tab': 'x', 'data-tab-acti
     dpane.parent.removeChild(dpane);
     }
 
+    if (run('encrypted-dns')) {
+        const catalog = 'doh|Control D|freedns.controld.com|76.76.2.0|/p0\ndot|Control D|p0.freedns.controld.com|76.76.2.0|';
+        let router = 'GL=0\nBUSY=0', modal = null, applied = 0;
+        const calls = [];
+        const dnsFs = { exec: async (cmd, args) => {
+            if (!cmd.endsWith('/encrypted-dns.sh')) fail('encrypted DNS sent a command to ' + cmd);
+            calls.push(args);
+            return { code: 0, stdout: args[0] == 'list' ? catalog : args[0] == 'status' ? router : '' };
+        } };
+        const dnsUI = Object.assign({}, ui, { showModal: (title, nodes) => { modal = attach(nodes); } });
+        const dnsElement = (tag, attrs, children) => {
+            const el = E(tag, attrs, children);
+            if (tag == 'option') el.value = attrs.value;
+            if (tag == 'select') el.value = el.options[0].value;
+            return el;
+        };
+        const picker = new Function('baseclass', 'fs', 'ui', 'tools', '_', 'E', 'setTimeout', page(T, 'encrypted_dns.js'))(
+            { extend: o => o }, dnsFs, dnsUI, tools, s => s, dnsElement, fn => fn());
+        const field = key => find(modal, n => n.id === 'zapret-dns-' + key);
+        const select = (key, value) => { const el = field(key); el.value = value; el.onchange(); };
+        const commands = () => calls.filter(a => a[0] == 'setup');
+        await picker.open(() => { applied++; });
+        if (calls.map(a => a[0]).join(',') !== 'status,list' || !modal) fail('DNS setup ran before Apply');
+        const provider = field('provider'), apply = find(modal, n => n.tag == 'button' && text(n) == 'Test and apply');
+        if (provider.options.map(o => o.value).join('|') !== 'auto|Control D|manual') fail('DNS provider list has duplicates or omits a mode');
+        router = 'GL=0\nBUSY=0\nRC=0';
+        await apply.onclick();
+        select('provider', 'Control D'); select('protocol', 'dot');
+        await apply.onclick();
+        select('provider', 'manual'); select('protocol', 'doh');
+        field('url').value = 'https://dns.nextdns.io/abc123';
+        field('bootstrap').value = '1.2.3.999';
+        await apply.onclick();
+        if (commands().length !== 2) fail('DNS accepted an invalid bootstrap address');
+        field('bootstrap').value = '';
+        await apply.onclick();
+        select('protocol', 'dot');
+        field('host').value = 'abc123.dns.nextdns.io';
+        await apply.onclick();
+        if (commands().length !== 3) fail('DoT accepted a missing server address');
+        field('ip').value = '45.90.28.0';
+        router = 'GL=0\nBUSY=0\nRC=1\nLAST=restored';
+        await apply.onclick();
+        const expected = [
+            [ 'setup', 'auto' ], [ 'setup', 'preset', 'dot', 'Control D' ],
+            [ 'setup', 'manual', 'doh', 'Custom', 'https://dns.nextdns.io/abc123', '' ],
+            [ 'setup', 'manual', 'dot', 'Custom', 'abc123.dns.nextdns.io', '45.90.28.0' ],
+        ];
+        if (JSON.stringify(commands()) !== JSON.stringify(expected) || applied !== 3) fail('DNS selection or completion callback: ' + JSON.stringify(commands()));
+        select('provider', 'auto');
+        field('filter').value = 'dot';
+        router = 'GL=0\nBUSY=0\nRC=0';
+        await find(modal, n => n.tag == 'button' && text(n) == 'Compare servers').onclick();
+        if (!calls.some(a => a.join() == 'measure,dot') || applied !== 3) fail('DNS measurement applied a setting');
+        field('interval').value = '0';
+        await apply.onclick();
+        if (calls.some(a => a[0] == 'manage')) fail('DNS accepted a zero interval');
+        field('interval').value = '2';
+        field('force').checked = true;
+        field('exceptions').value = 'office.test@192.0.2.1';
+        select('provider', 'manual'); select('protocol','dot');
+        field('ip').value = '2001:db8::1';
+        await apply.onclick();
+        const managed = calls.find(a => a[0] == 'manage');
+        if (!managed || managed.join('|') != 'manage|2|3|15|0|1|office.test@192.0.2.1|||manual|dot|Custom|abc123.dns.nextdns.io|2001:db8::1')
+            fail('advanced DNS options lost: ' + JSON.stringify(managed));
+        modal.parent.removeChild(modal);
+        modal = null; calls.length = 0; router = 'GL=1';
+        await picker.open();
+        if (modal || calls.length !== 1) fail('generic DNS setup opened on GL.iNet');
+    }
+
     if (run('service')) {
     const ssrc = page(V, 'service.js');
     let pk = 0, st = 0;

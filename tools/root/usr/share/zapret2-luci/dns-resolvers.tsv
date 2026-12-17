@@ -2,7 +2,15 @@ doh|Cloudflare|cloudflare-dns.com|1.1.1.1|/dns-query
 doh|Google|dns.google|8.8.8.8|/dns-query
 doh|AdGuard|dns.adguard-dns.com|94.140.14.14|/dns-query
 doh|Quad9|dns.quad9.net|9.9.9.9|/dns-query
-dot|Cloudflare|cloudflare-dns.com|1.1.1.1|
+doh|Control D|freedns.controld.com|76.76.2.11|/p0|76.76.2.0
+doh|NextDNS|dns.nextdns.io|45.90.28.0|/dns-query
+doh|CleanBrowsing|doh.cleanbrowsing.org|185.228.168.168|/doh/security-filter/|185.228.168.9
+doh|OpenDNS|doh.opendns.com|146.112.41.2|/dns-query|208.67.222.222
+dot|Cloudflare|one.one.one.one|1.1.1.1|
 dot|Google|dns.google|8.8.8.8|
 dot|Quad9|dns.quad9.net|9.9.9.9|
 dot|AdGuard|dns.adguard-dns.com|94.140.14.14|
+dot|Control D|p0.freedns.controld.com|76.76.2.11|
+dot|NextDNS|dns.nextdns.io|45.90.28.0|
+dot|CleanBrowsing|security-filter-dns.cleanbrowsing.org|185.228.168.9|
+dot|OpenDNS|dns.opendns.com|208.67.222.222|

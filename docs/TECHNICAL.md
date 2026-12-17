@@ -476,14 +476,25 @@ plugin depends on it: on stock OpenWrt these lines simply do not appear.
 
 **Encrypted DNS on stock OpenWrt** is a separate action in the strategy
 diagnostics. The tools package carries `dns-resolvers.tsv` with DoH and DoT
-endpoints and bootstrap addresses. The router tests each candidate with a real DNS-over-HTTPS request or TLS handshake,
-installs `https-dns-proxy` or Stubby, configures dnsmasq to use it and checks
-local DNS answers for `example.com`, `youtube.com`, `discord.com` and `t.me`
-before trying the next candidate. If the health check finds
-DNS spoofing on stock OpenWrt, its warning offers this installer. It keeps the
-first resolver that answers through the router's local DNS path and restores
-the saved DNS configuration if none pass. GL.iNet users keep using the
-firmware's encrypted DNS controls.
+endpoints and bootstrap addresses. DoH candidates are tested with a DNS wire
+query over HTTPS. Setup then installs and starts `https-dns-proxy` or Stubby,
+checks DNS answers through the selected local listener and dnsmasq, and accepts
+the change only when both checks succeed. DoT is checked with real DNS queries
+through Stubby, including its TLS certificate validation. In automatic mode it
+tests three queries per candidate in batches of three. DoT probes use stunnel in inetd mode.
+The minimum is two valid responses, ranked by success count then average time.
+A minute cron tick checks the configured interval, the local listener and the dnsmasq route.
+The private plan and original settings live in /etc/zapret2-luci/encrypted-dns.plan and
+encrypted-dns.original. Manual URLs may contain private profile IDs. Live checks,
+failure counts, measurement results and switch history live in RAM. The packaged `https-dns-proxy` exits at
+startup with only one configured bootstrap resolver, so setup adds a second
+public fallback when only one address was supplied.
+A provider selection tests just that provider and protocol. Manual DoH accepts a full
+HTTPS URL and an optional bootstrap DNS server for the hostname lookup. Manual DoT takes
+the TLS authentication name and the IPv4 or IPv6 address that Stubby will connect to.
+An unsuccessful setup restores the previous configuration. The dialog is available from
+Diagnostics and the DNS spoofing warning. GL.iNet firmware provides its own encrypted DNS
+controls. [Manual setup examples](../README.md#manual-doh-and-dot-setup)
 
 **Devices** (Settings → Devices, `devices.sh`): `DEV_EXCLUDE` - devices zapret2
 leaves alone, `DEV_GROUP` - devices with their own strategy (their connections

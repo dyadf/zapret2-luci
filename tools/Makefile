@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-zapret2-tools
 PKG_VERSION:=1.0.20261014
-PKG_RELEASE:=214
+PKG_RELEASE:=218
 PKG_LICENSE:=MIT
 
 LUCI_TITLE:=Strategy tools for luci-app-zapret2 (catalogs, autotune, blockcheck, diagnostics)
@@ -32,6 +32,7 @@ if [ -z "$${IPKG_INSTROOT}" ]; then
 	[ -x /usr/libexec/zapret2-luci/diag.sh ] && /usr/libexec/zapret2-luci/diag.sh fastfail refresh >/dev/null 2>&1
 	/usr/libexec/zapret2-luci/catalog.sh install-snapshot >/dev/null 2>&1
 	/usr/libexec/zapret2-luci/curl-h3.sh unxz-setup >/dev/null 2>&1
+	/usr/libexec/zapret2-luci/encrypted-dns.sh resume >/dev/null 2>&1
 	/usr/libexec/zapret2-luci/curl-h3.sh ensure >/dev/null 2>&1
 	/usr/libexec/zapret2-luci/ucsock.sh bg >/dev/null 2>&1
 	[ -x /usr/libexec/zapret2-luci/tg.sh ] && /usr/libexec/zapret2-luci/tg.sh upgraded >/dev/null 2>&1
@@ -51,6 +52,7 @@ define Package/$(PKG_NAME)/prerm
 if [ -z "$${IPKG_INSTROOT}" ]; then
 	if [ -f /etc/crontabs/root ]; then
 		sed -i '/zapret2-luci-catalogs/d' /etc/crontabs/root
+		sed -i '/zapret2-luci-encrypted-dns/d' /etc/crontabs/root
 		sed -i '/zapret2-luci-watch/d' /etc/crontabs/root
 		sed -i '/zapret2-luci-skipcache/d' /etc/crontabs/root
 		/etc/init.d/cron restart 2>/dev/null

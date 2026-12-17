@@ -28,7 +28,7 @@ Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
   Upgrading from r192 backs up settings and checks the migration. Full includes zapret2 v1.0.9. Full and Tools require `stunnel` and `ca-bundle`. Refresh the OpenWrt package lists before updating. Use the [migration guide](relay/README.md) to keep the old key and switch one host at a time.
 - **Devices** - exclude a device from the bypass or give it a strategy of its own.
 - **Diagnostics** - sites, DNS, TCP 16-20, YouTube.
-- **Encrypted DNS** - if diagnostics detect DNS spoofing on standard OpenWrt, use the warning to start automatic setup. The router tests the bundled DoH and DoT list and keeps the first resolver that answers for example.com, YouTube, Discord and Telegram.
+- **Encrypted DNS** - a DNS spoofing warning opens setup on stock OpenWrt. Choose automatic selection, a provider from the package, or your own server. [Manual DoH and DoT setup](#manual-doh-and-dot-setup)
 - **QUIC checks** - the package installs an HTTP/3-enabled curl automatically when the system curl lacks HTTP/3.
 - **External host lists** on a schedule.
 
@@ -64,6 +64,27 @@ Reload the page without its cache afterwards (Ctrl+F5).
 
 Later releases install themselves at night. The switch and the buttons Check / Install / Roll back are on the
 Service page, row "Plugin update"; from a shell: `/usr/libexec/zapret2-luci/selfupdate.sh off`.
+
+## Encrypted DNS in r218
+
+On stock OpenWrt, open **Diagnostics → Encrypted DNS**. Compare DoH, DoT or both without changing DNS settings. Automatic setup ranks three queries per server by success count and then mean latency. It requires two successful replies and keeps up to two backups. Set backups explicitly for fixed providers. Review any warnings about other DNS services before applying.
+
+The defaults are five minutes between checks, three consecutive failures before switching and a 15-minute delay before retesting the primary. The monitor allows 90 seconds for network startup after reboot. Plain WAN fallback and LAN DNS redirection (TCP/UDP 53) are off by default. Comma-separated exceptions such as `office.example@192.168.1.2` use unencrypted DNS. The last 50 events stay in RAM. Disable and restore settings before uninstalling. The baseline is the configuration before the first setup.
+
+## Manual DoH and DoT setup
+
+1. Open **Strategy tools → Diagnostics → Encrypted DNS** in LuCI. On GL.iNet firmware, open **Network → DNS → Encrypted DNS** in the router's own panel.
+2. On stock OpenWrt, select a DNS provider and protocol. The catalogue includes Control D, NextDNS, Quad9, CleanBrowsing, Cloudflare, AdGuard DNS, Google DNS and OpenDNS. Select **Manual** to enter a custom server.
+3. Fill in the fields for your protocol.
+
+   | Protocol | Fields | Example |
+   |---|---|---|
+   | DoH | Full HTTPS URL with its path. Optionally supply a plain DNS server's IPv4 or IPv6 address for the initial hostname lookup. A second bootstrap resolver is added automatically. | `https://cloudflare-dns.com/dns-query`, bootstrap DNS `1.1.1.1` |
+   | DoT | TLS hostname for certificate verification and the IPv4 or IPv6 address of that resolver. The router connects on port 853. | Host `dns.google`, IPv4 `8.8.8.8` |
+
+   **Personal NextDNS profile.** Copy your address from the profile's setup page. For a profile with ID `abc123`, the DoH URL is `https://dns.nextdns.io/abc123` and the DoT hostname is `abc123.dns.nextdns.io`. For DoT, also enter a NextDNS IPv4 address from the setup page, such as `45.90.28.0`. Replace the example ID with yours. [NextDNS setup](https://my.nextdns.io/)
+
+4. Select **Test and apply**. The router probes the server, configures the service, and resolves `example.com`, `youtube.com`, `discord.com` and `t.me` through its local DNS. The dialog shows the active server on success. If the check fails, the router restores the previous settings.
 
 ## Requirements
 

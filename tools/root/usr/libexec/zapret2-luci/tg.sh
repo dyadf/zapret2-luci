@@ -556,7 +556,7 @@ tg_start()
 	local args="$TG_LISTEN X18488 Lf=$TG_LEARNED P=$TG_UPORT" d ip
 	[ -n "$TG_STALL_MS" ] && args="$args S=$TG_STALL_MS"
 	if [ -s $TG_WK ] && tg_wk_run && tg_tls_start; then
-		args="$args Wf=$TG_WKRUN R=$(cut -d' ' -f1,2,4 $TG_WKRUN | md5sum | cut -c1-12)"
+		args="$args Wf=$TG_WKRUN R=$(sha256sum "$TG_WKRUN" | cut -c1-12)"
 		[ "$TG_FIXIP" = 127.0.0.1 ] || args="$args TLS"
 		d=$(cat $TG_PREF 2>/dev/null)
 		tg_valid "$d" && args="$args Prefer=$d"

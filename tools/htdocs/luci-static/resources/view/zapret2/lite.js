@@ -4,6 +4,7 @@
 'require ui';
 'require view.zapret2.tools as tools';
 'require view.zapret2.diagnost as diag';
+'require view.zapret2.encrypted_dns as encryptedDNS';
 
 const NAMES = {
     tls:    () => _('General TLS profile'),
@@ -77,7 +78,8 @@ return baseclass.extend({
                     let fix = diag.fixLabel(f[2]);
                     this.healthBox.appendChild(E('div', { 'style': 'padding: .3em 0; font-weight: bold; color: ' + (f[0] == 'crit' ? '#c00' : '#c60') }, [
                         diag.healthText(f), ' ',
-                        fix ? E('button', { 'class': tools.BTN.positive, 'click': ui.createHandlerFn(this, () => this.fix(f[2])) }, fix) : '',
+                        fix ? E('button', { 'class': f[2] == 'dns-encrypted' ? tools.BTN.neutral : tools.BTN.positive,
+                            'click': ui.createHandlerFn(this, () => this.fix(f[2])) }, fix) : '',
                     ]));
                 });
 
@@ -154,6 +156,7 @@ return baseclass.extend({
 
             fix: function(id)
             {
+                if (id == 'dns-encrypted') return encryptedDNS.open(() => this.act([ 'start' ]));
                 return L.resolveDefault(fs.exec(tools.diagPath, [ 'fix', id ]), null).then(res => {
                     let out = ((res && (res.stdout || res.stderr)) || '').trim();
                     if (out) ui.addNotification(null, E('p', { }, out));
