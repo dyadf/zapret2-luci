@@ -11,11 +11,11 @@ const btn_style_positive = tools.BTN.positive;
 const btn_style_warning  = tools.BTN.negative;
 
 const PROFILES = [
-    { id: 'tls',    title: _('General TLS profile'), def: 'rutracker.org,rutor.info,nnmclub.to,x.com,discord.com,www.linkedin.com,www.instagram.com,www.facebook.com,soundcloud.com,www.patreon.com,signal.org,medium.com',
+    { id: 'tls',    title: _('General TLS profile'), def: 'rutracker.org,rutor.info,x.com,discord.com,linkedin.com,instagram.com,pornhub.com,flibusta.is',
       descr: _('Every TLS site without its own profile. Use domains that are blocked without zapret2 (blockcheck2 scans the first one).') },
-    { id: 'google', title: _('Google profile'),      def: 'www.youtube.com,i.ytimg.com,yt3.ggpht.com,youtubei.googleapis.com,youtube.googleapis.com', old: 'www.youtube.com,i.ytimg.com,yt3.ggpht.com', gv: true,
+    { id: 'google', title: _('Google profile'),      def: 'youtube.com,i.ytimg.com,yt3.ggpht.com', old: 'www.youtube.com,i.ytimg.com,yt3.ggpht.com', gv: true,
       descr: _('Hosts of zapret-hosts-google.txt (YouTube). The domains must be in that list, otherwise the profile is not used.') },
-    { id: 'quic',   title: _('QUIC profile'),        def: 'www.youtube.com,discord.com,cloudflare.com',
+    { id: 'quic',   title: _('QUIC profile'),        def: 'youtube.com,discord.com,cloudflare.com',
       descr: _('HTTP/3.') },
     { id: 'voice',  title: _('Discord voice'),       def: '', nodoms: true,
       descr: _('Voice calls in Discord: the first packet of a call (IP Discovery) goes to the voice servers Discord names as the nearest; an answer means the call can connect. A strategy found here goes into a voice profile (UDP 19294-19344, 50000-50100), made in front of the others when NFQWS2_OPT has none.') },
@@ -29,6 +29,7 @@ const CDN_FILES = [
     'cdn.akamai.steamstatic.com/steam/apps/570/ss_ad8eee787704745ccdecdfde3a5cd2733704898d.1920x1080.jpg',
     'upload.wikimedia.org/wikipedia/commons/thumb/3/3f/Fronalpstock_big.jpg/1280px-Fronalpstock_big.jpg',
     'yastatic.net/jquery/3.3.1/jquery.min.js',
+    'ei.phncdn.com/www-static/images/vmobile/eighteen-plus-ru.png',
 ];
 
 const CAT_LOG = '/tmp/zapret2.d/catalog.log';
@@ -110,8 +111,8 @@ let field = function(title, elems, descr) {
     ]);
 };
 
-let confirmSelect = function() {
-    return select([ 1, 3, 5, 10, 15, 20, 30 ].map(n => [ '' + n, '' + n ]), '5');
+let confirmSelect = function(profile) {
+    return select([ 1, 3, 5, 10, 15, 20, 30 ].map(n => [ '' + n, '' + n ]), profile == 'voice' || profile == 'vtls' ? '3' : '5');
 };
 
 let confirmNote = function() {
@@ -965,7 +966,7 @@ return baseclass.extend({
                 let ok = p.nomodule || (st == 'ok');
                 this['cb_' + p.id] = E('input', { 'type': 'checkbox', 'checked': ok ? 'checked' : null, 'disabled': ok ? null : 'disabled' });
                 this['in_' + p.id] = E('input', { 'type': 'hidden', 'value': '' });
-                this['conf_' + p.id] = confirmSelect();
+                this['conf_' + p.id] = confirmSelect(p.id);
                 let body = [ E('div', {}, _('The servers come from Discord (latency.discord.media), no list to enter.')) ];
                 if (ok) {
                     body.push(E('div', { 'style': 'margin-top: .3em;' }, [ _('Final checks'), ' ', this['conf_' + p.id], ' ', info(confirmNote()) ]));
@@ -1001,7 +1002,7 @@ return baseclass.extend({
                     this['in_' + p.id] = E('textarea', { 'class': 'cbi-input-textarea', 'rows': p.own ? 2 : 4,
                                                          'style': 'width: 100%; font-family: monospace;',
                                                          'placeholder': p.own ? 'example.com' : '' }, p.def.replace(/,/g, '\n'));
-                    this['conf_' + p.id] = confirmSelect();
+                    this['conf_' + p.id] = confirmSelect(p.id);
                     let gvRow = '';
                     if (p.gv) {
                         this.cb_gv = E('input', { 'type': 'checkbox', 'checked': 'checked' });

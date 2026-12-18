@@ -27,6 +27,11 @@ Strategy tools, a saved config restored, a YouTube switch set by hand) writes `l
 says `lite|off|time|what`: `next` is refused until the setup runs again. A router set up by an older build is judged once
 by whether its strategies are still the chosen ones.
 
+A full Lite run selects five finalists each for TLS, Google and QUIC, and three each for Discord voice and voice TLS.
+The UDP test depends on ucode-mod-socket. The voice TLS test runs independently. Lite uses local catalogs unless
+CATALOG_ENABLE is set. Full setup enables the automatic YouTube checks and starts Telegram with the configured
+Worker or domain, falling back to the public list on a fresh setup.
+
 The run forms of Autotune, Strategy catalogs, Blockcheck and Diagnostics keep
 their inputs on the router (`/etc/zapret2-luci/ui-prefs.json`, saved on every
 change, read only by these pages).
@@ -904,9 +909,9 @@ not touched or restarted by it.
 - `check` - asks GitHub for the latest release (`/releases/latest`), nothing else.
 - `start [tag]` / `run [tag]` - install the latest release or the named one (`v<version>-r<N>`, also an older
   one), detached or in the foreground. `auto` - what cron runs.
-- `on` / `off` - the nightly run (marker `/etc/zapret2-luci/selfupdate.off`; it is not part of a saved config).
+- `on` / `off` - the nightly run (marker `/etc/zapret2-luci/selfupdate.on`; it is not part of a saved config).
   The cron line (`zapret2-luci-selfupdate`, 03:MM with the minute taken from the router's MAC address) is put
-  in by the package's postinst, so the nightly run is on unless switched off.
+  in by the package's postinst, only after explicit opt-in.
 
 Starting with r222, the installed updater runs `opkg update` or `apk update` once after
 verifying the new packages and before installing them. A feed error is logged and the
@@ -1200,7 +1205,7 @@ unavailable - the Service page can roll the configuration back. The strategy too
 third-party servers from the router to measure them (the sites you enter, YouTube video servers,
 Discord voice servers, CDN files, the hosts of the TCP 16-20 test). It works by changing
 packets of connections (DPI circumvention); it is not a VPN and does not hide traffic. The one
-exception is the Telegram switch (off by default): with it the connections of the Telegram apps, and of
+exception is the Telegram switch (enabled during full Lite setup): with it the connections of the Telegram apps, and of
 the sites added to the Worker, go through Cloudflare and third-party domains, which see the addresses and
 the amount of data; the content stays encrypted between the device and Telegram or the site.
 Laws on circumventing network filtering differ between countries: you are responsible for using
@@ -1211,7 +1216,7 @@ endorsed by any of them.
 ## Telegram through Cloudflare
 
 For a provider that blocks the addresses of Telegram: no TCP connection to them starts, so no strategy has
-anything to act on. The page *Telegram* (Strategy tools package; off by default) has one switch.
+anything to act on. The page *Telegram* (Strategy tools package, enabled during full Lite setup) has one switch.
 
 How it works. Telegram's data centers accept the same obfuscated MTProto stream inside a WebSocket (`/apiws`, the
 entry of the web clients). A domain behind Cloudflare whose records `kws1`..`kws5`, `kws203` point at the data
@@ -1331,8 +1336,8 @@ and the repeats). A test setup reads
 
 With Podkop on the router, the names it sends through its proxy can still leave
 another way: a device with its own DNS (DoH in a browser), an address remembered
-from before, Podkop stopped. The switch *Podkop kill switch* (Settings, off by
-default; shown only where Podkop is installed) closes that. `podkop-kill.sh build`
+from before, Podkop stopped. The switch *Podkop kill switch* (Settings, enabled by
+default when Podkop is installed) closes that. `podkop-kill.sh build`
 reads Podkop's UCI config (both the `config section` schema and the older
 `config main` one): the names of every proxy / vpn / block section - its own
 domains (list or text), the community lists (plain lists of itdoginfo/allow-domains,

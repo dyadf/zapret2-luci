@@ -225,7 +225,7 @@ return baseclass.extend({
                 let mk = (label, cls, fn) => { let b = E('button', { 'class': cls }, label); b.onclick = ui.createHandlerFn(this, fn); return b; };
                 let q = _('The next strategy of the last run is put in for it and zapret2 restarts. Go on?');
                 this.btn_start = mk(_('Set up the bypass'), tools.BTN.positive, () => this.act([ 'start' ],
-                    _('zapret2 is started if it is not running, the router is checked, the catalogs are updated, the strategies are measured on the sites (several minutes; the network keeps working), then the best ones are applied and zapret2 restarts once. Go on?')));
+                    _('zapret2 is started if it is not running, the router is checked, the strategies are measured on the sites (several minutes; the network keeps working), then the best ones are applied and zapret2 restarts once. Go on?')));
                 this.btn_abort = mk(_('Abort'), tools.BTN.negative, () => this.act([ 'abort' ]));
                 this.btn_yt = mk(_('YouTube'), tools.BTN.action, () => this.act([ 'next', 'youtube' ], q));
                 this.btn_sites = mk(_('Other sites'), tools.BTN.action, () => this.act([ 'next', 'sites' ], q));
@@ -260,7 +260,7 @@ return baseclass.extend({
                     E('h2', { 'class': 'fade-in' }, tools.AppName + ' - ' + _('Lite mode')),
                     E('div', { 'class': 'cbi-section fade-in' }, [
                         E('p', { 'class': 'cbi-section-descr' }, [ _('One click sets the bypass up.'), ' ',
-                            tools.tip(_('zapret2 is started, the router is checked for what keeps the bypass from working, the strategy catalogs are updated, every strategy is measured on the sites of the profiles (the list of the Selection tab of Strategy tools, or the built-in one; Discord calls where the router can check them), the best strategy of each profile is applied and the sites are checked once more. A profile nothing opened gets a second, longer run. Podkop is not touched. The pages of Strategy tools do the same step by step with every setting in view.') + ' ' + _('Lite mode stays on while what it set up is in use: the strategies of its profiles and the automatic YouTube switches. A change of any of them on the other pages switches it off; its buttons below then wait for a new setup.')) ]),
+                            tools.tip(_('zapret2 is started, the router is checked for what keeps the bypass from working, every strategy is measured on the sites of the profiles (the list of the Selection tab of Strategy tools, or the built-in one; Discord calls where the router can check them), the best strategy of each profile is applied and the sites are checked once more. A profile nothing opened gets a second, longer run. YouTube and Telegram are enabled automatically. Telegram uses public servers unless configured otherwise. The pages of Strategy tools do the same step by step with every setting in view.') + ' ' + _('Lite mode stays on while what it set up is in use: the strategies of its profiles and the automatic YouTube switches. A change of any of them on the other pages switches it off; its buttons below then wait for a new setup.')) ]),
                         tools.btnRow(this.btn_start, this.btn_abort, this.stateLine),
                         this.modeBox,
                         this.healthBox, this.actionStatus,

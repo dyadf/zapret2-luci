@@ -64,8 +64,14 @@ opkg install luci-app-zapret2_<version>_all.ipk
 
 Reload the page without its cache afterwards (Ctrl+F5).
 
-Later releases install themselves at night. The switch and the buttons Check / Install / Roll back are on the
-Service page, row "Plugin update"; from a shell: `/usr/libexec/zapret2-luci/selfupdate.sh off`.
+Automatic updates are off by default. Enable nightly installation of plugin releases on the Service page. The switch and the buttons Check / Install / Roll back are on the
+Service page, row "Plugin update"; from a shell: `/usr/libexec/zapret2-luci/selfupdate.sh on`.
+
+## Lite defaults
+
+Full Lite setup enables automatic YouTube handling and Telegram with public servers unless a custom domain or Worker is configured. The Podkop kill switch defaults to on when Podkop is installed. Sites routed through Podkop may be unavailable while sing-box is stopped. You can disable the switch in Settings.
+
+TLS, Google and QUIC default to five final checks each. Discord voice and voice TLS default to three each. UDP voice testing requires ucode-mod-socket. Google tests include dynamically discovered *.googlevideo.com hosts. With catalog updates disabled, Lite uses locally available strategies.
 
 ## YouTube TCP window
 
@@ -127,7 +133,7 @@ handles network traffic: a wrong setting can make sites or the whole connection 
 roll the configuration back. The strategy tools contact third-party servers from the router to measure them: the
 sites of your lists, YouTube video servers, Discord voice servers, CDNs and the hosts of the TCP 16-20 test. It
 works by changing packets of connections (DPI circumvention); it is not a VPN and does not hide traffic. The one
-exception is the Telegram switch (off by default): with it the connections of the Telegram apps, and of the
+exception is the Telegram switch (enabled during full Lite setup): with it the connections of the Telegram apps, and of the
 sites added to the list, go through the selected server or third-party domains, which see the addresses and the amount of
 data; the content stays encrypted between the device and Telegram or the site. Laws on circumventing network filtering differ between countries: you are responsible for using it where
 and how it is allowed. Service names (Discord, YouTube, Google, Cloudflare, OpenWrt, GL.iNet and others) are

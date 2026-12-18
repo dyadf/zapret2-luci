@@ -9,6 +9,7 @@ TG_DOM=/etc/zapret2-luci/tg.domain
 TG_LIST=/etc/zapret2-luci/tg.list
 TG_UC=/usr/share/zapret2-luci/tgws.uc
 TG_PID=/tmp/zapret2.d/tg.pid
+TG_HASH=/tmp/zapret2.d/tg.sha256
 TG_STAT=/tmp/zapret2.d/tg.stat
 TG_ARGS=/tmp/zapret2.d/tg.args
 TG_UP=/tmp/zapret2.d/tg.up
@@ -419,8 +420,11 @@ tg_calls_gone()
 	local p
 	p=$( cat /tmp/zapret2.d/tgudp.pid 2>/dev/null )
 	case "$p" in ''|*[!0-9]*) ;; *) grep -q 'tg[a-z]*\.uc' /proc/$p/cmdline 2>/dev/null && kill "$p" 2>/dev/null ;; esac
-	while ip rule del fwmark 0x10000000/0x10000000 lookup 251 2>/dev/null; do :; done
-	ip route flush table 251 2>/dev/null
+	# The current Worker also uses table 251. Keep its active TPROXY route.
+	if [ "$1" != keep ]; then
+		while ip rule del fwmark 0x10000000/0x10000000 lookup 251 2>/dev/null; do :; done
+		ip route flush table 251 2>/dev/null
+	fi
 	rm -f /etc/zapret2-luci/tg.calls /tmp/zapret2.d/tgudp.pid /tmp/zapret2.d/tgudp.stat /tmp/zapret2.d/tgudp.args /tmp/zapret2.d/tg.turn /tmp/zapret2.d/tg.turnerr /tmp/zapret2.d/tg.tpno /tmp/zapret2.d/tg.tperr
 	return 0
 }
@@ -548,7 +552,7 @@ $( [ $ex = 1 ] && printf '\t\tchain luci_tgtp {\n\t\t\ttype filter hook prerouti
 tg_stop()
 {
 	if tg_alive; then tg_sample; kill "$( cat $TG_PID )" 2>/dev/null; fi
-	rm -f $TG_PID $TG_ARGS $TG_STAT $TG_POOL
+	rm -f $TG_PID $TG_ARGS $TG_STAT $TG_POOL $TG_HASH
 }
 
 tg_start()
@@ -569,6 +573,7 @@ tg_start()
 	if tg_alive && [ "$( sed 's/@[0-9.,]*//g' $TG_ARGS 2>/dev/null )" = "$( echo "$args" | sed 's/@[0-9.,]*//g' )" ]; then return 0; fi
 	tg_stop
 	echo "$args" > $TG_ARGS
+	sha256sum "$TG_UC" > "$TG_HASH" || rm -f "$TG_HASH"
 	start-stop-daemon -S -b -m -p $TG_PID -x /usr/bin/ucode -- "$TG_UC" $TG_STAT $args
 	rm -f $TG_POOL; tg_nft_down
 	sleep 1
@@ -731,10 +736,15 @@ case "$1" in
 		;;
 	upgraded)
 		tg_migrate || exit 1
-		tg_alive && tg_stop
-		tg_calls_gone
-		tg_nft_down
-		[ -f $TG_ON ] && tg_apply
+		if [ -f "$TG_ON" ] && tg_alive && [ -s "$TG_HASH" ] &&
+			[ "$(sha256sum "$TG_UC")" = "$(cat "$TG_HASH")" ]; then
+			if tg_want_exact; then tg_calls_gone keep; else tg_calls_gone; fi
+		else
+			tg_stop
+			tg_calls_gone
+			tg_nft_down
+		fi
+		[ -f "$TG_ON" ] && tg_apply
 		exit 0
 		;;
 	serverkey)

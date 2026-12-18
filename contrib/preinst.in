@@ -3,6 +3,12 @@ set -eu
 [ -z "${IPKG_INSTROOT:-}" ] && [ "${IPKG_NO_SCRIPT:-}" != 1 ] || exit 0
 base=/www/luci-static/resources/view/zapret2
 previous=$(cat "$base/@MARKER@" 2>/dev/null || true)
+# Older relays have no runtime checksum. Capture the old file before unpacking.
+tg=/tmp/zapret2.d/tg
+uc=/usr/share/zapret2-luci/tgws.uc
+if [ "@MODE@" != lite ] && [ -s "$tg.pid" ] && [ ! -s "$tg.sha256" ] && [ -s "$uc" ]; then
+	sha256sum "$uc" > "$tg.sha256" || rm -f "$tg.sha256"
+fi
 case "$previous" in 189|192) ;; *) exit 0 ;; esac
 umask 077
 mode=@MODE@

@@ -724,7 +724,11 @@ sc_cron_wanted()
 }
 apply_cron_task_skipcache()  { rm -f $SC_AUTO /tmp/zapret2.d/sc.samples; cron_task "$SC_MARKER" "$( sc_cron_wanted && echo 1 || echo 0 )" "* * * * *" "* * * * *" "$WATCH_SCRIPT" tick; }
 
-pk_on() { [ "$( uci -q get $ZAPRET_CFG_SEC.PODKOP_KILL )" = 1 ]; }
+pk_on()
+{
+	[ -f "${PK_PODKOP:-/etc/config/podkop}" ] || return 1
+	[ "$(uci -q get $ZAPRET_CFG_SEC.PODKOP_KILL || echo 1)" = 1 ]
+}
 
 pk_active() { pk_on && [ -s "$PK_HOSTS" ] && [ -f "$PK_LUA" ]; }
 

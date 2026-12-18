@@ -2515,8 +2515,8 @@ msgstr "Для этого будет поставлена следующая с�
 msgid "Set up the bypass"
 msgstr "Настроить обход"
 
-msgid "zapret2 is started if it is not running, the router is checked, the catalogs are updated, the strategies are measured on the sites (several minutes; the network keeps working), then the best ones are applied and zapret2 restarts once. Go on?"
-msgstr "zapret2 будет запущен, если не работает, роутер проверен, каталоги обновлены, стратегии проверены на сайтах (несколько минут; сеть продолжает работать), затем лучшие применятся и zapret2 один раз перезапустится. Продолжить?"
+msgid "zapret2 is started if it is not running, the router is checked, the strategies are measured on the sites (several minutes; the network keeps working), then the best ones are applied and zapret2 restarts once. Go on?"
+msgstr "zapret2 будет запущен, если не работает, роутер проверен, стратегии проверены на сайтах (несколько минут; сеть продолжает работать), затем лучшие применятся и zapret2 один раз перезапустится. Продолжить?"
 
 msgid "Other sites"
 msgstr "Другие сайты"
@@ -2548,8 +2548,8 @@ msgstr "Простой режим"
 msgid "One click sets the bypass up."
 msgstr "Обход настраивается одним нажатием."
 
-msgid "zapret2 is started, the router is checked for what keeps the bypass from working, the strategy catalogs are updated, every strategy is measured on the sites of the profiles (the list of the Selection tab of Strategy tools, or the built-in one; Discord calls where the router can check them), the best strategy of each profile is applied and the sites are checked once more. A profile nothing opened gets a second, longer run. Podkop is not touched. The pages of Strategy tools do the same step by step with every setting in view."
-msgstr "zapret2 запускается, роутер проверяется на то, что мешает обходу, обновляются каталоги стратегий, каждая стратегия проверяется на сайтах профилей (список со вкладки «Выбор» в «Инструментах стратегий» или встроенный; звонки Discord - там, где роутер умеет их проверять), лучшая стратегия каждого профиля применяется, и сайты проверяются ещё раз. Профиль, для которого ничего не открылось, получает второй, более долгий прогон. Podkop не затрагивается. Страницы «Инструментов стратегий» делают то же по шагам, со всеми настройками на виду."
+msgid "zapret2 is started, the router is checked for what keeps the bypass from working, every strategy is measured on the sites of the profiles (the list of the Selection tab of Strategy tools, or the built-in one; Discord calls where the router can check them), the best strategy of each profile is applied and the sites are checked once more. A profile nothing opened gets a second, longer run. YouTube and Telegram are enabled automatically. Telegram uses public servers unless configured otherwise. The pages of Strategy tools do the same step by step with every setting in view."
+msgstr "zapret2 запускается, роутер проверяется на то, что мешает обходу, каждая стратегия проверяется на сайтах профилей (список со вкладки «Выбор» в «Инструментах стратегий» или встроенный; звонки Discord - там, где роутер умеет их проверять), лучшая стратегия каждого профиля применяется, и сайты проверяются ещё раз. Профиль, для которого ничего не открылось, получает второй, более долгий прогон. YouTube и Telegram включаются автоматически. По умолчанию Telegram использует общедоступные серверы. Страницы «Инструментов стратегий» делают то же по шагам, со всеми настройками на виду."
 
 msgid "Lite mode stays on while what it set up is in use: the strategies of its profiles and the automatic YouTube switches. A change of any of them on the other pages switches it off; its buttons below then wait for a new setup."
 msgstr "Простой режим остаётся включённым, пока действует то, что он настроил: стратегии его профилей и автоматические переключатели YouTube. Изменение любого из них на других страницах выключает его; кнопки ниже тогда ждут новой настройки."

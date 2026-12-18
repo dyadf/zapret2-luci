@@ -14,9 +14,12 @@ LITE_ST=${LITE_ST:-/tmp/zapret2.d/lite.state}
 LITE_LOG=${LITE_LOG:-/tmp/zapret2.d/lite.log}
 LITE_PID=/tmp/zapret2.d/lite.pid
 LITE_ALL="tls google quic voice vtls"
-LITE_TLS="rutracker.org,rutor.info,nnmclub.to,x.com,discord.com,www.linkedin.com,www.instagram.com,www.facebook.com,soundcloud.com,www.patreon.com,signal.org,medium.com"
-LITE_GOOGLE="www.youtube.com,i.ytimg.com,yt3.ggpht.com,youtubei.googleapis.com,youtube.googleapis.com"
-LITE_QUIC="www.youtube.com,discord.com,cloudflare.com"
+LITE_TLS="rutracker.org,rutor.info,x.com,discord.com,linkedin.com,instagram.com,pornhub.com,flibusta.is"
+LITE_GOOGLE="youtube.com,i.ytimg.com,yt3.ggpht.com"
+LITE_QUIC="youtube.com,discord.com,cloudflare.com"
+LITE_CDN="cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js,cdn.jsdelivr.net/npm/vue@3.4.21/dist/vue.global.prod.js,cdn.akamai.steamstatic.com/steam/apps/570/ss_ad8eee787704745ccdecdfde3a5cd2733704898d.1920x1080.jpg,upload.wikimedia.org/wikipedia/commons/thumb/3/3f/Fronalpstock_big.jpg/1280px-Fronalpstock_big.jpg,yastatic.net/jquery/3.3.1/jquery.min.js,ei.phncdn.com/www-static/images/vmobile/eighteen-plus-ru.png"
+LITE_CHECKS="tls:5,google:5,quic:5,voice:3,vtls:3"
+TG=${LITE_TG:-$EXE_DIR/tg.sh}
 AT="$EXE_DIR/autotune.sh"
 DIAG=${LITE_DIAG:-$EXE_DIR/diag.sh}
 CATALOG=${LITE_CATALOG:-$EXE_DIR/catalog.sh}
@@ -35,7 +38,7 @@ nfq_run() { ${LITE_NFQ_CHECK:-pidof nfqws2} >/dev/null 2>&1; }
 
 voice_can() { [ -n "$LITE_VOICE" ] && { [ "$LITE_VOICE" = 1 ]; return; }; [ "$( "$AT" profiles voice 2>/dev/null | sed -n 's/^voice|//p' | head -n 1 )" = ok ]; }
 
-profiles() { if voice_can; then echo "tls google quic voice vtls"; else echo "tls google quic"; fi; }
+profiles() { if voice_can; then echo "tls google quic voice vtls"; else echo "tls google quic vtls"; fi; }
 
 valid_dom() { echo "$1" | grep -qE '^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$'; }
 
@@ -299,7 +302,7 @@ health()
 select_run()
 {
 	local st f
-	if ! "$AT" start "$1" "$2" "$3" "$4" "$5" 2 0 1 catalog - fast catalog "" 3 >> "$LITE_LOG" 2>&1; then
+	if ! "$AT" start "$1" "$2" "$3" "$4" "$5" 2 0 1 catalog "$LITE_CDN" fast catalog "" "$LITE_CHECKS" >> "$LITE_LOG" 2>&1; then
 		return 1
 	fi
 	while :; do
@@ -329,17 +332,19 @@ do_run()
 		rm -f $LITE_PID
 		return 1
 	fi
-	stage update "updating the strategy catalogs"
-	if [ -x "$CATALOG" ]; then
-		if ! "$CATALOG" update > /tmp/zapret2.d/lite.cat 2>&1; then
-			f=$( awk '$1 == "FAIL" { sub(/:$/, "", $2); printf "%s%s", (n++ ? ", " : ""), $2 }' /tmp/zapret2.d/lite.cat )
-			if grep -q '^OK ' /tmp/zapret2.d/lite.cat && [ -n "$f" ]; then
-				say "the catalogs were updated except: $f (the strategies they gave before are used)"
-			else
-				say "the catalogs could not be downloaded (GitHub blocked or no connection?): the strategies already on the router are used"
+	if [ "$(uci -q get "$ZAPRET_CFG_SEC.CATALOG_ENABLE")" = 1 ]; then
+		stage update "updating the strategy catalogs"
+		if [ -x "$CATALOG" ]; then
+			if ! "$CATALOG" update > /tmp/zapret2.d/lite.cat 2>&1; then
+				f=$( awk '$1 == "FAIL" { sub(/:$/, "", $2); printf "%s%s", (n++ ? ", " : ""), $2 }' /tmp/zapret2.d/lite.cat )
+				if grep -q '^OK ' /tmp/zapret2.d/lite.cat && [ -n "$f" ]; then
+					say "the catalogs were updated except: $f (the strategies they gave before are used)"
+				else
+					say "the catalogs could not be downloaded (GitHub blocked or no connection?): the strategies already on the router are used"
+				fi
 			fi
+			cat /tmp/zapret2.d/lite.cat >> "$LITE_LOG"; rm -f /tmp/zapret2.d/lite.cat
 		fi
-		cat /tmp/zapret2.d/lite.cat >> "$LITE_LOG"; rm -f /tmp/zapret2.d/lite.cat
 	fi
 	plist=${only:-$( profiles )}
 	t=$( tls_doms ); g=$( doms google "$LITE_GOOGLE" ); q=$( doms quic "$LITE_QUIC" )
@@ -378,6 +383,7 @@ do_run()
 		stage youtube "YouTube: everything automatic"
 		"$DIAG" skipcache mode others auto >> "$LITE_LOG" 2>&1
 		"$DIAG" skipcache hide auto >> "$LITE_LOG" 2>&1
+		"$DIAG" ytauto on >> "$LITE_LOG" 2>&1
 		"$DIAG" fastfail self on >> "$LITE_LOG" 2>&1
 	fi
 	stage apply "applying the best strategies"
@@ -386,6 +392,10 @@ do_run()
 		stage failed "the selected strategies were refused"
 		rm -f $LITE_PID
 		return 1
+	fi
+	if [ -z "$only" ] && [ -x "$TG" ]; then
+		# With no explicit Worker or domain the relay selects public servers.
+		"$TG" on >> "$LITE_LOG" 2>&1 || say "Telegram: relay not ready, see the Telegram page"
 	fi
 	lite_on
 	stage verify "checking the sites with the new strategies"

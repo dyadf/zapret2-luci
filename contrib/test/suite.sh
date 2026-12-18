@@ -304,7 +304,7 @@ $LUCI/autoupdate.sh off > /tmp/au3.log 2>&1
 echo "    on: $(cat /tmp/au1.log) ($AU1 cron lines), status: $(cat /tmp/au2.log), off: $(cat /tmp/au3.log)"
 check "the zapret2 auto update switch of the Service page: on = the option and the cron line (a weekly schedule shows no time of day), off = both gone" "grep -q '^auto|on|$' /tmp/au1.log && [ $AU1 = 1 ] && grep -q '^auto|on|$' /tmp/au2.log && grep -q '^auto|off|$' /tmp/au3.log && ! grep -q zapret2-luci-autoupdate /etc/crontabs/root && [ \"\$(uci -q get zapret2.config.AUTOUPDATE_ENABLE)\" = 0 ]"
 check "daemon log cron removed" "! grep -q 'zapret2+\*.log' /etc/crontabs/root"
-check "no duplicate cron lines (the nightly update of the plugin is the one that stays)" "[ \$(grep -vc zapret2-luci-selfupdate /etc/crontabs/root) -le 1 ] && [ \$(grep -c zapret2-luci-selfupdate /etc/crontabs/root) = 1 ]"
+check "no duplicate cron lines (plugin updates default to off)" "[ \$(grep -vc zapret2-luci-selfupdate /etc/crontabs/root) -le 1 ] && [ \$(grep -c zapret2-luci-selfupdate /etc/crontabs/root) = 0 ]"
 }
 
 sec_10()
@@ -872,7 +872,7 @@ uci set zapret2.config.NFQWS2_OPT="$ATOPT"; uci commit zapret2
 $LUCI/safe-apply.sh apply 0 sync >/dev/null 2>&1
 check "test config applied"       "grep -q 'name=discord_tls' /opt/zapret2/config"
 LT=$LUCI/lite.sh; rm -rf /tmp/lited; mkdir -p /tmp/lited
-printf '%s\n' '#!/bin/sh' '[ "$1" != medium.com ]' > /tmp/lt-probe.sh; chmod 755 /tmp/lt-probe.sh
+printf '%s\n' '#!/bin/sh' '[ "$1" != flibusta.is ]' > /tmp/lt-probe.sh; chmod 755 /tmp/lt-probe.sh
 export LITE_DIR=/tmp/lited LITE_ST=/tmp/lite.st LITE_LOG=/tmp/lite.log LITE_VOICE=0 LITE_FG=1 LITE_NOWAIT=1 LITE_PROBE=/tmp/lt-probe.sh
 cat > /tmp/lt-repair.sh <<'FIXEOF'
 #!/bin/sh
@@ -908,8 +908,8 @@ $LT next sites > /tmp/lt1.log 2>&1; rc1=$?
 LA1=$($AT actions | sed -n 's/^tls|//p'); LG1=$($LT status | grep '^profile|google|' | cut -d'|' -f1-4)
 LS2=$($LT status | grep '^profile|tls|' | cut -d'|' -f1-4); LV=$($LT status | grep '^verify|' | cut -d'|' -f3-)
 $LT next sites > /tmp/lt2.log 2>&1; rc2=$?
-check "Lite mode: the run's ranked strategies are kept per profile (baseline and the ones that opened nothing left out); 'something does not work' puts in the next one through the checked apply, and says when none is left" "[ '$LS1' = 'profile|tls|1|2 profile|google|1|1 profile|quic|0|0 ' ] && [ $rc1 = 0 ] && grep -qx applied /tmp/lt1.log && echo '$LA1' | grep -q 'multisplit:pos=1' && [ '$LS2' = 'profile|tls|2|2' ] && [ $rc2 = 4 ] && grep -q 'no other strategy' /tmp/lt2.log && grep -q 'multisplit:pos=1' /opt/zapret2/config"
-check "Lite mode: only the part that was named moves (other sites = the general profile, Google stays); the sites are checked after the change and the one that does not open is named" "[ '$LG1' = 'profile|google|1|1' ] && echo '$LV' | grep -qE '^[0-9]+\|[0-9]+\|medium.com\$'"
+check "Lite mode: the run's ranked strategies are kept per profile (baseline and the ones that opened nothing left out); 'something does not work' puts in the next one through the checked apply, and says when none is left" "[ '$LS1' = 'profile|tls|1|2 profile|google|1|1 profile|quic|0|0 profile|vtls|0|0 ' ] && [ $rc1 = 0 ] && grep -qx applied /tmp/lt1.log && echo '$LA1' | grep -q 'multisplit:pos=1' && [ '$LS2' = 'profile|tls|2|2' ] && [ $rc2 = 4 ] && grep -q 'no other strategy' /tmp/lt2.log && grep -q 'multisplit:pos=1' /opt/zapret2/config"
+check "Lite mode: only the part that was named moves (other sites = the general profile, Google stays); the sites are checked after the change and the one that does not open is named" "[ '$LG1' = 'profile|google|1|1' ] && echo '$LV' | grep -qE '^[0-9]+\|[0-9]+\|flibusta.is\$'"
 LM1=$($LT status | grep '^lite|')
 LOPT=$(uci -q get zapret2.config.NFQWS2_OPT)
 uci set zapret2.config.NFQWS2_OPT="$(echo "$LOPT" | sed 's/multisplit:pos=1/multisplit:pos=3/')"; uci commit zapret2
@@ -1213,7 +1213,7 @@ printf '%s\n' '#!/bin/sh' 'exit 0' > /tmp/lt-probe-ok.sh; chmod 755 /tmp/lt-prob
 printf '%s\n' '#!/bin/sh' 'echo "$*" >> /tmp/lt-diag.calls' > /tmp/lt-diag.sh; chmod 755 /tmp/lt-diag.sh; rm -f /tmp/lt-diag.calls
 printf '%s\n' '#!/bin/sh' 'echo "OK    z2k: 5 strategies, 5 pass the checks, 0 rejected, 0 blobs"' 'echo "FAIL  flowseal: none of the expected files"' 'exit 1' > /tmp/lt-cat.sh; chmod 755 /tmp/lt-cat.sh
 t0=$(date +%s)
-LITE_CATALOG=/tmp/lt-cat.sh AUTOTUNE_PROBE=/tmp/at-probe2.sh LITE_DIAG=/tmp/lt-diag.sh LITE_DIR=/tmp/lited2 LITE_ST=/tmp/lite2.st LITE_LOG=/tmp/lite2.log LITE_VOICE=0 LITE_FG=1 LITE_NOWAIT=1 LITE_POLL=2 LITE_PROBE=/tmp/lt-probe-ok.sh $LT start > /tmp/lt-run.log 2>&1; rcl=$?
+LITE_TG=/tmp/lt-diag.sh LITE_CATALOG=/tmp/lt-cat.sh AUTOTUNE_PROBE=/tmp/at-probe2.sh LITE_DIAG=/tmp/lt-diag.sh LITE_DIR=/tmp/lited2 LITE_ST=/tmp/lite2.st LITE_LOG=/tmp/lite2.log LITE_VOICE=0 LITE_FG=1 LITE_NOWAIT=1 LITE_POLL=2 LITE_PROBE=/tmp/lt-probe-ok.sh $LT start > /tmp/lt-run.log 2>&1; rcl=$?
 echo "    the whole Lite run: rc=$rcl, $(( $(date +%s) - t0 )) s, stage: $(cat /tmp/lite2.st 2>/dev/null)"
 grep '^###' /tmp/lite2.log | cut -c1-150 | sed 's/^/    /'
 LB=$(awk -F'|' '$1 == "tls" && $2 + 0 > 0 && $5 != "baseline" { print substr($0, length($1) + length($2) + length($3) + length($4) + length($5) + 6); exit }' /tmp/lited2/lite.res 2>/dev/null | tr -s ' ')
@@ -1222,7 +1222,7 @@ LSL=$(LITE_DIAG=/tmp/lt-diag.sh LITE_DIR=/tmp/lited2 LITE_ST=/tmp/lite2.st LITE_
 LST=$(LITE_DIR=/tmp/lited2 LITE_ST=/tmp/lite2.st LITE_VOICE=0 $LT status)
 check "Lite mode: the setup switches it on" "[ '$LSL' = 'lite|on' ]"
 check "Lite mode, one click from start to end: zapret2's autostart is seen to, the router checked, the strategies measured on the domains of the Selection tab for all three profiles, the best one of the general profile is in the config, the YouTube switches are set to automatic, the sites are checked after it" "[ $rcl = 0 ] && grep -q '^done|' /tmp/lite2.st && [ -n '$LB' ] && [ '$LB' = '$LC' ] && echo \"\$LST\" | grep -q '^profile|tls|1|[1-9]' && echo \"\$LST\" | grep -q '^profile|google|1|[1-9]' && echo \"\$LST\" | grep -q '^profile|quic|1|[1-9]' && echo \"\$LST\" | grep -qE '^verify\|[0-9]+\|2\|2\|\$' && grep -qE 'applied:|kept' /tmp/lite2.log && grep -qx health /tmp/lt-diag.calls && grep -qx 'skipcache mode others auto' /tmp/lt-diag.calls && grep -qx 'skipcache hide auto' /tmp/lt-diag.calls && grep -qx 'fastfail self on' /tmp/lt-diag.calls"
-check "Lite mode: one catalog source failing is named, the others count as updated (not 'no connection')" "grep -q 'the catalogs were updated except: flowseal (' /tmp/lite2.log && ! grep -q 'no connection' /tmp/lite2.log"
+check "Lite mode: no catalog auto-update by default, Telegram and YouTube automatic" "! grep -q 'updating the strategy catalogs' /tmp/lite2.log && grep -qx on /tmp/lt-diag.calls && grep -qx 'ytauto on' /tmp/lt-diag.calls"
 if [ -f /tmp/lt.prefs.keep ]; then mv -f /tmp/lt.prefs.keep /etc/zapret2-luci/ui-prefs.json; else rm -f /etc/zapret2-luci/ui-prefs.json; fi
 rm -rf /tmp/lited2 /tmp/lite2.st /tmp/lite2.log /tmp/lt-cat.sh /tmp/lt-probe-ok.sh /tmp/lt-run.log /tmp/lt-diag.sh /tmp/lt-diag.calls
 uci set zapret2.config.NFQWS2_OPT="$ATOPT"; uci commit zapret2; $LUCI/safe-apply.sh apply 0 sync >/dev/null 2>&1
@@ -2209,7 +2209,7 @@ export PK_PODKOP=/tmp/pkcfg PK_UCI=/tmp/pk-uci2.sh PK_DIR=/tmp/pkd PK_HOSTS=/tmp
 $PKS build > /tmp/pkb.log 2>&1
 check "Podkop kill switch: the list is built from Podkop's sections - its own names, a community list, a local file; an exclusion section goes to the list of names left alone; what cannot be read is said" "[ \"\$(tr '\n' ' ' < /tmp/pkh.txt)\" = 'ai.test kill.test local.test wild.test ' ] && [ \"\$(tr '\n' ' ' < /tmp/pkx.txt)\" = 'direct.test other.test ' ] && grep -q 'could not be read: community list nosuch' /tmp/pkb.log && ! grep -rq secret /tmp/pkh.txt /tmp/pkb.log"
 $LUCI/sync_config.sh -o /tmp/pk.cand > /dev/null 2>&1
-check "kill switch: off by default - nothing in the config, the status says off and names the sections" "! grep -q podkop_kill /tmp/pk.cand && $PKS status | grep -qx 'kill|off' && $PKS status | grep -qx 'names|4|2' && $PKS status | grep -qx 'section|main|proxy' && $PKS status | grep -qx 'section|ex|exclusion'"
+check "kill switch: enabled by default with Podkop and names the sections" "grep -q podkop_kill /tmp/pk.cand && $PKS status | grep -qx 'kill|on' && $PKS status | grep -qx 'names|4|2' && $PKS status | grep -qx 'section|main|proxy' && $PKS status | grep -qx 'section|ex|exclusion'"
 uci set zapret2.config.PODKOP_KILL=1; uci commit zapret2
 $LUCI/sync_config.sh -o /tmp/pk.cand > /dev/null 2>&1
 $LUCI/check-opt.sh -c /tmp/pk.cand > /tmp/pkc.log 2>&1; rcp=$?
@@ -3214,11 +3214,11 @@ echo "================ [t+$(( $(date +%s) - T0 ))s] 28. the plugin updates itsel
 	done
 ) && ok "refresh lists once before upgrade, tolerate unavailable feeds and skip refresh on downgrade" || bad "package list refresh"
 SUC=$(su_inst); SUN=${SUC%-r*}-r$(( ${SUC##*-r} + 1 ))
-check "selfupdate: the package put the nightly run into cron at its install" "[ \$(grep -c zapret2-luci-selfupdate /etc/crontabs/root) = 1 ]"
+check "selfupdate: manual by default after install" "! grep -q zapret2-luci-selfupdate /etc/crontabs/root && $SU status | grep -q '^auto|off|'"
 rm -f /etc/zapret2-luci/selfupdate.*; rm -rf /tmp/zapret2.d/su
 $SU cron
 echo "    installed $SUC, the next release $SUN; cron: $(grep zapret2-luci-selfupdate /etc/crontabs/root)"
-check "selfupdate status: the installed package and version, the nightly run on by default with one cron line" "$SU status | grep -q '^inst|$SUC|luci-app-zapret2\$' && $SU status | grep -qE '^auto\|on\|03:[0-5][0-9]\$' && [ \$(grep -c zapret2-luci-selfupdate /etc/crontabs/root) = 1 ] && $SU status | grep -q '^job|idle'"
+check "selfupdate status: the installed package and version, the nightly run disabled by default" "$SU status | grep -q '^inst|$SUC|luci-app-zapret2\$' && $SU status | grep -q '^auto|off|' && ! grep -q zapret2-luci-selfupdate /etc/crontabs/root && $SU status | grep -q '^job|idle'"
 su_as cur check > /tmp/su1.log 2>&1; su_as ok check > /tmp/su2.log 2>&1; su_as down check > /tmp/su3.log 2>&1
 check "selfupdate check: the same release = nothing newer, the next one is named, an unreachable list says so" "grep -qE '^check\|[0-9]+\|$SUC\|\$' /tmp/su1.log && grep -qE '^check\|[0-9]+\|$SUN\|\$' /tmp/su2.log && grep -qE '^check\|[0-9]+\|\|http404\$' /tmp/su3.log"
 $SU off > /tmp/su4.log 2>&1; : > /tmp/zapret2.d/su/log; su_as ok auto; rc=$?
@@ -3369,6 +3369,7 @@ cat > /tmp/tgc.uc <<'TGCEOF'
 import * as socket from 'socket';
 let s = socket.create(socket.AF_INET, socket.SOCK_STREAM, 0);
 if (!s.connect({ address: '127.0.0.1', port: +ARGV[0] })) { print('noconnect'); exit(0); }
+if (ARGV[6] == 'upgrade') system('/usr/libexec/zapret2-luci/tg.sh upgraded >/tmp/tg-upgrade.log 2>&1');
 let out = '';
 if (ARGV[1] == 'tls') out = chr(22, 3, 1, 2, 0) + 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
 else { for (let i = 0; i < length(ARGV[1]); i += 2) out += chr(hex(substr(ARGV[1], i, 2))); out += ARGV[2] ?? ''; }
@@ -3452,6 +3453,10 @@ echo "    with a Worker: $(grep '^mode' /tmp/tg-st3.log); a connection handed ov
 check "telegram: with a Worker the connections are handed to the relay with the address they were sent to (tproxy, its routing rule), and go through the Worker to that very address and port" "grep -q '^mode|exact$' /tmp/tg-st3.log && nft list chain inet zapret2_luci_tg luci_tgtp | grep -q 'tproxy ip to 127.0.0.1:18488' && ip rule list | grep -q 'lookup 251' && ! nft list chain inet zapret2_luci_tg luci_tgnat | grep -q luci_tgdc && [ '$TX1' = 'raw:127.0.0.1:18488: same' ]"
 check "telegram: with a Worker a TLS connection of a browser to an address of Telegram is carried to the site named in it, unchanged" "[ '$TW1' = 'raw:t.me:443: same' ] && [ '$TXWEB' = '$TW1' ] && grep -q '^raw|2|' /tmp/tg-st3.log"
 check "telegram: with a Worker the apps go through it too, straight to the address of their data center, and not through the public domains" "[ '$TW2' = 'raw:149.154.167.51:443: same' ] && [ '$TXMEDIA' = '$TX1' ] && grep -q '^raw|2|[1-9]' /tmp/tg-st3.log"
+TG_BEFORE=$(cat /tmp/zapret2.d/tg.pid)
+nft add element inet zapret2_luci_tg wks4 '{ 192.0.2.77 }'
+TXAFTER=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 8281 20 8192 upgrade 2>&1)
+check "telegram: upgrade preserves open media socket, relay, DNS set and Worker route" "[ '$TXAFTER' = 'raw:127.0.0.1:18488: same' ] && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" = '$TG_BEFORE' ] && nft list set inet zapret2_luci_tg wks4 | grep -q 192.0.2.77 && ip rule list | grep -q 'lookup 251'"
 check "telegram: with a Worker the data center of an address is still found through the public domains (only there a wrong data center says 'no such key')" "[ '$TW3' = 'dc4: same' ] && grep -qE '^tr\|[1-9]' /tmp/tg-st3.log"
 printf '%s\n' "TG_DNSVER='Dnsmasq version 2.90 Compile time options: IPv6 nftset'" 'TG_CONFDIR=/tmp/tgdns' 'TG_DNSCALLS=/tmp/tgdns.calls' >> /etc/zapret2-luci/tg.test; rm -rf /tmp/tgdns /tmp/tgdns.calls; mkdir -p /tmp/tgdns
 $TGS sites 'bad;name' > /tmp/tg-s0.log 2>&1; rcs0=$?
@@ -3493,8 +3498,11 @@ check "telegram: reject unknown preference" "! $TGS prefer missing.test"
 TGC=$($TGS workercode); $TGS worker - >/dev/null 2>&1
 check "telegram: without a Worker the relay goes back to its ports: no tproxy chain, no routing rule" "$TGS status | grep -q '^mode|ports$' && ! nft list chain inet zapret2_luci_tg luci_tgtp >/dev/null 2>&1 && ! ip rule list | grep -q 'lookup 251' && nft list chain inet zapret2_luci_tg luci_tgnat | grep -q luci_tgdc"
 check "telegram: the code of the Worker is given with the key of the router in it; without a Worker nothing of it is left running" "echo \"\$TGC\" | grep -q 'const KEY = \\\"suitekey0123456789ab\\\";' && ! echo \"\$TGC\" | grep -q __KEY__ && ! $TGS status | grep -q '^worker|' && [ ! -e /tmp/zapret2.d/tg.wk ]"
+TG_OLD_PID=$(cat /tmp/zapret2.d/tg.pid)
+echo changed > /tmp/zapret2.d/tg.sha256
 : > /etc/zapret2-luci/tg.calls; ip rule add fwmark 0x10000000/0x10000000 lookup 251 priority 9951; ip route replace local default dev lo table 251; : > /tmp/zapret2.d/tg.turn
 $TGS upgraded >/dev/null 2>&1
+check "telegram: changed relay code gets a fresh process" "[ -s /tmp/zapret2.d/tg.pid ] && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" != '$TG_OLD_PID' ] && sha256sum -c /tmp/zapret2.d/tg.sha256"
 check "telegram: an upgrade removes what the call bridge of older builds left (its switch file, routing rule and table, credentials)" "[ ! -e /etc/zapret2-luci/tg.calls ] && [ ! -e /tmp/zapret2.d/tg.turn ] && ! ip rule list | grep -q 'lookup 251' && [ -z \"\$(ip route show table 251 2>/dev/null)\" ]"
 $TGS off >/dev/null 2>&1
 check "telegram: off - no relay process, no table, no pid file" "! nft list table inet zapret2_luci_tg && ! pgrep -f 'tgws.u[c]' && [ ! -e /tmp/zapret2.d/tg.pid ] && [ ! -e /etc/zapret2-luci/tg.on ]"

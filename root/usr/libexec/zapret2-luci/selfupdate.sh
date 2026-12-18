@@ -15,7 +15,7 @@ SU_TEST=
 SU_BREAK=
 SU_ETC=/etc/zapret2-luci
 [ -f $SU_ETC/selfupdate.test ] && { . $SU_ETC/selfupdate.test; SU_TEST=1; }
-SU_OFF=$SU_ETC/selfupdate.off
+SU_ON=$SU_ETC/selfupdate.on
 SU_SKIP=$SU_ETC/selfupdate.skip
 SU_PREV=$SU_ETC/selfupdate.prev
 SU_DIR=/tmp/zapret2.d/su
@@ -345,7 +345,7 @@ su_cron()
 {
 	local m want= have
 	m=$(( 0x$( { cat /sys/class/net/br-lan/address 2>/dev/null || cat /sys/class/net/eth0/address 2>/dev/null; } | md5sum | cut -c1-4 ) % 60 ))
-	[ -f $SU_OFF ] || want="$m 3 * * * $LUCI_DIR/selfupdate.sh auto >/dev/null 2>&1 # $SU_MARKER"
+	[ -f "$SU_ON" ] && want="$m 3 * * * $LUCI_DIR/selfupdate.sh auto >/dev/null 2>&1 # $SU_MARKER"
 	have=$( grep "$SU_MARKER" $CRONTAB_FILE 2>/dev/null )
 	[ "$have" = "$want" ] && return 0
 	cron_task "$SU_MARKER" "$( [ -n "$want" ] && echo 1 || echo 0 )" "$m 3 * * *" "17 3 * * *" "$LUCI_DIR/selfupdate.sh" auto
@@ -358,7 +358,7 @@ do_status()
 	cur=$( cur_ver )
 	echo "inst|$cur|$( echo $names | tr ' ' ',' )"
 	[ -n "$SU_TEST" ] && echo "test|on|$SU_API"
-	echo "auto|$( [ -f $SU_OFF ] && echo off || echo on )|$( grep "$SU_MARKER" $CRONTAB_FILE 2>/dev/null | awk '{ printf "%02d:%02d", $2, $1 }' )"
+	echo "auto|$( [ -f "$SU_ON" ] && echo on || echo off )|$( grep "$SU_MARKER" $CRONTAB_FILE 2>/dev/null | awk '{ printf "%02d:%02d", $2, $1 }' )"
 	if p=$( job_pid ) || p=$( job_pid $SU_SPID ); then echo "job|run|$p"; else echo "job|idle"; fi
 	[ -s $SU_CHK ] && echo "check|$( head -n 1 $SU_CHK )"
 	[ -s $SU_RES ] && echo "last|$( head -n 1 $SU_RES )"
@@ -406,7 +406,7 @@ case "$1" in
 		exit ${rc:-1}
 		;;
 	auto)
-		if [ -f $SU_OFF ]; then su_cron; exit 0; fi
+		if [ ! -f "$SU_ON" ]; then su_cron; exit 0; fi
 		copy_self || exit 1
 		trim_log
 		$SU_RUN/selfupdate.sh _run latest auto >> $SU_LOG 2>&1
@@ -419,13 +419,14 @@ case "$1" in
 		exit $?
 		;;
 	on)
-		rm -f $SU_OFF
+		mkdir -p "$SU_ETC" && : > "$SU_ON" || exit 1
+		rm -f "$SU_ETC/selfupdate.off"
 		su_cron
 		do_status
 		;;
 	off)
 		mkdir -p $SU_ETC
-		: > $SU_OFF
+		rm -f "$SU_ON" "$SU_ETC/selfupdate.off"
 		su_cron
 		do_status
 		;;
