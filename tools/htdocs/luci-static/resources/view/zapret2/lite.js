@@ -49,14 +49,14 @@ return baseclass.extend({
 
             show: function(txt)
             {
+                this.lastStatus = txt;
                 let raw = (txt || '').split(NL).filter(l => l);
                 let lines = raw.filter(l => l[0] != '@').map(l => l.split('|'));
                 let get = k => lines.find(f => f[0] == k) || [ ];
                 let running = get('run')[1] == 'running';
                 let st = get('stage');
                 this.running = running;
-                this.btn_start.disabled = running;
-                this.btn_abort.disabled = !running;
+                this.btn_abort.disabled = !running || !!this.pendingAction;
                 let when = st[2] ? new Date(+st[2] * 1000).toLocaleString() : '';
                 let name = STAGES[st[1]] ? STAGES[st[1]]() : '';
                 let detail = (st[1] == 'select' && st[3]) ? ' (' + st[3] + ')' : '';
@@ -73,15 +73,44 @@ return baseclass.extend({
                 else if (lm[1] == 'on')
                     this.modeBox.appendChild(E('div', { 'style': 'color: #2ea256' }, _('Lite mode is on.')));
 
+                const [, id, phase, detailText] = get('repair');
+                this.repairing = !!this.pendingFix || phase == 'applying' || phase == 'checking';
+                const busy = running || this.repairing || !!this.pendingAction;
+                this.btn_start.disabled = busy;
+                const current = this.pendingFix || id;
+                const result = this.pendingFix ? 'applying' : phase;
+                const progress = {
+                    applying: _('Applying changes…'), checking: _('Checking the router again…'),
+                    done: _('The check passed. The warning has cleared.'),
+                    remains: _('The warning is still present. Try again or open Diagnostics.'),
+                    failed: _('Could not apply the change.'), unchecked: _('Could not verify the change.'),
+                };
+                const feedback = () => {
+                    const el = E('div', { 'class': 'z2-feedback', role: 'status', 'data-state': result });
+                    el.textContent = (progress[result] || '') + (result == 'failed' && detailText ? ' ' + detailText : '');
+                    return el;
+                };
                 this.clear(this.healthBox);
+                let found = false;
                 raw.filter(l => l[0] == '@').map(l => l.substring(1).split('|')).forEach(f => {
-                    let fix = diag.fixLabel(f[2]);
-                    this.healthBox.appendChild(E('div', { 'style': 'padding: .3em 0; font-weight: bold; color: ' + (f[0] == 'crit' ? '#c00' : '#c60') }, [
-                        diag.healthText(f), ' ',
-                        fix ? E('button', { 'class': f[2] == 'dns-encrypted' ? tools.BTN.neutral : tools.BTN.positive,
-                            'click': ui.createHandlerFn(this, () => this.fix(f[2])) }, fix) : '',
-                    ]));
+                    const fix = diag.fixLabel(f[2]);
+                    const selected = current && f[2] == current;
+                    if (selected) found = true;
+                    const row = E('div', { 'class': 'z2-finding', 'data-level': f[0] });
+                    const summary = E('div', { 'class': 'z2-finding-main' }, [ E('span', {}, diag.healthText(f)) ]);
+                    if (fix && !(selected && this.repairing)) {
+                        const button = E('button', { type: 'button', 'class': f[2] == 'dns-encrypted' ? tools.BTN.neutral : tools.BTN.positive,
+                            click: ui.createHandlerFn(this, () => this.fix(f[2])) }, fix);
+                        button.disabled = busy;
+                        summary.appendChild(button);
+                    }
+                    row.appendChild(summary);
+                    if (selected && result != 'done') row.appendChild(feedback());
+                    this.healthBox.appendChild(row);
                 });
+                if (current && !found && progress[result])
+                    this.healthBox.appendChild(E('div', { 'class': 'z2-finding', 'data-level': result },
+                        [ E('strong', {}, diag.fixLabel(current) || ''), feedback() ]));
 
                 this.clear(this.verifyBox);
                 let v = get('verify');
@@ -109,12 +138,12 @@ return baseclass.extend({
                 let left = k => profs.some(f => k.includes(f[1]) && +f[3] > 0 && +f[2] < +f[3]);
                 let has = k => profs.some(f => k.includes(f[1]));
                 [ [ this.btn_yt, [ 'google', 'quic' ] ], [ this.btn_sites, [ 'tls' ] ], [ this.btn_dc, [ 'voice', 'vtls' ] ] ].forEach(x => {
-                    x[0].disabled = running || off || !left(x[1]);
+                    x[0].disabled = busy || off || !left(x[1]);
                     x[0].title = off ? _('Lite mode is off: run the setup again.') : left(x[1]) ? '' : _('No other strategy was measured for it: run the setup again.');
                     x[0].style.display = has(x[1]) ? '' : 'none';
                 });
-                this.btn_back.disabled = running || !get('rollback').length;
-                this.btn_add.disabled = running;
+                this.btn_back.disabled = busy || !get('rollback').length;
+                this.btn_add.disabled = busy;
                 this.moreBox.style.display = any ? '' : 'none';
                 let sites = (get('sites')[1] || '').split(',').filter(d => d);
                 this.sitesLine.textContent = sites.length ? _('Added: %s').format(sites.join(', ')) : '';
@@ -123,7 +152,7 @@ return baseclass.extend({
             refresh: function()
             {
                 return L.resolveDefault(fs.exec(tools.litePath, [ 'status' ]), null).then(res => {
-                    this.show((res && res.stdout) || '');
+                    if (res && res.code == 0 && res.stdout && !this.pendingFix) this.show(res.stdout);
                     if (tools.shown(this.logArea)) return this.fillLog();
                 });
             },
@@ -139,15 +168,26 @@ return baseclass.extend({
             poll: function()
             {
                 this.ticks = (this.ticks || 0) + 1;
-                return this.refresh().then(() => { if (!this.running && this.ticks > 8) this.POLL.stop(); });
+                return this.refresh().then(() => { if (!this.running && !this.repairing && this.ticks > 8) this.POLL.stop(); });
             },
 
             act: function(args, question)
             {
-                if (question && !confirm(question)) return;
+                if (this.pendingAction || this.repairing || (question && !confirm(question))) return;
+                this.pendingAction = args[0];
+                this.actionStatus.dataset.state = 'applying';
+                this.actionStatus.textContent = _('Working...');
+                this.show(this.lastStatus);
                 return L.resolveDefault(fs.exec(tools.litePath, args), null).then(res => {
                     let out = ((res && (res.stdout || res.stderr)) || '').trim();
-                    if (!res || res.code != 0) ui.addNotification(null, E('p', { }, out || _('The router did not answer.')));
+                    this.pendingAction = null;
+                    const failed = !res || res.code != 0;
+                    this.actionStatus.dataset.state = failed ? 'failed' : 'done';
+                    this.actionStatus.textContent = failed ? out || _('The router did not answer.')
+                        : args[0] == 'next' ? _('Strategy applied.')
+                        : args[0] == 'rollback' ? _('Previous configuration restored.') : '';
+                    this.show(this.lastStatus);
+                    if (args[0] == 'add' && res && res.code == 0) this.siteInput.value = '';
                     this.ticks = 0;
                     this.POLL.start(500);
                     return this.refresh();
@@ -156,17 +196,32 @@ return baseclass.extend({
 
             fix: function(id)
             {
-                if (id == 'dns-encrypted') return encryptedDNS.open(() => this.act([ 'start' ]));
-                return L.resolveDefault(fs.exec(tools.diagPath, [ 'fix', id ]), null).then(res => {
-                    let out = ((res && (res.stdout || res.stderr)) || '').trim();
-                    if (out) ui.addNotification(null, E('p', { }, out));
-                    return this.act([ 'start' ]);
-                });
+                if (this.running || this.repairing) return;
+                const run = async () => {
+                    if (this.pendingFix) return;
+                    this.pendingFix = id;
+                    this.actionStatus.textContent = '';
+                    this.show(this.lastStatus);
+                    const res = await L.resolveDefault(fs.exec(tools.litePath, ['repair', id]), null);
+                    this.pendingFix = null;
+                    if (!res || res.code != 0) {
+                        this.show(this.lastStatus);
+                        this.actionStatus.dataset.state = 'failed';
+                        this.actionStatus.textContent = ((res && (res.stdout || res.stderr)) || _('The router did not answer.')).trim();
+                        return;
+                    }
+                    this.ticks = 0;
+                    this.POLL.start(500);
+                    await this.refresh();
+                };
+                return id == 'dns-encrypted' ? encryptedDNS.open(run) : run();
             },
 
             render: function(data)
             {
                 if (!data) return;
+                if (!document.getElementById('z2-lite-styles'))
+                    document.head.appendChild(E('link', { id: 'z2-lite-styles', rel: 'stylesheet', href: L.resource('view/zapret2/styles.css') }));
                 let mk = (label, cls, fn) => { let b = E('button', { 'class': cls }, label); b.onclick = ui.createHandlerFn(this, fn); return b; };
                 let q = _('The next strategy of the last run is put in for it and zapret2 restarts. Go on?');
                 this.btn_start = mk(_('Set up the bypass'), tools.BTN.positive, () => this.act([ 'start' ],
@@ -180,12 +235,12 @@ return baseclass.extend({
                 this.btn_add = mk(_('Add and check'), tools.BTN.action, () => {
                     let v = (this.siteInput.value || '').trim();
                     if (!v) return;
-                    this.siteInput.value = '';
                     return this.act([ 'add', v ], _('The site is added to the ones the strategies are measured on and the general profile is measured again (several minutes). Go on?'));
                 });
                 this.stateLine = E('span', { 'style': 'font-weight: bold;' }, '');
                 this.modeBox = E('div', { 'style': 'margin-top: .4em;' });
-                this.healthBox = E('div', { });
+                this.healthBox = E('div', { 'class': 'z2-findings', 'aria-live': 'polite' });
+                this.actionStatus = E('div', { 'class': 'z2-feedback', 'data-state': 'failed', role: 'status' });
                 this.verifyBox = E('div', { 'style': 'margin-top: .6em;' });
                 this.resBox = E('div', { 'style': 'margin-top: .6em;' });
                 this.sitesLine = E('span', { 'style': 'color:#888' }, '');
@@ -200,7 +255,7 @@ return baseclass.extend({
                 tools.onShow(this.logArea, () => this.fillLog());
                 this.show(data.lite);
                 this.POLL.init(L.bind(this.poll, this), 3000, this.btn_start);
-                if (this.running) this.POLL.start(500);
+                if (this.running || this.repairing) this.POLL.start(500);
                 return E([
                     E('h2', { 'class': 'fade-in' }, tools.AppName + ' - ' + _('Lite mode')),
                     E('div', { 'class': 'cbi-section fade-in' }, [
@@ -208,7 +263,7 @@ return baseclass.extend({
                             tools.tip(_('zapret2 is started, the router is checked for what keeps the bypass from working, the strategy catalogs are updated, every strategy is measured on the sites of the profiles (the list of the Selection tab of Strategy tools, or the built-in one; Discord calls where the router can check them), the best strategy of each profile is applied and the sites are checked once more. A profile nothing opened gets a second, longer run. Podkop is not touched. The pages of Strategy tools do the same step by step with every setting in view.') + ' ' + _('Lite mode stays on while what it set up is in use: the strategies of its profiles and the automatic YouTube switches. A change of any of them on the other pages switches it off; its buttons below then wait for a new setup.')) ]),
                         tools.btnRow(this.btn_start, this.btn_abort, this.stateLine),
                         this.modeBox,
-                        this.healthBox,
+                        this.healthBox, this.actionStatus,
                         this.verifyBox,
                         this.resBox,
                     ]),

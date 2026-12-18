@@ -103,14 +103,21 @@ return baseclass.extend({
                     winLine = (wv[0] == 'on' ? _('On: it helps - answered with it %d of %d, without it %d of %d.')
                         : wv[0] == 'off' ? _('On, but not used: it did not help - answered with it %d of %d, without it %d of %d.')
                         : _('On: being tested - answered with it %d of %d, without it %d of %d.')).format(wn[0], wn[1], wn[2], wn[3]);
-                if (winsw == 'on' && ffon && wv[0] != 'off') {
-                    let sv = (ff.kv.ws || '').split('|'), sn = sv.slice(1).map(x => +x || 0);
-                    winLine += ' ' + (ff.kv.wssw == 'offload' ? _('Window scaling: not used, flow offloading is on.')
-                        : sv[0] == 'on' ? _('Window scaling: in use - in the first 8 s of a video connection %d KB with it, %d KB without it.').format(sn[4], sn[6])
-                        : sv[0] == 'off' ? _('Window scaling: not used, it brought no more data - %d KB with it, %d KB without it in the first 8 s.').format(sn[4], sn[6])
-                        : wv[0] == 'on' ? _('Window scaling: being tested - video connections measured: %d with it, %d without it (10 each are needed).').format(sn[5] || 0, sn[7] || 0)
-                        : '');
-                }
+                const method = ff.kv.method || 'auto';
+                const sv = (ff.kv.ws || '').split('|'), sn = sv.slice(1).map(Number);
+                const manual = method == 'wssize' || method == 'wssize_fixer';
+                if (method == 'off') winLine = _('YouTube TCP window') + ' · ' + _('Off');
+                const methodLine = method == 'off' ? _('Off')
+                    : ff.kv.legacy ? _('Requires zapret2 1.0.9 or later.')
+                    : !ffon || winsw != 'on' ? _('Waiting for the watcher and small window.')
+                    : ff.kv.wssw == 'offload' ? _('Window scaling: not used, flow offloading is on.')
+                    : manual ? method
+                    : wv[0] != 'on' ? _('Waiting for a positive small-window test.')
+                    : sv[0] == 'on' || sv[0] == 'off'
+                        ? _('Selected %s.').format(sv[0] == 'on' ? 'wssize_fixer' : 'wssize') + ' ' +
+                            _('First 8 s, KB') + ' · wssize_fixer ' + sn[4] + ' / wssize ' + sn[6]
+                        : _('Measured connections') + ' · wssize_fixer ' + (sn[5] || 0) + '/10 · wssize ' + (sn[7] || 0) + '/10';
+                if (manual && !ff.kv.legacy && ffon && winsw == 'on' && ff.kv.wssw != 'offload') winLine = _('Manual selection') + ' · ' + method;
                 if (ffon)
                     ffLine = (fst[6] ? _('Running, but it stopped ending handshakes until zapret2 restarts: %d ended and not one repeat got an answer.').format(fst[2])
                         : _('On, running.') + ' ' + _('Handshakes ended so far: %d of %d.').format(fst[2], fst[0]) + ' ' + _('A repeat got its answer %d times.').format(fst[3]))
@@ -168,9 +175,15 @@ return baseclass.extend({
                 tgt.appendChild(row(_('Quick end of cut handshakes'), _('On the video servers filtered by address the server often acknowledges the ClientHello and its answer never comes: a player waits 5 seconds. The watcher (one more nfqws2, it restarts zapret2 when it starts or stops) ends such a handshake after 1.5 seconds, so the player tries again at once. It watches every device but the excluded ones and decides nothing by itself; it only switches itself off when the firmware takes the answers past it.') + ' ' + _('It measures itself: after 20 ended handshakes without one repeat that got an answer it stops ending them until zapret2 restarts.'),
                     blind ? _('Blind: the answers of the servers go past the firewall (hardware NAT or offloading) - it switches itself off.') : ffLine,
                     pick('watcher', ffdef), blind));
-                tgt.appendChild(row(_('Small window'), _('A part of the quick end: the first packets of a device to these servers announce a receive window of 2 bytes (and no window scaling), so the filter sees too little of the server\'s answer to tell it is TLS. When on, it is tested on the first 40 connections (half with it, half without) and used only when it helped.') + '\n\n' + _('Window scaling, a part of it: the first packet keeps window scaling with a scale of 1 (still 2 bytes until the server answers), then the router rewrites every window the device announces to what it means at that scale, so a connection gets up to about 22 Mbit/s instead of 11. It is tested on video connections (half with it, half without) and stays only when the first 8 seconds bring at least a quarter more data with the servers answering as often; not used with flow offloading. Off: neither is used. Switching it while the quick end runs restarts zapret2; "Test the small window again" tests both again.'),
+                tgt.appendChild(row(_('Small window'), _('A part of the quick end: the first packets of a device to these servers announce a receive window of 2 bytes (and no window scaling), so the filter sees too little of the server\'s answer to tell it is TLS. When on, it is tested on the first 40 connections (half with it, half without) and used only when it helped.'),
                     winLine, E('span', { 'style': 'display: inline-flex; gap: .5em; flex-wrap: wrap;' }, [ pick('win', winsw) ].concat(
-                        hand.includes('win') && ffon && winsw == 'on' && (wv[0] == 'on' || wv[0] == 'off') ? [ (() => { let b = E('button', { 'class': tools.BTN.action }, _('Test the small window again')); b.onclick = ui.createHandlerFn(this, () => this.winTest()); return b; })() ] : [ ]))));
+                        method == 'auto' && hand.includes('win') && ffon && winsw == 'on' && (wv[0] == 'on' || wv[0] == 'off') ? [ (() => { let b = E('button', { 'class': tools.BTN.action }, _('Test the small window again')); b.onclick = ui.createHandlerFn(this, () => this.winTest()); return b; })() ] : [ ]))));
+                const methods = tools.seg(this, method, m => this.setItem('method', m), !ff.kv.legacy,
+                    [ 'auto', 'wssize', 'wssize_fixer', 'off' ], { wssize: 'wssize', wssize_fixer: 'wssize_fixer' });
+                methods.style.flexWrap = 'wrap';
+                tgt.appendChild(row(_('YouTube TCP window'),
+                    _('Auto compares 10 video connections per method. The fixer must deliver at least 25% more data in 8 seconds with no more than a 15 percentage point drop in replies. Manual selection overrides the small-window test while enabled.'),
+                    methodLine, methods));
                 let sy = (ff.kv.syn || '').split('|').map(x => +x || 0), synsw = ff.kv.synsw == 'on' ? 'on' : 'off';
                 let synLine = synsw == 'off' ? _('Off: a connection that gets no answer waits until the player gives it up (about 5 seconds).')
                     : !ffon ? _('On, but the watcher is off: it works with the watcher.')
@@ -241,9 +254,9 @@ return baseclass.extend({
 
             setItem: async function(item, mode)
             {
-                let rs = ((item == 'win' || item == 'syn') && /^ff\|on$/m.test(this.lastFF || '')) || (item == 'watcher' && mode != 'off');
+                let rs = ((item == 'win' || item == 'syn' || item == 'method') && /^ff\|on$/m.test(this.lastFF || '')) || (item == 'watcher' && mode != 'off');
                 if (rs && !confirm(_('zapret2 may restart now (a few seconds without bypass for everybody). Go on?'))) return;
-                let res = await L.resolveDefault(fs.exec(tools.diagPath, [ 'fastfail', 'item', item, mode ]), null);
+                let res = await L.resolveDefault(fs.exec(tools.diagPath, item == 'method' ? [ 'fastfail', item, mode ] : [ 'fastfail', 'item', item, mode ]), null);
                 if (!res || res.code != 0)
                     ui.addNotification(null, E('p', { }, ((res && (res.stdout || res.stderr)) || _('The router did not answer.')).trim()));
                 return this.loadYT();

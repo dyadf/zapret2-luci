@@ -68,7 +68,7 @@ local function ff_wsab(key, answered)
 	if not w or not w.test or w.counted then return end
 	w.counted = true
 	local a = FFW.wsab
-	if w.sh then
+	if w.fixer then
 		if answered then a.at = a.at + 1 else a.rt = a.rt + 1 end
 	else
 		if answered then a.ap = a.ap + 1 else a.rp = a.rp + 1 end
@@ -82,7 +82,7 @@ function ff_wsbytes(name, data)
 	local b = (w.ack - w.sbase) % 4294967296
 	if b < 131072 or b > 1073741824 then return end
 	local a = FFW.wsab
-	if w.sh then a.bs = a.bs + b; a.ns = a.ns + 1 else a.bp = a.bp + b; a.np = a.np + 1 end
+	if w.fixer then a.bs = a.bs + b; a.ns = a.ns + 1 else a.bp = a.bp + b; a.np = a.np + 1 end
 	ff_wsverdict()
 	ff_wsfile()
 end
@@ -182,16 +182,9 @@ local function ff_win(desync)
 	if w and not syn then
 		w.last = os.time()
 		if bitand(flags, TH_ACK) ~= 0 then w.ack = dis.tcp.th_ack end
-		if w.sh then
-			if w.ans then
-				local v = math.floor(dis.tcp.th_win * 2 ^ (w.sh - 1))
-				dis.tcp.th_win = v > 65535 and 65535 or v
-			else
-				dis.tcp.th_win = 1
-			end
-			return VERDICT_MODIFY
-		end
 	end
+	-- Each connection keeps its original arm, even after the verdict.
+	if desync.track and desync.track.lua_state.ff_method then return end
 	if desync.arg.winnets and not ff_innets(ntop(dis_ipdst(dis)), desync.arg.winnets) then return end
 	if desync.arg.wfile then FFW.wfile = desync.arg.wfile end
 	if desync.arg.abstat then FFW.abstat = desync.arg.abstat end
@@ -204,24 +197,21 @@ local function ff_win(desync)
 		timer_set("ffg_" .. key, "ff_gc", 30000, true, { key = key })
 		local ws = desync.arg.ws
 		local i = find_tcp_option(dis.tcp.options, TCP_KIND_SCALE)
-		if arm and ws and i then
+		if arm and ws and i and desync.track and wssize_fixer and wssize then
 			if desync.arg.wsf then FFW.wsfile = desync.arg.wsf end
 			if desync.arg.wsab then FFW.wsstat = desync.arg.wsab end
 			FFW.wsneed = tonumber(desync.arg.wsn) or 10
-			if ws == "on" then FFW.wsv = FFW.wsv or "on" end
+			if ws == "on" or ws == "plain" then FFW.wsv = ws == "on" and "on" or "off" end
 			local orig = u8(dis.tcp.options[i].data)
 			local test = FFW.wsv == nil
 			local s1
 			if FFW.wsv then s1 = FFW.wsv == "on" else FFW.wsn = FFW.wsn + 1; s1 = (FFW.wsn % 2 == 1) end
-			if orig < 2 then s1 = false; test = false end
-			w = { sh = s1 and orig or nil, test = test, last = os.time() }
+			if orig <= 6 then test = false end
+			w = { fixer = s1, test = test, last = os.time() }
 			FFW.ws[key] = w
 			if not FFW.wssweep then FFW.wssweep = true; timer_set("ffws", "ff_wssweep", 60000, true, {}) end
-			if s1 then
-				dis.tcp.options[i].data = bu8(1)
-				dis.tcp.th_win = win
-				return VERDICT_MODIFY
-			end
+			desync.track.lua_state.ff_method = s1 and "wssize_fixer" or "wssize"
+			return
 		end
 	end
 	if not FFW.win[key] then return end
@@ -259,6 +249,14 @@ local function ff_syn(desync)
 	FFW.syn[key] = { to_client = r, answered = false, done = false, dev = ntop(dis_ipsrc(dis)), rawsend = { fwmark = desync.fwmark } }
 	timer_set("ffs_" .. key, "ff_syntimer", ms, true, { key = key })
 	timer_set("ffh_" .. key, "ff_syngc", math.max(30000, ms + 10000), true, { key = key })
+end
+
+-- Separate instance: stock cutoff must never disable the reply watcher.
+function ff_window(ctx, desync)
+	if not desync.outgoing or not desync.track then return end
+	local method = desync.track.lua_state.ff_method
+	if method == "wssize_fixer" then return wssize_fixer(ctx, desync) end
+	if method == "wssize" then return wssize(ctx, desync) end
 end
 
 function ff_watch(ctx, desync)
@@ -308,7 +306,7 @@ function ff_watch(ctx, desync)
 		st.answered = true
 		ff_ab(st, true)
 		local w = FFW.ws[key]
-		if w then w.ans = true; ff_wsab(key, true); if w.test then timer_set("ffb_" .. key, "ff_wsbytes", 8000, true, { key = key }) end end
+		if w then ff_wsab(key, true); if w.test then timer_set("ffb_" .. key, "ff_wsbytes", 8000, true, { key = key }) end end
 		FFW.answered = FFW.answered + 1
 		ff_dev(st.dev).answered = ff_dev(st.dev).answered + 1
 		local sl = FFW.slast[st.dev]

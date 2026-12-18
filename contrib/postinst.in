@@ -1,4 +1,4 @@
-for backup in /tmp/zapret2-r192-@MODE@.??????; do
+for backup in /tmp/zapret2-r189-@MODE@.?????? /tmp/zapret2-r192-@MODE@.??????; do
 	[ -f "$backup/pending" ] || continue
 	[ ! -L "$backup" ] && [ "$(ls -nd "$backup" | awk '{print $1 $3}')" = drwx------0 ] || continue
 	grep -qx '@RELEASE@' /www/luci-static/resources/view/zapret2/@MARKER@ || exit 1
@@ -10,5 +10,5 @@ for backup in /tmp/zapret2-r192-@MODE@.??????; do
 		sha256sum -c "$backup/keys.sha256" || { echo "Check saved keys in $backup" >&2; exit 1; }
 	fi
 	mv "$backup/pending" "$backup/verified" || exit 1
-	echo "r192 upgrade verified. Private backup in $backup (lost on reboot)"
+	echo "Upgrade verified. Private backup in $backup (lost on reboot)"
 done

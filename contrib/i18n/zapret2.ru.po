@@ -3372,3 +3372,72 @@ msgstr "Ошибка проверки"
 
 msgid "Restored"
 msgstr "Восстановлено"
+
+msgid "Install luci-app-zapret2-tools to configure encrypted DNS."
+msgstr "Для настройки зашифрованного DNS установите luci-app-zapret2-tools."
+
+msgid "Loading DNS settings…"
+msgstr "Загрузка настроек DNS…"
+
+msgid "Encrypted DNS is not configured by this plugin."
+msgstr "Зашифрованный DNS через этот плагин не настроен."
+
+msgid "DNS status"
+msgstr "Состояние DNS"
+
+msgid "Applying changes…"
+msgstr "Применяем изменения…"
+
+msgid "Checking the router again…"
+msgstr "Повторно проверяем роутер…"
+
+msgid "The check passed. The warning has cleared."
+msgstr "Проверка пройдена. Проблема устранена."
+
+msgid "The warning is still present. Try again or open Diagnostics."
+msgstr "Предупреждение осталось. Повторите попытку или откройте диагностику."
+
+msgid "Could not apply the change."
+msgstr "Не удалось применить изменение."
+
+msgid "Could not verify the change."
+msgstr "Не удалось проверить результат."
+
+msgid "Invalid length reference"
+msgstr "Неверная ссылка на длину"
+
+msgid "Waiting for the watcher and small window."
+msgstr "Для запуска включите наблюдение и малое окно."
+
+msgid "Waiting for a positive small-window test."
+msgstr "Ожидается успешная проверка малого окна."
+
+msgid "Selected %s."
+msgstr "Выбрано %s."
+
+msgid "First 8 s, KB"
+msgstr "За первые 8 с, КБ"
+
+msgid "Measured connections"
+msgstr "Проверено соединений"
+
+msgid "Manual selection"
+msgstr "Ручной выбор"
+
+msgid "YouTube TCP window"
+msgstr "Окно TCP для YouTube"
+
+msgid "Auto compares 10 video connections per method. The fixer must deliver at least 25% more data in 8 seconds with no more than a 15 percentage point drop in replies. Manual selection overrides the small-window test while enabled."
+msgstr "Автоматический режим сравнивает по 10 видеосоединений для каждого метода. Для выбора wssize_fixer нужно получить минимум на 25% больше данных за 8 секунд. Доля ответов при этом может снизиться максимум на 15 процентных пунктов. При ручном выборе результат проверки малого окна игнорируется."
+
+msgid "Strategy applied."
+msgstr "Стратегия применена."
+
+msgid "Previous configuration restored."
+msgstr "Предыдущая конфигурация восстановлена."
+
+msgid "Requires zapret2 1.0.9 or later."
+msgstr "Требуется zapret2 версии 1.0.9 или новее."
+
+msgid "Missing package dependencies. Check the OpenWrt feeds, update lists in System → Software and retry."
+msgstr "Не найдены зависимости пакета. Проверьте репозитории OpenWrt, обновите списки в разделе «Система → Программное обеспечение» и повторите попытку."

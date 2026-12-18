@@ -139,6 +139,21 @@ $new
 	return 0
 }
 
+# Reconcile the selector with the actual configuration after rollback or refusal.
+sync_positions()
+{
+	local p current
+	[ -s "$LITE_RES" ] || return 0
+	: > "$LITE_POS.new" || return 1
+	for p in $LITE_ALL; do
+		current=$(cur "$p")
+		rows "$p" | awk -v p="$p" -v c="$current" '
+			{ gsub(/ +/, " "); if ($0 == c && !n) n=NR }
+			END { print p "|" (n+0) }' >> "$LITE_POS.new"
+	done
+	mv -f "$LITE_POS.new" "$LITE_POS"
+}
+
 apply_set()
 {
 	local p s n c old changed= list=
@@ -153,7 +168,10 @@ apply_set()
 		if "$AT" render $p "$s" uci > /tmp/zapret2.d/lite.opt 2>/dev/null && put_opt /tmp/zapret2.d/lite.opt; then
 			changed=1; list="$list $p"
 		else
-			say "the $p profile: the strategy could not be put into the config, skipped"
+			say "the $p profile: the strategy could not be put into the config"
+			rm -f /tmp/zapret2.d/lite.opt
+			uci set "$ZAPRET_CFG_SEC.NFQWS2_OPT=$old"; uci commit $ZAPRET_CFG_NAME
+			return 1
 		fi
 	done
 	rm -f /tmp/zapret2.d/lite.opt
@@ -210,6 +228,65 @@ service_up()
 	nfq_run
 }
 
+REPAIR=/tmp/zapret2.d/lite.repair
+
+repair_busy()
+{
+	local pid
+	[ -s "$REPAIR.pid" ] && read -r pid < "$REPAIR.pid" || return 1
+	case "$pid" in ''|*[!0-9]*) return 1 ;; esac
+	[ -r "/proc/$pid/cmdline" ] && tr '\000' '\n' < "/proc/$pid/cmdline" | grep -Fxq _repair
+}
+
+repair_state()
+{
+	printf 'repair|%s|%s|%s\n' "$1" "$2" "$3" > "$REPAIR.new" && mv "$REPAIR.new" "$REPAIR"
+}
+
+repair()
+{
+	local id=$1
+	trap 'rm -f "$REPAIR.pid" "$REPAIR.report" "$REPAIR.log"' EXIT
+	if [ "$id" != dns-encrypted ]; then
+		if ! "$DIAG" fix "$id" > "$REPAIR.log" 2>&1; then
+			repair_state "$id" failed "$(tail -n 2 "$REPAIR.log" | tr '\n|' '  ' | cut -c1-240)"
+			return 1
+		fi
+	fi
+	repair_state "$id" checking
+	if ! "$DIAG" health > "$REPAIR.report" 2>/dev/null || ! grep -Fxq '### done' "$REPAIR.report"; then
+		repair_state "$id" unchecked
+		return 1
+	fi
+	mkdir -p "$LITE_DIR" && awk '/^@(crit|warn)\|/' "$REPAIR.report" > "$LITE_HEALTH.new" &&
+		mv "$LITE_HEALTH.new" "$LITE_HEALTH" || { repair_state "$id" unchecked; return 1; }
+	if awk -F'|' -v id="$id" '$3==id {found=1} END{exit !found}' "$LITE_HEALTH"; then
+		repair_state "$id" remains
+	else
+		repair_state "$id" done
+	fi
+}
+
+begin_repair()
+{
+	case "$1" in start|restart|offload|pin|kmod|ipv6|podkop|dns-encrypted) ;; *) return 2 ;; esac
+	mkdir -p /tmp/zapret2.d || return 1
+	exec 9>"$REPAIR.lock"
+	flock -n 9 && ! running && ! repair_busy || { echo "ERROR: busy"; return 3; }
+	repair_state "$1" applying || return 1
+	rm -f "$REPAIR.pid"
+	LITE_REPAIR=1 start-stop-daemon -S -b -m -p "$REPAIR.pid" -x /bin/sh -- "$EXE_DIR/lite.sh" _repair "$1" 9>&- ||
+		{ repair_state "$1" failed; return 1; }
+	local i
+	for i in 1 2 3; do
+		repair_busy && return 0
+		grep -q '|applying|' "$REPAIR" || return 0
+		sleep 1
+	done
+	repair_state "$1" failed
+	return 1
+}
+
 health()
 {
 	: > "$LITE_HEALTH"
@@ -242,6 +319,7 @@ do_run()
 	local only=$1 p n t g q plist empty c f
 	echo $$ > $LITE_PID
 	: > "$LITE_LOG"
+	rm -f "$REPAIR"
 	mkdir -p "$LITE_DIR"; rm -f "$LITE_VERIFY"
 	stage service "checking that zapret2 runs"
 	service_up || say "zapret2 did not start: the selection measures in its own test copies, the result is applied all the same"
@@ -303,7 +381,12 @@ do_run()
 		"$DIAG" fastfail self on >> "$LITE_LOG" 2>&1
 	fi
 	stage apply "applying the best strategies"
-	apply_set
+	if ! apply_set; then
+		sync_positions
+		stage failed "the selected strategies were refused"
+		rm -f $LITE_PID
+		return 1
+	fi
 	lite_on
 	stage verify "checking the sites with the new strategies"
 	verify
@@ -340,7 +423,7 @@ do_next()
 	: > "$LITE_LOG"
 	say "something does not work (${1:-all}): the next strategy of the last run"
 	date +%s > $LITE_BUSY
-	apply_set || { lite_on; echo "ERROR: the next strategies were refused, the config is as it was"; return 5; }
+	apply_set || { sync_positions; lite_on; echo "ERROR: the next strategies were refused, the config is as it was"; return 5; }
 	lite_on
 	verify_bg
 	echo "applied"
@@ -374,6 +457,13 @@ do_status()
 	done
 	[ -s "$LITE_VERIFY" ] && echo "verify|$( cat "$LITE_VERIFY" )"
 	[ -s "$LITE_SITES" ] && echo "sites|$( tr '\n' ',' < "$LITE_SITES" | sed 's/,$//' )"
+	if [ -s "$REPAIR" ]; then
+		if grep -Eq '\|(applying|checking)\|' "$REPAIR" && ! repair_busy && (flock -n 9) 9>"$REPAIR.lock"; then
+			echo "repair|$(cut -d'|' -f2 "$REPAIR")|unchecked|"
+		else
+			cat "$REPAIR"
+		fi
+	fi
 	[ -s "$LITE_HEALTH" ] && cat "$LITE_HEALTH"
 	"$EXE_DIR/safe-apply.sh" saved 2>/dev/null | grep -q '^prev|' && echo "rollback|1"
 	return 0
@@ -381,16 +471,27 @@ do_status()
 
 start_bg()
 {
+	repair_busy && { echo "ERROR: busy"; return 3; }
 	running && { echo "ERROR: the setup is already running"; return 3; }
 	[ -x "$AT" ] || { echo "ERROR: the strategy tools are not installed"; return 1; }
 	[ -x "$ZAPRET_BASE/nfq2/nfqws2" ] || { echo "ERROR: zapret2 is not installed: Service - Update installs it"; return 1; }
 	"$AT" status 2>/dev/null | grep -q '^state: running' && { echo "ERROR: a strategy selection is running already"; return 3; }
 	if [ -n "$LITE_FG" ]; then do_run "$1"; return $?; fi
-	start-stop-daemon -S -b -x "$0" -- _run "$1" 2>/dev/null
+	start-stop-daemon -S -b -x "$0" -- _run "$1" 2>/dev/null || return 1
 	echo "started"
 }
 
 case "$1" in
+	next|add|rollback) repair_busy && { echo "ERROR: busy"; exit 3; } ;;
+esac
+case "$1" in
+	repair)
+		begin_repair "$2" || exit $?
+		;;
+	_repair)
+		[ "$LITE_REPAIR" = 1 ] || exit 1
+		repair "$2" || exit $?
+		;;
 	start)
 		start_bg "" || exit $?
 		;;
@@ -412,6 +513,7 @@ case "$1" in
 		running && { echo "ERROR: the setup is still running"; exit 3; }
 		lite_check; date +%s > $LITE_BUSY
 		"$EXE_DIR/safe-apply.sh" rollback || { rc=$?; rm -f $LITE_BUSY; exit $rc; }
+		sync_positions
 		[ -s "$LITE_OFF" ] && rm -f $LITE_BUSY || lite_on
 		verify_bg
 		;;

@@ -2,12 +2,13 @@
 set -eu
 [ -z "${IPKG_INSTROOT:-}" ] && [ "${IPKG_NO_SCRIPT:-}" != 1 ] || exit 0
 base=/www/luci-static/resources/view/zapret2
-[ "$(cat "$base/@MARKER@" 2>/dev/null)" = 192 ] || exit 0
+previous=$(cat "$base/@MARKER@" 2>/dev/null || true)
+case "$previous" in 189|192) ;; *) exit 0 ;; esac
 umask 077
 mode=@MODE@
 fail() { echo "$*" >&2; exit 1; }
 d=/etc/zapret2-luci
-backup=$(mktemp -d /tmp/zapret2-r192-@MODE@.XXXXXX)
+backup=$(mktemp -d /tmp/zapret2-r${previous}-@MODE@.XXXXXX)
 echo "Private backup (RAM, lost on reboot): $backup"
 (
 	cd /

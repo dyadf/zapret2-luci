@@ -52,6 +52,11 @@ const open = o => { const d = Object.create(tools.strategyEditDialog); d.__init_
     if (saved != '--payload=tls_client_hello --lua-desync=multidisorder:pos=1,midsld --out-range=-d10') fail('the strategy goes back as one line: ' + JSON.stringify(saved));
     if (hidden != 1 || uciSet.length) fail('the window closes and nothing is written to the settings: ' + hidden + ' ' + uciSet.length);
 
+    if (!d.lengthPreview('--blob=sample:0x001122 --lua-desync=test:x=-#sample:y=-#reasm_data') ||
+        d.lengthBox.textContent !== '-#sample → -3\n-#reasm_data → −len(reasm_data)') fail('negative length preview');
+    if (d.lengthPreview('--lua-desync=test:x=-#') || d.lengthPreview('--lua-desync=test:x=-#bad!')) fail('invalid negative length');
+    if (!d.lengthPreview('--lua-desync=test:x=1') || !d.lengthBox.hidden) fail('stale preview');
+
     modal = null;
     d = open({ });
     if (d.textArea.value != '--filter-tcp=443\n--lua-desync=multisplit') fail('NFQWS2_OPT is read from the settings as before: ' + JSON.stringify(d.textArea.value));

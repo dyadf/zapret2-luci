@@ -383,8 +383,23 @@ check "second rollback refused"   "[ $rc != 0 ] && grep -q 'no backup' /tmp/rb2.
 mv /etc/init.d/zapret2 /tmp/zapret2.initd.saved 2>/dev/null
 }
 
+use_bundled_core()
+{
+	# The offline update mirror may contain an earlier release.
+	local archive version
+	for archive in /usr/share/zapret2-luci/bundle/*-openwrt-embedded.tar.gz; do
+		[ -f "$archive" ] || return 1
+		version=${archive##*/zapret2-v}; version=${version%-openwrt-embedded.tar.gz}
+		[ "$(cat /opt/zapret2/.zapret2-version)" = "$version" ] && return 0
+		$LUCI/update-pkg.sh -f -u "$archive" > /tmp/test-bundle.log 2>&1 || return 1
+		[ "$(cat /opt/zapret2/.zapret2-version)" = "$version" ]
+		return $?
+	done
+}
+
 sec_14()
 {
+check "use the bundled core for section 14" "use_bundled_core"
 echo
 echo "================ [t+$(( $(date +%s) - T0 ))s] 14. option check (check-opt.sh, real nfqws2) ================"
 SUM0=$(cfgsum)
@@ -762,6 +777,11 @@ sec_18()
 echo
 echo "================ [t+$(( $(date +%s) - T0 ))s] 18. diagnostics and status helpers ================"
 UH=$LUCI/ui-helper.sh
+sed -n '/^redirect_result()$/,/^}/p' "$DG" > /tmp/redirect-result.sh
+. /tmp/redirect-result.sh
+check "ordinary HTTP redirects preserve success" "redirect_result 301 https://www.site.test/a site.test | grep -qx 'OK|HTTP 301 redirect to www.site.test'"
+check "cross-domain redirect alone is not DPI" "redirect_result 302 https://login.other.test/a?token=secret site.test | grep -qx 'OK|HTTP 302 external redirect to login.other.test'"
+check "possible block page, no query exposed" "redirect_result 307 https://warning.rt.ru/?token=secret site.test | grep -qx 'DPI|HTTP 307 redirect to warning.rt.ru, possible block page'"
 check "helper: process list, release, packages, presets" "$UH ps | grep -q PID && $UH release | grep -q DISTRIB_ && $UH pkgs | grep -q luci-app-zapret2 && [ \$($UH strats | wc -l) -ge 1 ]"
 echo x > '/tmp/zapret2+nfqws2+7.log'; echo secret > /tmp/other.log
 check "helper: lists only the daemon logs" "$UH logs | grep -qx '/tmp/zapret2+nfqws2+7.log' && ! $UH logs | grep -q other"
@@ -854,6 +874,25 @@ check "test config applied"       "grep -q 'name=discord_tls' /opt/zapret2/confi
 LT=$LUCI/lite.sh; rm -rf /tmp/lited; mkdir -p /tmp/lited
 printf '%s\n' '#!/bin/sh' '[ "$1" != medium.com ]' > /tmp/lt-probe.sh; chmod 755 /tmp/lt-probe.sh
 export LITE_DIR=/tmp/lited LITE_ST=/tmp/lite.st LITE_LOG=/tmp/lite.log LITE_VOICE=0 LITE_FG=1 LITE_NOWAIT=1 LITE_PROBE=/tmp/lt-probe.sh
+cat > /tmp/lt-repair.sh <<'FIXEOF'
+#!/bin/sh
+if [ "$1" = fix ]; then
+    [ "$2" = ipv6 ] && [ "$RESULT" != failed ]
+    exit $?
+fi
+echo '@warn|other|kmod'
+[ "$RESULT" = remains ] && echo '@warn|ipv6|ipv6'
+[ "$RESULT" = unchecked ] && exit 1
+echo '### done'
+FIXEOF
+chmod 755 /tmp/lt-repair.sh
+mkdir -p /tmp/zapret2.d
+for outcome in done remains unchecked failed; do
+    RESULT=$outcome LITE_REPAIR=1 LITE_DIAG=/tmp/lt-repair.sh $LT _repair ipv6 || :
+    check "lite repair $outcome" "grep -Fq 'repair|ipv6|$outcome|' /tmp/zapret2.d/lite.repair"
+    check "lite repair keeps other warnings" "grep -Fq '@warn|other|kmod' /tmp/lited/lite.health"
+done
+rm -f /tmp/zapret2.d/lite.repair /tmp/lt-repair.sh /tmp/lited/lite.health
 cat > /tmp/lited/lite.res <<'LTEOF'
 #open|tls|x.test
 tls|0|6|0|baseline|--payload=tls_client_hello --lua-desync=pass
@@ -1865,6 +1904,7 @@ check "the update logs have no noise of the shell (Broken pipe)" "[ -s /tmp/cx1.
 
 sec_25()
 {
+check "use the bundled core for section 25" "use_bundled_core"
 echo
 echo "================ [t+$(( $(date +%s) - T0 ))s] 25. health check, scheduled check, devices, voice presets ================"
 fx_env; fx_at
@@ -2387,7 +2427,7 @@ $DG fastfail syn off >/dev/null 2>&1
 if [ -f /tmp/ffn.keep3 ]; then mv /tmp/ffn.keep3 /etc/zapret2-luci/fastfail.nets; else rm -f /etc/zapret2-luci/fastfail.nets; fi
 rm -f /tmp/ffw.stat /tmp/ffw.ws /tmp/ffw.wsab
 /opt/zapret2/nfq2/nfqws2 --qnum=41777 --fwmark=0x40000000 --reasm-disable --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-antidpi.lua --lua-init=@$FFD/fastfail.lua \
-	--filter-tcp=443 --in-range=a --out-range=a --payload=all --lua-desync=ff_watch:t=1500:stat=/tmp/ffw.stat:win=2:wv=on:ws=1:wsn=1:wsf=/tmp/ffw.ws:wsab=/tmp/ffw.wsab > $FFD/nfq.log 2>&1 &
+	--filter-tcp=443 --in-range=a --out-range=a --payload=all --lua-desync=ff_watch:t=1500:stat=/tmp/ffw.stat:win=2:wv=on:ws=1:wsn=1:wsf=/tmp/ffw.ws:wsab=/tmp/ffw.wsab --lua-desync=ff_window:wsize=2:scale=6 > $FFD/nfq.log 2>&1 &
 FFP=$!; sleep 1
 nft delete table inet zapret2_fftest 2>/dev/null
 nft -f - <<EON
@@ -2400,19 +2440,19 @@ table inet zapret2_fftest {
 		ip daddr $STUB_IP tcp dport 443 meta mark and 0x40000000 == 0 ct original packets gt 6 queue num 41777 bypass
 	}
 	chain after { type filter hook output priority 100;
-		ip daddr $STUB_IP tcp dport 443 tcp flags & (syn | ack) == syn tcp window 2 tcp option window count 1 counter comment "s1"
+		ip daddr $STUB_IP tcp dport 443 tcp flags & (syn | ack) == syn tcp window 2 tcp option window count 6 counter comment "s1"
 		ip daddr $STUB_IP tcp dport 443 tcp flags & (syn | ack) == syn tcp window 2 tcp option window missing counter comment "small"
-		ip daddr $STUB_IP tcp sport 47001 tcp dport 443 tcp flags & syn == 0 tcp window > 8000 counter comment "fixed"
-		ip daddr $STUB_IP tcp sport 47002 tcp dport 443 tcp flags & syn == 0 tcp window > 8000 counter comment "plain"
+		ip daddr $STUB_IP tcp sport 47001 tcp dport 443 tcp flags & syn == 0 tcp window > 500 counter comment "fixed"
+		ip daddr $STUB_IP tcp sport 47002 tcp dport 443 tcp flags & syn == 0 tcp window 3-500 counter comment "plain"
 	}
 }
 EON
 ws_get() { curl -s -k -o /dev/null --local-port $1 --max-time 10 --resolve "at1.test:443:$STUB_IP" -w '%{size_download}' https://at1.test/big; echo " $?"; }
 g1=$(ws_get 47001); g2=$(ws_get 47002); sleep 9
-echo "    scale 1: downloads '$g1' '$g2'; SYNs s1 $(ffw_cnt s1) small $(ffw_cnt small); windows rewritten $(ffw_cnt fixed), plain $(ffw_cnt plain); verdict '$(cat /tmp/ffw.ws 2>/dev/null)'; A/B '$(cat /tmp/ffw.wsab 2>/dev/null)'"
+echo "    scale 6: downloads '$g1' '$g2'; SYNs s1 $(ffw_cnt s1) small $(ffw_cnt small); windows rewritten $(ffw_cnt fixed), plain $(ffw_cnt plain); verdict '$(cat /tmp/ffw.ws 2>/dev/null)'; A/B '$(cat /tmp/ffw.wsab 2>/dev/null)'"
 grep -i 'error\|lua' $FFD/nfq.log | head -n 5 | sed 's/^/    nfq: /'
-check "small window with scaling: the 1st connection's SYN keeps the scale option with a shift of 1 and window 2, the 2nd leaves without the option (the arms alternate); both download the whole 512 KB" "kill -0 $FFP && [ \"$g1\" = '524288 0' ] && [ \"$g2\" = '524288 0' ] && [ \"\$(ffw_cnt s1)\" = 1 ] && [ \"\$(ffw_cnt small)\" = 1 ]"
-check "small window with scaling: after the server's answer the windows the client announces are rewritten to their meaning at a shift of 1 (large again), the arm without scaling keeps its own" "[ \"\$(ffw_cnt fixed)\" -gt 5 ] && [ \"\$(ffw_cnt plain)\" -gt 5 ]"
+check "small window with scaling: the 1st connection's SYN keeps the scale option with a shift of 6 and window 2, the 2nd uses the same scale; both download the whole 512 KB" "kill -0 $FFP && [ \"$g1\" = '524288 0' ] && [ \"$g2\" = '524288 0' ] && [ \"\$(ffw_cnt s1)\" = 2 ] && [ \"\$(ffw_cnt small)\" = 0 ]"
+check "small window with scaling: after the server's answer wssize_fixer restores the advertised window while wssize keeps the original value" "[ \"\$(ffw_cnt fixed)\" -gt 5 ] && [ \"\$(ffw_cnt plain)\" -gt 5 ]"
 check "small window with scaling: the first 8 s of each counted (512 KB of data both, a few more with TLS) - not a quarter more with it = off, written with its numbers" "grep -qE '^off 1 1 1 1 51[2-9] 1 51[2-9] 1\$' /tmp/ffw.ws"
 kill $FFP 2>/dev/null; wait $FFP 2>/dev/null; nft delete table inet zapret2_fftest 2>/dev/null
 rm -f /tmp/ffw.ws /tmp/ffw.wsab
@@ -2428,6 +2468,8 @@ ffc_out > /tmp/ffc.log
 check "small window off by default: no switch file = the watcher starts without it, the status says off" "grep -q 'ff_watch:t=1500\$' /tmp/ffc.log && ! grep -q 'win=' /tmp/ffc.log && $DG fastfail status | grep -qx 'winsw|off'"
 $DG fastfail win on >/dev/null 2>&1
 ffc_out > /tmp/ffc.log
+check "TCP window off survives daemon restart and keeps the watcher" "$DG fastfail method off && $DG fastfail status | grep -qx 'method|off' && ffc_out > /tmp/ffc-off.log && grep -q 'ff_watch:t=1500$' /tmp/ffc-off.log && ! grep -Eq 'win=|ff_window|packets gt 6' /tmp/ffc-off.log"
+check "TCP window auto restores testing" "$DG fastfail method auto && ffc_out > /tmp/ffc.log"
 check "fastfail small window: no verdict yet - the Lua tests it on 40 connections, the devices' first packets are queued" "grep -q 'ff_watch:t=1500:win=2:ab=40:winnets=74.125.104.0/24\$' /tmp/ffc.log && grep -q 'rule .*tcp dport 443 .*ct original packets 1-6 queue' /tmp/ffc.log"
 echo 'off 9 20 10 20' > /tmp/zapret2-fastfail.win
 cp /usr/share/zapret2-luci/fastfail.custom $FFCT
@@ -2435,26 +2477,26 @@ $DG fastfail mode others on >/dev/null 2>&1; $DG tick > /tmp/fft.log 2>&1
 ffc_out > /tmp/ffc.log
 check "fastfail small window: the tick keeps the verdict 'off'; the status shows it with its numbers; then no small window and no device rule" "[ \"\$(cat $FFW)\" = 'off 9 20 10 20' ] && $DG fastfail status | grep -qx 'win|off|9|20|10|20' && grep -q 'ff_watch:t=1500\$' /tmp/ffc.log && ! grep -q 'win=' /tmp/ffc.log"
 echo 'on 9 10 4 10' > /tmp/zapret2-fastfail.win; $DG tick > /tmp/fft.log 2>&1; ffc_out > /tmp/ffc.log
-check "fastfail small window: a verdict 'on' - for every connection, no test" "grep -q 'ff_watch:t=1500:win=2:wv=on:winnets=74.125.104.0/24:ws=1:wsn=10\$' /tmp/ffc.log && grep -q 'ct original packets 1-6' /tmp/ffc.log"
-rm -f /etc/zapret2-luci/fastfail.ws /etc/zapret2-luci/fastfail.wsoff /tmp/zapret2-fastfail.ws /tmp/zapret2-fastfail.wsab
+check "fastfail small window: a verdict 'on' - for every connection, no test" "grep -q 'ff_watch:t=1500:win=2:wv=on:winnets=74.125.104.0/24:ws=1:wsn=10 --lua-desync=ff_window:wsize=2:scale=6\$' /tmp/ffc.log && grep -q 'ct original packets 1-6' /tmp/ffc.log"
+rm -f /etc/zapret2-luci/fastfail.ws109 /etc/zapret2-luci/fastfail.wsoff /tmp/zapret2-fastfail.ws /tmp/zapret2-fastfail.wsab
 uci set firewall.@defaults[0].flow_offloading=0; uci commit firewall
 ffc_out > /tmp/ffc.log
-check "window scaling: no verdict yet = tested on 10 video connections each way; the rest of the client's packets to the filtered nets queued" "grep -q 'ff_watch:t=1500:win=2:wv=on:winnets=74.125.104.0/24:ws=1:wsn=10\$' /tmp/ffc.log && grep -q 'rule .*ip daddr { 74.125.104.0/24 } ct original packets gt 6 queue' /tmp/ffc.log && $DG fastfail status | grep -qx 'wssw|on'"
+check "window scaling: no verdict yet = tested on 10 video connections each way; the rest of the client's packets to the filtered nets queued" "grep -q 'ff_watch:t=1500:win=2:wv=on:winnets=74.125.104.0/24:ws=1:wsn=10 --lua-desync=ff_window:wsize=2:scale=6\$' /tmp/ffc.log && grep -q 'rule .*ip daddr { 74.125.104.0/24 } ct original packets gt 6 queue' /tmp/ffc.log && $DG fastfail status | grep -qx 'wssw|on'"
 echo 'on 9 10 8 10 2100 10 900 10' > /tmp/zapret2-fastfail.ws; $DG tick > /tmp/fft.log 2>&1; ffc_out > /tmp/ffc.log
-check "window scaling: the tick keeps the verdict 'on' with its numbers; then for every connection" "[ \"\$(cat /etc/zapret2-luci/fastfail.ws)\" = 'on 9 10 8 10 2100 10 900 10' ] && grep -q ':ws=on\$' /tmp/ffc.log && $DG fastfail status | grep -qx 'ws|on|9|10|8|10|2100|10|900|10'"
-echo 'off 9 10 9 10 700 10 690 10' > /etc/zapret2-luci/fastfail.ws; ffc_out > /tmp/ffc.log
-check "window scaling: a verdict 'off' = the small window without scaling and no rule for the rest of the packets" "grep -q 'winnets=74.125.104.0/24\$' /tmp/ffc.log && ! grep -q ':ws=' /tmp/ffc.log && ! grep -q 'packets gt 6' /tmp/ffc.log"
+check "window scaling: the tick keeps the verdict 'on' with its numbers; then for every connection" "[ \"\$(cat /etc/zapret2-luci/fastfail.ws109)\" = 'on 9 10 8 10 2100 10 900 10' ] && grep -q ':ws=on --lua-desync=ff_window:wsize=2:scale=6\$' /tmp/ffc.log && $DG fastfail status | grep -qx 'ws|on|9|10|8|10|2100|10|900|10'"
+echo 'off 9 10 9 10 700 10 690 10' > /etc/zapret2-luci/fastfail.ws109; ffc_out > /tmp/ffc.log
+check "window scaling: a verdict 'off' = stock wssize and no rule for the rest of the packets" "grep -q 'winnets=74.125.104.0/24:ws=plain --lua-desync=ff_window:wsize=2:scale=6\$' /tmp/ffc.log && ! grep -q 'packets gt 6' /tmp/ffc.log"
 uci set firewall.@defaults[0].flow_offloading=1; uci commit firewall; ffc_out > /tmp/ffc.log
 check "window scaling: not used with flow offloading in the firewall (the router would not see every packet), the status says why" "! grep -q ':ws=' /tmp/ffc.log && $DG fastfail status | grep -qx 'wssw|offload'"
 uci set firewall.@defaults[0].flow_offloading=0; uci commit firewall
-echo 'on 1 1 1 1 9 1 9 1' > /etc/zapret2-luci/fastfail.ws; echo x > /tmp/zapret2-fastfail.wsab
+echo 'on 1 1 1 1 9 1 9 1' > /etc/zapret2-luci/fastfail.ws109; echo x > /tmp/zapret2-fastfail.wsab
 rm -f $FFCT; $DG fastfail wintest > /tmp/ff.log 2>&1
-check "fastfail small window: test it again - both verdicts forgotten, the status says it is being tested" "[ ! -f $FFW ] && [ ! -f /tmp/zapret2-fastfail.win ] && [ ! -f /etc/zapret2-luci/fastfail.ws ] && [ ! -f /tmp/zapret2-fastfail.wsab ] && $DG fastfail status | grep -qx 'win|test|0|0|0|0' && ! $DG fastfail status | grep -q '^ws|' && ! $DG fastfail scale off >/dev/null 2>&1"
+check "fastfail small window: test it again - both verdicts forgotten, the status says it is being tested" "[ ! -f $FFW ] && [ ! -f /tmp/zapret2-fastfail.win ] && [ ! -f /etc/zapret2-luci/fastfail.ws109 ] && [ ! -f /tmp/zapret2-fastfail.wsab ] && $DG fastfail status | grep -qx 'win|test|0|0|0|0' && ! $DG fastfail status | grep -q '^ws|' && ! $DG fastfail scale off >/dev/null 2>&1"
 echo 'on 9 10 4 10' > $FFW
 $DG fastfail win off > /tmp/ff.log 2>&1; rc=$?; ffc_out > /tmp/ffc.log
 check "small window switched off by hand: the watcher starts without it although the verdict is 'on'; the status says so" "[ $rc = 0 ] && [ ! -f /etc/zapret2-luci/fastfail.winon ] && grep -q 'ff_watch:t=1500\$' /tmp/ffc.log && ! grep -q 'win=' /tmp/ffc.log && $DG fastfail status | grep -qx 'winsw|off'"
 $DG fastfail win on > /tmp/ff.log 2>&1; rc=$?; ffc_out > /tmp/ffc.log
-check "small window switched on again: its verdict 'on' in force again; a value nobody knows refused" "[ $rc = 0 ] && [ -f /etc/zapret2-luci/fastfail.winon ] && grep -q 'ff_watch:t=1500:win=2:wv=on:winnets=74.125.104.0/24:ws=1:wsn=10\$' /tmp/ffc.log && $DG fastfail status | grep -qx 'winsw|on' && ! $DG fastfail win maybe >/dev/null 2>&1"
+check "small window switched on again: its verdict 'on' in force again; a value nobody knows refused" "[ $rc = 0 ] && [ -f /etc/zapret2-luci/fastfail.winon ] && grep -q 'ff_watch:t=1500:win=2:wv=on:winnets=74.125.104.0/24:ws=1:wsn=10 --lua-desync=ff_window:wsize=2:scale=6\$' /tmp/ffc.log && $DG fastfail status | grep -qx 'winsw|on' && ! $DG fastfail win maybe >/dev/null 2>&1"
 rm -f $FFW /etc/zapret2-luci/fastfail.winon
 $DG fastfail mode others off >/dev/null 2>&1
 nft delete table inet zapret2_luci_pairs 2>/dev/null; rm -f /tmp/zapret2.d/pairs.sig
@@ -2807,9 +2849,9 @@ $DG fastfail off > /dev/null 2>&1
 DIAG_TEST_HOUR=04 $DG tick > /tmp/fft.log 2>&1
 check "speed-up automatic: one restart a night at most" "[ ! -f $FFC ] && grep -q 'starts at night' /tmp/fft.log"
 rm -f /tmp/zapret2.d/ff.night; DIAG_TEST_HOUR=04 $DG tick > /dev/null 2>&1
-rm -f /tmp/zapret2.d/ff.night /etc/zapret2-luci/fastfail.ws; echo 'off 5 10 5 10 100 10 100 10' > /tmp/zapret2-fastfail.ws
+rm -f /tmp/zapret2.d/ff.night /etc/zapret2-luci/fastfail.ws109; echo 'off 5 10 5 10 100 10 100 10' > /tmp/zapret2-fastfail.ws
 DIAG_TEST_HOUR=12 $DG tick > /tmp/fft.log 2>&1
-check "speed-up automatic: window scaling that did not help - its restart is put off to the night (by hand it is done at once)" "[ -f $FFC ] && [ -f /tmp/zapret2.d/ff.pend ] && cmp -s /tmp/zapret2-fastfail.ws /etc/zapret2-luci/fastfail.ws && $DG fastfail status | grep -qx 'self|on|pend|'"
+check "speed-up automatic: window scaling that did not help - its restart is put off to the night (by hand it is done at once)" "[ -f $FFC ] && [ -f /tmp/zapret2.d/ff.pend ] && cmp -s /tmp/zapret2-fastfail.ws /etc/zapret2-luci/fastfail.ws109 && $DG fastfail status | grep -qx 'self|on|pend|'"
 DIAG_TEST_HOUR=04 $DG tick > /tmp/fft.log 2>&1
 check "speed-up automatic: the put-off restart is done at night, once" "[ ! -f /tmp/zapret2.d/ff.pend ] && [ -s /tmp/zapret2.d/ff.night ] && [ -f $FFC ]"
 rm -f /etc/zapret2-luci/skipcache.noopen /etc/zapret2-luci/skipcache.openv /tmp/zapret2.d/sc.openw
@@ -2840,7 +2882,7 @@ $DG fastfail item watcher auto > /tmp/ff.log 2>&1; rc=$?; IH=$($DG fastfail stat
 check "speed-up: one function given back to the router, the others stay by hand" "[ $rc = 0 ] && [ '$IH' = 'self|on|||open,win,syn' ]"
 $DG fastfail self off > /dev/null 2>&1; : > /etc/zapret2-luci/fastfail.synon
 $DG fastfail master off > /dev/null 2>&1
-rm -f /tmp/zapret2-fastfail.ws /etc/zapret2-luci/fastfail.ws /tmp/zapret2.d/ff.night; [ -n "$fsw" ] || rm -f /etc/zapret2-luci/fastfail.winon; [ -n "$fss" ] || rm -f /etc/zapret2-luci/fastfail.synon
+rm -f /tmp/zapret2-fastfail.ws /etc/zapret2-luci/fastfail.ws109 /tmp/zapret2.d/ff.night; [ -n "$fsw" ] || rm -f /etc/zapret2-luci/fastfail.winon; [ -n "$fss" ] || rm -f /etc/zapret2-luci/fastfail.synon
 check "watcher master: only on and off" "! $DG fastfail master 'on;id' >/dev/null 2>&1 && ! $DG fastfail master >/dev/null 2>&1 && ! $DG fastfail master auto >/dev/null 2>&1"
 rm -f $FFM $FFH /tmp/zapret2.d/ff.try /tmp/zapret2.d/ff.why /tmp/fft.log /tmp/fft2.log
 $DG load > /tmp/ld.log 2>&1; rc=$?
@@ -3143,6 +3185,34 @@ sec_28()
 {
 echo
 echo "================ [t+$(( $(date +%s) - T0 ))s] 28. the plugin updates itself from its releases ================"
+(
+	SU_WORK=/tmp/refresh-test
+	mkdir -p "$SU_WORK"
+	sed -n '/^pm_install()$/,/^}/p' "$SU" > "$SU_WORK/install.sh"
+	. "$SU_WORK/install.sh"
+	say() { :; }
+	pm() { echo "$test_pm"; }
+	record_call() {
+		echo "$*" >> "$SU_WORK/calls"
+		[ "$1" != update ] || return "$feed_rc"
+	}
+	opkg() { record_call "$@"; }
+	apk() { record_call "$@"; }
+	for test_pm in opkg apk; do
+		case "$test_pm" in
+			opkg) install_cmd="install lite tools" ;;
+			apk) install_cmd="add --allow-untrusted --no-network lite tools" ;;
+		esac
+		for feed_rc in 0 1; do
+			: > "$SU_WORK/calls"
+			pm_install "" lite tools || exit 1
+			[ "$(cat "$SU_WORK/calls")" = "$(printf '%s\n' update "$install_cmd")" ] || exit 1
+		done
+		: > "$SU_WORK/calls"
+		pm_install --force-downgrade lite tools || exit 1
+		! grep -qx update "$SU_WORK/calls" || exit 1
+	done
+) && ok "refresh lists once before upgrade, tolerate unavailable feeds and skip refresh on downgrade" || bad "package list refresh"
 SUC=$(su_inst); SUN=${SUC%-r*}-r$(( ${SUC##*-r} + 1 ))
 check "selfupdate: the package put the nightly run into cron at its install" "[ \$(grep -c zapret2-luci-selfupdate /etc/crontabs/root) = 1 ]"
 rm -f /etc/zapret2-luci/selfupdate.*; rm -rf /tmp/zapret2.d/su

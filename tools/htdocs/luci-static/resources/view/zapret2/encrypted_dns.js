@@ -70,17 +70,19 @@ function validEndpoint(endpoint, doh) {
 }
 
 return baseclass.extend({
-    open: async function(onApplied) {
+    open: async function(onApplied, container) {
         let state, catalog;
         try {
             state = readStatus(await request([ 'status' ]));
             if (state.GL == '1') {
+                if (container) { container.hidden = true; return; }
                 ui.addNotification(null, E('p', _('GL.iNet panel: Network → DNS → Encrypted DNS (DNS over HTTPS or TLS).')), 'info');
                 return;
             }
             catalog = (await request([ 'list' ])).trim().split('\n').map(l => l.split('|'))
                 .filter(f => (f[0] == 'doh' || f[0] == 'dot') && f[1]);
         } catch (e) {
+            if (container) throw e;
             const error = E('p');
             error.textContent = e.message;
             ui.addNotification(null, error);
@@ -114,9 +116,10 @@ return baseclass.extend({
         ]);
         const profileHelp = E('p', { 'class': 'cbi-section-descr' }, _('For a personal NextDNS profile, replace abc123 with your profile ID in https://dns.nextdns.io/abc123 (DoH) or abc123.dns.nextdns.io (DoT).'));
         const detail = E('p', { 'class': 'cbi-section-descr' });
-        const active = E('p');
+        const active = E('strong');
+        const overview = E('section', { 'class': 'z2-dns-overview' });
         const status = E('p', { 'role': 'status', 'aria-live': 'polite' });
-        const apply = E('button', { 'class': tools.BTN.positive }, _('Test and apply'));
+        const apply = E('button', { type: 'button', 'class': tools.BTN.positive }, _('Test and apply'));
         const close = E('button', { 'class': tools.BTN.neutral, 'click': ui.hideModal }, _('Dismiss'));
         const saved = (state.OPTIONS || '5|3|15|0|0|||').split('|');
         const filter = E('select', { 'class': 'cbi-input-select' }, [
@@ -165,9 +168,14 @@ return baseclass.extend({
         const log = button(_('Switch history'));
         function renderState() {
             showActive();
+            if (!state.ACTIVE) {
+                active.hidden = false;
+                active.textContent = _('Encrypted DNS is not configured by this plugin.');
+            }
             const [stamp, result, ms, type, server] = (state.LIVE || '').split('|');
             const labels = { ok: _('DNS checks passed'), down: _('Resolver unavailable'),
                 route: _('Check the dnsmasq route'), plain: _('Unencrypted WAN DNS') };
+            overview.setAttribute('data-state', state.ACTIVE ? result || 'unknown' : 'unknown');
             live.hidden = !state.ACTIVE;
             live.textContent = stamp ? [labels[result], server, (type || '').toUpperCase(),
                 _('Check duration: %s ms').format(ms), new Date(+stamp * 1000).toLocaleString()].join(' · ') : _('Not checked yet');
@@ -246,10 +254,10 @@ return baseclass.extend({
             try {
                 do {
                     await new Promise(resolve => setTimeout(resolve, 1500));
-                    if (!status.isConnected) return;
+                    if (!status.isConnected && !(refresh && onApplied)) return;
                     state = readStatus(await request([ 'status' ]));
                     if (state.LAST) status.textContent = state.LAST;
-                    if (action == 'measure' || action == 'auto') await scores();
+                    if (status.isConnected && (action == 'measure' || action == 'auto')) await scores();
                 } while (state.BUSY == '1');
                 renderState();
                 if (state.RC == '0') {
@@ -312,13 +320,20 @@ return baseclass.extend({
         showInputs();
         renderState();
         if (state.LAST && state.RC != '0') status.textContent = state.LAST;
-        ui.showModal(_('Encrypted DNS'), [
-            active, live, plan, tools.btnRow(check, log, disable), history, conflict,
-            field(_('DNS provider'), provider, 'provider'), filterRow, protocolRow, detail, manualDoH, manualDoT, profileHelp,
-            measure, results, advanced,
-            E('p', { 'class': 'cbi-section-descr' }, _('Applying restarts the DNS service. If the check fails, the router restores its previous DNS settings.')),
-            status, E('div', { 'class': 'right' }, [ close, ' ', apply ]),
-        ]);
+        overview.replaceChildren(E('h3', {}, _('DNS status')), active, live, plan,
+            tools.btnRow(check, log, disable), history);
+        const content = [
+            overview, conflict,
+            E('section', { 'class': 'z2-dns-settings' }, [
+                E('h3', {}, _('Encrypted DNS')),
+                field(_('DNS provider'), provider, 'provider'), filterRow, protocolRow, detail, manualDoH, manualDoT, profileHelp,
+                measure, results, advanced,
+                E('p', { 'class': 'cbi-section-descr' }, _('Applying restarts the DNS service. If the check fails, the router restores its previous DNS settings.')),
+                tools.btnRow(container ? '' : close, apply), status,
+            ]),
+        ];
+        if (container) container.replaceChildren(...content);
+        else ui.showModal(_('Encrypted DNS'), content);
         if (state.BUSY == '1') await monitor(state.ACTION);
         else if (state.ACTIVE) await run(['check'], 'check');
     },

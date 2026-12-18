@@ -25,7 +25,7 @@ Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
   For t.me and Telegram Web, use a [Go server or Cloudflare Worker](relay/README.md).
   The Telegram page explains how to set up a Worker or host the Go relay on Oracle Cloud or Google Cloud. Google Cloud includes 1 GB of monthly outbound transfer, while a public IPv4 address costs about $3.65/month. The router checkpoints monthly usage every six hours.
 
-  Upgrading from r192 backs up settings and checks the migration. Full includes zapret2 v1.0.9. Full and Tools require `stunnel` and `ca-bundle`. Refresh the OpenWrt package lists before updating. Use the [migration guide](relay/README.md) to keep the old key and switch one host at a time.
+  Upgrading from r189 or r192 backs up settings and checks the migration. Full includes zapret2 v1.0.9. Full and Tools require `stunnel` and `ca-bundle`. Starting with r222, the plugin refreshes OpenWrt package lists before installing a newer version. It does not upgrade unrelated LuCI packages. Use the [migration guide](relay/README.md) to keep the old key and switch one host at a time.
 - **Devices** - exclude a device from the bypass or give it a strategy of its own.
 - **Diagnostics** - sites, DNS, TCP 16-20, YouTube.
 - **Encrypted DNS** - a DNS spoofing warning opens setup on stock OpenWrt. Choose automatic selection, a provider from the package, or your own server. [Manual DoH and DoT setup](#manual-doh-and-dot-setup)
@@ -46,6 +46,8 @@ Install either `luci-app-zapret2`, or Lite together with Tools.
 
 ## Installation
 
+**Updating r189 on OpenWrt 24.10.** If the plugin stays on r189 and the log says `cannot find dependency stunnel`, open **System → Software → Update lists**. Wait for the lists to load and retry the plugin update. A reboot can clear the lists. If refreshing fails, check the feeds for your OpenWrt release.
+
 The packages are in [Releases](../../releases). Copy the file to the router and install it.
 
 OpenWrt 25.12 (apk):
@@ -65,15 +67,21 @@ Reload the page without its cache afterwards (Ctrl+F5).
 Later releases install themselves at night. The switch and the buttons Check / Install / Roll back are on the
 Service page, row "Plugin update"; from a shell: `/usr/libexec/zapret2-luci/selfupdate.sh off`.
 
-## Encrypted DNS in r218
+## YouTube TCP window
 
-On stock OpenWrt, open **Diagnostics → Encrypted DNS**. Compare DoH, DoT or both without changing DNS settings. Automatic setup ranks three queries per server by success count and then mean latency. It requires two successful replies and keeps up to two backups. Set backups explicitly for fixed providers. Review any warnings about other DNS services before applying.
+Open **YouTube → YouTube TCP window**. This requires zapret2 1.0.9 or later, the watcher, the small window and flow offloading disabled. **Off** leaves the watcher running without changing the TCP window. After a successful small-window test, **Auto** alternates between `wssize` and `wssize_fixer` on new video connections. It compares the first eight seconds of at least ten qualifying downloads per method. The fixer wins with at least 25% more data on average and a reply rate within 15 percentage points of the baseline or higher. Otherwise the router uses `wssize`.
+
+Pick either method to override the test. Switching methods restarts zapret2 if the watcher is running. Returning to **Auto** reuses the saved result.
+
+## Encrypted DNS
+
+On stock OpenWrt, open **Settings → DNS**. Compare DoH, DoT or both without changing DNS settings. Automatic setup ranks three queries per server by success count and then mean latency. It requires two successful replies and keeps up to two backups. Set backups explicitly for fixed providers. Review any warnings about other DNS services before applying.
 
 The defaults are five minutes between checks, three consecutive failures before switching and a 15-minute delay before retesting the primary. The monitor allows 90 seconds for network startup after reboot. Plain WAN fallback and LAN DNS redirection (TCP/UDP 53) are off by default. Comma-separated exceptions such as `office.example@192.168.1.2` use unencrypted DNS. The last 50 events stay in RAM. Disable and restore settings before uninstalling. The baseline is the configuration before the first setup.
 
 ## Manual DoH and DoT setup
 
-1. Open **Strategy tools → Diagnostics → Encrypted DNS** in LuCI. On GL.iNet firmware, open **Network → DNS → Encrypted DNS** in the router's own panel.
+1. Open **Settings → DNS** in LuCI. On GL.iNet firmware, open **Network → DNS → Encrypted DNS** in the router's own panel.
 2. On stock OpenWrt, select a DNS provider and protocol. The catalogue includes Control D, NextDNS, Quad9, CleanBrowsing, Cloudflare, AdGuard DNS, Google DNS and OpenDNS. Select **Manual** to enter a custom server.
 3. Fill in the fields for your protocol.
 

@@ -174,13 +174,27 @@ pm_install()
 {
 	local down="$1" rc
 	shift
-	if [ "$( pm )" = apk ]; then
+	# Only refresh for a verified upgrade. Recovery must work offline.
+	local manager
+	manager=$(pm)
+	if [ -z "$down" ]; then
+		say "Refreshing OpenWrt package lists ($manager update)"
+		"$manager" update >/dev/null 2>&1 ||
+			say "Some feeds could not be refreshed. Trying the available lists."
+	fi
+	if [ "$manager" = apk ]; then
 		apk add --allow-untrusted --no-network "$@" 2>&1
 		rc=$?
 		[ $rc = 0 ] || { apk add --allow-untrusted "$@" 2>&1; rc=$?; }
 	else
-		opkg install $down "$@" 2>&1
+		local unresolved='cannot find dependency|Cannot satisfy the following dependencies|pkg_hash_check_unresolved'
+		opkg install $down "$@" > "$SU_WORK/opkg-install" 2>&1
 		rc=$?
+		cat "$SU_WORK/opkg-install"
+		if grep -Eq "$unresolved" "$SU_WORK/opkg-install"; then
+			say "ERROR: check the feeds for this OpenWrt release, update package lists and retry."
+			SU_REASON=deps
+		fi
 	fi
 	return $rc
 }
@@ -261,6 +275,7 @@ do_run()
 	echo $$ > $SU_PID
 	trap 'rm -f $SU_PID; rm -rf $SU_WORK' EXIT
 	trap 'exit 1' INT TERM
+	SU_REASON=pm
 	SU_PKGS=$( inst_names )
 	cur=$( cur_ver )
 	[ -n "$SU_PKGS" ] && [ -n "$cur" ] || { say "ERROR: no package of the plugin is installed"; result 30 "" "" nopkg; return 30; }
@@ -297,7 +312,7 @@ do_run()
 	if [ "$( cur_ver )" = "$cur" ]; then
 		say "ERROR: $ver was not installed, $cur stays"
 		zap_log "plugin update ($mode): $ver was not installed, $cur stays"
-		result 20 "$cur" "$ver" pm
+		result 20 "$cur" "$ver" "$SU_REASON"
 		return 20
 	fi
 	say "$ver does not work here: returning to $cur"

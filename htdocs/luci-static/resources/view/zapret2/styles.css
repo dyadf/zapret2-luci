@@ -6,3 +6,46 @@ textarea, .cbi-value textarea
     pointer-events: auto !important;
     user-select: text !important;
 }
+
+.z2-findings { display: grid; gap: .65rem; margin-block: .8rem; }
+.z2-findings:empty, .z2-feedback:empty { display: none; }
+.z2-finding, .z2-dns-overview {
+    --z2-accent: #bb761e;
+    padding: .8rem 1rem;
+    border-inline-start: .25rem solid var(--z2-accent);
+    background: color-mix(in srgb, var(--z2-accent) 7%, transparent);
+    border-radius: .3rem;
+    overflow-wrap: anywhere;
+}
+.z2-finding[data-level="crit"], .z2-dns-overview[data-state="down"] { --z2-accent: #cd4944; }
+.z2-finding[data-level="done"], .z2-dns-overview[data-state="ok"] { --z2-accent: #198466; }
+.z2-dns-overview[data-state="unknown"] { --z2-accent: #62839c; }
+.z2-finding-main { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; }
+.z2-finding-main > span { flex: 1 1 22rem; }
+.z2-finding-main > button, .z2-dns button {
+    max-width: 100%; white-space: normal; height: auto; line-height: 1.4;
+}
+.z2-feedback { margin-top: .55rem; font-weight: 600; overflow-wrap: anywhere; }
+.z2-feedback[data-state="failed"], .z2-feedback[data-state="unchecked"] { color: #ce4c44; }
+.z2-feedback[data-state="applying"]::before, .z2-feedback[data-state="checking"]::before {
+    content: ''; display: inline-block; width: .75em; height: .75em;
+    border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+    margin-inline-end: .55em; vertical-align: middle;
+    animation: z2-wait .85s linear infinite;
+}
+@keyframes z2-wait { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .z2-feedback::before { animation: none !important; } }
+.z2-dns { min-height: 2em; max-width: 64rem; padding: .75rem; overflow-wrap: anywhere; }
+.z2-dns h3 { margin: 0 0 .65rem; }
+.z2-dns [hidden] { display: none !important; }
+.z2-dns [role="alert"] { border-inline-start: .25rem solid #bb761e; padding: .65rem 1rem; }
+.z2-dns [role="status"] { font-weight: 600; }
+.z2-dns-settings { margin-top: 1rem; }
+.z2-dns-settings details, .z2-dns-settings table { margin-block: .85rem; }
+.z2-dns-settings input, .z2-dns-settings select { max-width: 100%; min-width: 0; }
+@media (max-width: 600px) {
+    .z2-dns { padding: .35rem; }
+    .z2-finding-main > button, .z2-dns button { width: 100%; margin-inline: 0; }
+    .z2-dns .cbi-value { display: block; }
+    .z2-dns .cbi-value-title, .z2-dns .cbi-value-field { width: 100%; text-align: start; padding: .2rem 0; }
+}

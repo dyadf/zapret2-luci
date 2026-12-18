@@ -630,18 +630,20 @@ Price: no window scaling for that connection, at most 64 KB in flight (~11 Mbit/
 The first 40 connections alternate with and without it; it stays only when it helped (the
 page shows the numbers, *Test the small window again* repeats the test).
 
-**Window scaling 1 for the small window** (a part of the small window - its switch, its line on
-the YouTube page and its *Test the small window again*; no switch of its own). Instead of dropping the scale option the SYN keeps it with a shift of 1 and a
-window of 2 bytes (the first server segment is still 2 bytes). After the server's first data the watcher rewrites every window the device announces to
-its meaning at that shift: `min(65535, window * 2^(own shift - 1))`, so a connection gets up to
-128 KB in flight (~22 Mbit/s at 50 ms) instead of 64 KB. For that every packet of the device to the
-filtered networks goes through the watcher (an nft rule `ct original packets gt 6`), so it is never
-used with flow offloading. It is tested by itself once the small window is in use: the connections
-alternate with and without scaling, and for each the data the device acknowledged within 8 s of the
-server's first answer is counted (only connections past 128 KB: video); after 10 each way it stays
-when it brought at least a quarter more with the servers answering as often (at most 15 points
-fewer), otherwise it is switched off and zapret2 restarts without the extra rule. A device whose SYN
-asks for a shift below 2 is left as before.
+**YouTube TCP window (r220)**. The watcher tags each eligible connection in conntrack.
+The separate `ff_window` instance calls the stock `wssize` or `wssize_fixer` function with
+`wsize=2:scale=6`. This keeps the stock cutoff local to the window function. The fixer
+needs the outgoing packets after the handshake. The queue therefore includes packets
+past the sixth during comparison and while the fixer is selected. Flow offloading
+disables this comparison.
+
+Auto starts after a positive small-window verdict. Only clients offering a shift above
+six contribute to the comparison. The watcher measures acknowledged bytes over eight
+seconds, ignoring transfers below 128 KiB. After at least ten samples per arm the
+fixer wins if it gains at least 25% on average and loses at most 15 percentage points
+of reply rate. The saved verdict in `fastfail.ws109` is separate from the previous
+scaling experiment. `diag.sh fastfail method auto|wssize|wssize_fixer|off` controls the
+override stored in `fastfail.method`. Off suppresses window changes and comparisons while keeping the watcher active. A full Lite setup returns to Auto.
 
 **YouTube page**: the cache switch and the quick end
 with its small window, per device. The YouTube check that finds their servers stays on Diagnostics.
@@ -905,6 +907,11 @@ not touched or restarted by it.
 - `on` / `off` - the nightly run (marker `/etc/zapret2-luci/selfupdate.off`; it is not part of a saved config).
   The cron line (`zapret2-luci-selfupdate`, 03:MM with the minute taken from the router's MAC address) is put
   in by the package's postinst, so the nightly run is on unless switched off.
+
+Starting with r222, the installed updater runs `opkg update` or `apk update` once after
+verifying the new packages and before installing them. A feed error is logged and the
+package manager can still use available lists. Version checks and downgrades skip this
+refresh. On r189 the older updater may need a manual list refresh to resolve `stunnel`.
 
 A run takes every installed package of the plugin (`luci-app-zapret2`, or `-lite` with `-tools`) in the format
 of the router's package manager, downloads the release's `sha256sums` and `sha256sums.sig`, verifies the signature with the key the package ships

@@ -34,11 +34,16 @@ with sync_playwright() as pw:
               if(args[0]=='results') stdout='2|25|doh|Google\n3|40|dot|Google';
               if(args[0]=='status') stdout='GL=0\nBUSY=0\nRC=0';
               return {code:0,stdout};
-            }},ui:{showModal:(_,nodes)=>document.body.replaceChildren(...nodes),hideModal:()=>{},
+            }},ui:{showModal:(_,nodes)=>{
+                const modal=E('aside',{},nodes);
+                document.body.append(modal);
+            },hideModal:()=>document.querySelector('aside')?.remove(),
                 addNotification:(_,node)=>document.body.append(node)}};
           const load = code => new Function(...Object.keys(deps),code)(...Object.values(deps));
           deps.tools=load(toolsSrc);
-          return load(viewSrc).open();
+          deps.encryptedDNS = load(viewSrc);
+          window.harness={deps,load};
+          return deps.encryptedDNS.open();
         }""",src)
         page.get_by_role('button',name='Compare servers').click()
         page.get_by_text('3/3 · 100%').wait_for()
@@ -53,6 +58,58 @@ with sync_playwright() as pw:
         page.get_by_role('button',name='Test and apply').click()
         page.get_by_text('The router is using the selected encrypted DNS server.').wait_for()
         assert page.evaluate("calls.at(-2).join('|')") == 'manage|5|3|15|0|0||doh:Google||manual|dot|Custom|dns.example|2001:db8::1'
+        assert not errors, errors
+        page.locator('aside').evaluate('el=>el.remove()')
+        page.on('dialog', lambda d: d.accept())
+        page.evaluate(r"""([diagSrc, liteSrc]) => {
+            const {deps, load} = window.harness;
+            const tools = deps.tools;
+            Object.assign(deps.L,{resource:()=> 'data:text/css,', bind:(f,o)=>f.bind(o)});
+            Object.assign(tools,{POLLER:class {init(){} start(){} stop(){}}, onShow:(el,fn)=>{
+              el.closest('details').addEventListener('toggle',fn);
+            }, shown:()=>false});
+            deps.ui.createHandlerFn=(o,f)=>f.bind(o);
+            deps.diag=load(diagSrc);
+            const view=load(liteSrc).viewDef();
+            const profiles='lite|on\nprofile|google|1|2\nprofile|tls|1|2\nprofile|voice|1|2\nrollback|1\n';
+            let state=profiles;
+            const dnsExec=deps.fs.exec;
+            tools.litePath='lite';
+            deps.fs.exec=async(path,args)=>{
+                if(path!='lite') return dnsExec(path,args);
+                calls.push(args);
+                if(args[0]=='start') state=profiles+'run|running';
+                if(args[0]=='abort') state=profiles;
+                if(args[0]=='repair'){
+                    await new Promise(resolve=>setTimeout(resolve,150));
+                    state=profiles+'repair|'+args[1]+'|done|';
+                }
+                return {code:0,stdout:args[0]=='log'?'log line':state};
+            };
+            window.warn=id=>view.show(state=profiles+'@warn|fixture|'+id);
+            document.body.replaceChildren(view.render({lite:state}));
+        }""",[(root / 'tools' / views / f).read_text(encoding='utf8') for f in ('diagnost.js','lite.js')])
+        def click(label):
+            page.get_by_role('button',name=label,exact=True).click()
+        for label, command in [('Set up the bypass','start'),('Abort','abort'),
+                               ('YouTube','next youtube'),('Other sites','next sites'),
+                               ('Discord calls','next discord'),('Roll back','rollback'),
+                               ('Add and check','add example.org')]:
+            if label == 'Add and check':
+                page.locator('input').fill('example.org')
+            click(label)
+            assert page.evaluate("calls.some(a=>a.join(' ')=="+repr(command)+")"), command
+        for title in ('What is in use','Log'):
+            page.get_by_text(title,exact=True).click()
+        page.wait_for_function("document.querySelector('textarea').value=='log line'")
+        for action in ('start','restart','offload','pin','kmod','ipv6','podkop','dns-encrypted'):
+            page.evaluate('warn',action)
+            page.locator('.z2-finding button').click()
+            if action=='dns-encrypted':
+                click('Test and apply')
+            page.locator('.z2-finding .z2-feedback[data-state=done]').wait_for()
+            assert not page.locator('.z2-finding button').count()
+            assert page.evaluate("calls.some(a=>a[0]=='repair'&&a[1]=='"+action+"')")
         assert not errors, errors
         print(width, 'PASS')
         page.close()

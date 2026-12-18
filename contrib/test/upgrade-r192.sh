@@ -15,7 +15,8 @@ trap 'umount_all "$root" && rm -rf "$root"' EXIT
 tar xzf "$4/openwrt-$2-prepared.tar.gz" -C "$root"
 mount_root "$root"
 ip link set lo up
-mkdir -p "$root"/tmp/{old,new,lock,run,state}
+# The r192 installer expects the log directory to exist. Require a real upgrade.
+mkdir -p "$root"/tmp/{old,new,lock,run,state,zapret2.d}
 cp "$5"/*r192*{apk,ipk} "$root/tmp/old/"
 case "$2" in 23.*) ext=ipk;; *) ext=apk;; esac
 cp "$6"/*."$ext" "$root/tmp/new/"
@@ -44,6 +45,7 @@ install_version() {
 	fi
 }
 install_version old
+if [ "$mode" = full ]; then test "$(cat /opt/zapret2/.zapret2-version)" = 1.0.8; fi
 uci set zapret2.config.DEV_EXCLUDE=192.168.1.50
 uci commit zapret2
 mkdir -p /etc/zapret2-luci

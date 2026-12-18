@@ -28,7 +28,9 @@ return view.extend({
                 L.resolveDefault(fs.exec(tools.hostlistExtPath, [ 'status' ]), null),
                 L.resolveDefault(fs.exec(tools.devicesPath, [ 'hosts' ]), null),
                 L.resolveDefault(fs.exec(tools.podkopKillPath, [ 'status' ]), null),
-            ]).then(([ res, hl, dv, pk ]) => {
+                L.resolveDefault(fs.exec(tools.statusInfoPath, [ 'dns-platform' ]), null),
+            ]).then(([ res, hl, dv, pk, platform ]) => {
+                data.dnsPlatform = platform && platform.code == 0 ? (platform.stdout || '').trim() : '';
                 data.pkill = ((pk && pk.code == 0 && pk.stdout) || '').split(String.fromCharCode(10)).filter(l => l).map(l => l.split('|'));
                 data.hosts = ((dv && dv.code == 0 && dv.stdout) || '').split('\n')
                     .filter(l => l.startsWith('host|')).map(l => l.split('|'))
@@ -168,6 +170,34 @@ return view.extend({
             }
             return true;
         };
+
+        if (data.dnsPlatform == 'stock' || data.dnsPlatform == 'lite') {
+            s.tab('dns', 'DNS');
+            const dns = s.taboption('dns', form.DummyValue, '_encrypted_dns');
+            dns.render = function() {
+                const panel = E('div', { 'class': 'z2-dns', 'aria-label': _('Encrypted DNS') });
+                if (data.dnsPlatform == 'lite') {
+                    panel.textContent = _('Install luci-app-zapret2-tools to configure encrypted DNS.');
+                    return Promise.resolve(panel);
+                }
+                let loaded = false;
+                const mount = async () => {
+                    if (loaded || !tools.shown(panel)) return;
+                    loaded = true;
+                    panel.textContent = _('Loading DNS settings…');
+                    try {
+                        const picker = await L.require('view.zapret2.encrypted_dns');
+                        await picker.open(null, panel);
+                    } catch (e) {
+                        loaded = false;
+                        panel.textContent = e.message;
+                    }
+                };
+                tools.onShow(panel, mount);
+                requestAnimationFrame(mount);
+                return Promise.resolve(panel);
+            };
+        }
 
         tabname = 'nfqws_params';
         s.tab(tabname, _('NFQWS2 options'));

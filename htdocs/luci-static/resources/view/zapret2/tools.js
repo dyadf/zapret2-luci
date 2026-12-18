@@ -576,7 +576,32 @@ return baseclass.extend({
             return value.replace(/\n {1,2}--/g, '\n--').replace(/ --/g, '\n--');
         },
 
+        lengthPreview: function(text) {
+            const lengths = new Map(), lines = [];
+            for (const m of text.matchAll(/(?:^|\s)--blob=([\w.-]+):0x((?:[\da-fA-F]{2})+)(?=\s|$)/g))
+                lengths.set(m[1], m[2].length / 2);
+            let valid = true;
+            for (const token of text.split(/\s+/).filter(t => t.startsWith('--lua-desync='))) {
+                for (const arg of token.split(':').slice(1)) {
+                    const value = arg.slice(arg.indexOf('=') + 1);
+                    if (!value.startsWith('-#')) continue;
+                    const name = value.slice(2);
+                    if (!/^[\w.-]+$/.test(name) || !arg.includes('=')) {
+                        valid = false;
+                        lines.push(_('Invalid length reference') + ' ' + value);
+                    } else {
+                        lines.push(value + ' → ' + (lengths.has(name) ? -lengths.get(name) : '−len(' + name + ')'));
+                    }
+                }
+            }
+            this.lengthBox.textContent = lines.join('\n');
+            this.lengthBox.hidden = !lines.length;
+            this.lengthBox.style.color = valid ? '' : '#c00';
+            return valid;
+        },
+
         renderProfiles: function(text) {
+            this.lengthPreview(text);
             if (this.actionsOnly) return;
             let profiles = this.tools.parseNfqwsProfiles(text);
             let rows = [ E('tr', { 'class': 'tr table-titles' }, [
@@ -633,6 +658,7 @@ return baseclass.extend({
                     hintSel.value = '';
                 }
             };
+            this.lengthBox = E('pre', { 'role': 'status', 'style': 'white-space:pre-wrap;overflow-wrap:anywhere;' });
             this.textArea.addEventListener('input', () => this.renderProfiles(this.textArea.value));
 
             let btnCheck = E('button', { 'class': 'btn cbi-button-action' }, _('Check'));
@@ -644,7 +670,7 @@ return baseclass.extend({
                 E('div', { 'class': 'cbi-section' }, [
                     E('div', { 'class': 'cbi-section-descr' }, this.desc),
                     E('div', {}, [ hintSel, hintDescr ]),
-                    this.textArea,
+                    this.textArea, this.lengthBox,
                     this.actionsOnly ? '' : E('h4', {}, _('Profiles')),
                     this.profBox,
                     this.checkBox,
@@ -666,6 +692,7 @@ return baseclass.extend({
         },
 
         runCheck: async function() {
+            if (!this.lengthPreview(this.getValue())) { this.checkBox.style.display = 'none'; return false; }
             this.checkBox.style.display = '';
             this.checkBox.textContent = _('Checking with nfqws2...');
             let r = await this.tools.checkNfqwsOpt(this.getValue());
@@ -676,6 +703,7 @@ return baseclass.extend({
 
         handleSave: async function() {
             let value = this.getValue();
+            if (!this.lengthPreview(value)) return;
             if (/["`$]/.test(value)) {
                 alert(_('Unable to save the contents') + ':\n' + _('text cannot contain quotes, backticks or $'));
                 return;

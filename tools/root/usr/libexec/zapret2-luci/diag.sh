@@ -113,16 +113,22 @@ probe1()
 		return
 	fi
 	out=$( curl -4 -s -o /dev/null -A "$UA" --connect-timeout $3 --max-time ${DIAG_TMO:-10} \
-		--resolve "$d:443:$ip" -w '%{http_code} %{num_connects} %{time_appconnect} %{size_download}' \
+		--resolve "$d:443:$ip" -w '%{http_code} %{num_connects} %{time_appconnect} %{size_download} %{redirect_url}' \
 		"https://$d/" 2>/dev/null )
 	rc=$?
-	set -- $out
-	code=${1:-000}; nc=${2:-0}; ta=${3:-0}; size=${4:-0}
+	local target
+	read -r code nc ta size target <<EOF
+$out
+EOF
+	code=${code:-000}; nc=${nc:-0}; ta=${ta:-0}; size=${size:-0}
 	size=${size%%.*}
 	zero() { case "$1" in 0|0.0*|0,0*) return 0 ;; esac; return 1; }
 	case $rc in
 		0)
-			echo "OK|HTTP $code, $size bytes" ;;
+			case "$code" in
+				301|302|303|307|308) redirect_result "$code" "$target" "$d" ;;
+				*) echo "OK|HTTP $code, $size bytes" ;;
+			esac ;;
 		28)
 			if [ "$nc" = 0 ]; then
 				echo "IPBLOCK|TCP connect timeout: IP/port blocked, zapret cannot help"
@@ -145,6 +151,20 @@ probe1()
 			echo "CERT|bad certificate: block page or DNS spoofing" ;;
 		*)
 			echo "ERROR|curl exit code $rc" ;;
+	esac
+}
+
+# Never follow a redirect or expose its query string in diagnostics.
+redirect_result()
+{
+	local host
+	host=$(printf '%s' "$2" | awk -F'[/?#]' '{print tolower($3); exit}' | sed 's/.*@//;s/:.*//;s/[.]$//')
+	case "$host" in
+		''|*[!a-z0-9.-]*) echo "OK|HTTP $1 redirect, unknown target" ;;
+		"$3"|*."$3") echo "OK|HTTP $1 redirect to $host" ;;
+		block.*|blocked.*|blacklist.*|zapret.*|warning.rt.ru|*.warning.rt.ru)
+			echo "DPI|HTTP $1 redirect to $host, possible block page" ;;
+		*) echo "OK|HTTP $1 external redirect to $host" ;;
 	esac
 }
 
@@ -640,7 +660,7 @@ do_fix()
 			fi
 			nft_queue_ok || { echo "ERROR: kmod-nft-queue could not be installed (no connection to the package server?)"; return 1; }
 			echo "kmod-nft-queue installed"
-			pidof nfqws2 >/dev/null 2>&1 && "$EXE_DIR/safe-apply.sh" apply 0 restart
+			if pidof nfqws2 >/dev/null 2>&1; then "$EXE_DIR/safe-apply.sh" apply 0 restart; fi
 			;;
 		dns-encrypted)
 			is_gl && { echo "ERROR: use the GL.iNet encrypted DNS settings"; return 1; }
@@ -663,7 +683,7 @@ do_fix()
 			;;
 		podkop)
 			[ -x /etc/init.d/podkop ] || { echo "ERROR: no Podkop"; return 1; }
-			/etc/init.d/podkop restart >/dev/null 2>&1
+			/etc/init.d/podkop restart >/dev/null 2>&1 || { echo "ERROR: Podkop restart failed"; return 1; }
 			echo "Podkop restarted"
 			;;
 		ipv6)
@@ -1983,8 +2003,22 @@ ff_line()
 	echo "$l"
 }
 
+ff_has_fixer()
+{
+	awk -F. 'NR == 1 { ok=($1>1 || ($1==1 && ($2>0 || $3+0>=9))) } END { exit !ok }' "$ZAPRET_BASE/.zapret2-version" 2>/dev/null
+}
+
+ff_method()
+{
+	case "$(cat "$FF_METHOD" 2>/dev/null)" in
+		wssize|wssize_fixer|off) cat "$FF_METHOD" ;;
+		*) echo auto ;;
+	esac
+}
+
 ff_ws_keep()
 {
+	[ "$(ff_method)" = auto ] || return 0
 	local v l
 	l=$( ff_line $FF_WST ) || return 0
 	[ "$l" = "$( cat $FF_WS 2>/dev/null )" ] && return 0
@@ -2258,6 +2292,21 @@ do_fastfail()
 		refresh)
 			ff_refresh; return $?
 			;;
+		method)
+			case "$2" in auto|wssize|wssize_fixer|off) ;; *) return 2 ;; esac
+			[ "$2" = auto ] || [ "$2" = off ] || ff_has_fixer || { echo "ERROR: zapret2 1.0.9+"; return 2; }
+			local old_method
+			old_method=$(ff_method)
+			[ "$old_method" = "$2" ] && return 0
+			mkdir -p "$(dirname "$FF_METHOD")" || return 1
+			echo "$2" > "$FF_METHOD.new" && mv "$FF_METHOD.new" "$FF_METHOD" || return 1
+			rm -f "$FF_WST" "$FF_WSAB"
+			if [ -f "$FF_CD" ] && ! ff_restart; then
+				echo "$old_method" > "$FF_METHOD"
+				return 1
+			fi
+			[ "$2" != auto ] || rm -f "$FF_METHOD"
+			;;
 		wintest)
 			rm -f $FF_WIN $FF_WINT $FF_AB $FF_WS $FF_WST $FF_WSAB
 			if [ -f "$FF_CD" ]; then ff_restart || return 1; echo "the small window is tested again (zapret2 restarted)"
@@ -2287,6 +2336,7 @@ do_fastfail()
 				on)
 					rm -f $FF_BYHAND $FF_HAND $FF_TRY $FF_HOLD $FF_WHYC $FF_PEND $FF_NIGHT
 					mkdir -p "$( dirname $FF_SELF )"; pd_now > $FF_SELF
+					if [ -f "$FF_METHOD" ]; then rm -f "$FF_METHOD"; [ ! -f "$FF_CD" ] || : > "$FF_PEND"; fi
 					ff_self_take
 					if [ -f $FF_PEND ]; then rm -f $FF_PEND; ff_restart || return 1; fi
 					if [ -f "$FF_CD" ]; then ff_dev_apply >/dev/null; else ff_auto >/dev/null 2>&1; fi
@@ -2403,6 +2453,8 @@ do_fastfail()
 			if [ -s $FF_WIN ]; then set -- $( cat $FF_WIN ); echo "win|$1|$2|$3|$4|$5"
 			elif l=$( ff_line $FF_AB ) && set -- $l && [ $# -ge 5 ]; then echo "win|test|$2|$(( $2 + $3 ))|$4|$(( $4 + $5 ))"
 			else echo "win|test|0|0|0|0"; fi
+			echo "method|$(ff_method)"
+			ff_has_fixer || echo "legacy|1"
 			if [ -f $FF_WINON ]; then echo "winsw|on"; else echo "winsw|off"; fi
 			if [ -f $FF_SYNON ]; then echo "synsw|on"; else echo "synsw|off"; fi
 			[ -s $FF_SYNST ] && echo "syn|$( head -n 1 $FF_SYNST | tr " " "|" )"
@@ -3305,6 +3357,7 @@ case "$1" in
 		do_fastfail "$2" "$3" "$4" || exit $?
 		;;
 	litefp)
+		[ "$(ff_method)" = auto ] || printf 'method=%s ' "$(ff_method)"
 		echo "cache=$( pd_others $SC_MODES ) hide=$( sc_hide_mode ) self=$( ff_self && echo on || echo off ) hand=$( ff_self && [ -s $FF_HAND ] && sort $FF_HAND | tr '\n' ',' | sed 's/,$//' )"
 		;;
 	skipcache)

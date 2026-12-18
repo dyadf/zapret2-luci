@@ -4,6 +4,18 @@ EXE_DIR=$(cd "$(dirname "$0")" 2>/dev/null || exit 1; pwd)
 [ -f "$EXE_DIR/comfunc.sh" ] || { echo "ERROR: file $EXE_DIR/comfunc.sh not found!"; exit 1; }
 . $EXE_DIR/comfunc.sh
 
+# Cheap capability check before LuCI registers the DNS tab.
+if [ "$1" = dns-platform ]; then
+	if [ -f /etc/glversion ] || [ -f /etc/config/glconfig ] || [ -d /usr/share/glinet ] || ls /etc/init.d/gl_* >/dev/null 2>&1; then
+		echo glinet
+	elif [ -x "$EXE_DIR/encrypted-dns.sh" ]; then
+		echo stock
+	else
+		echo lite
+	fi
+	exit 0
+fi
+
 LATEST_CACHE=/tmp/zapret2.d/latest.txt
 LATEST_PID=/tmp/zapret2.d/latest.pid
 BACKUP_FILE="$ZAPRET_BASE.prev.tar.gz"
