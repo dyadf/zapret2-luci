@@ -125,13 +125,14 @@ return baseclass.extend({
 
                 let profs = lines.filter(f => f[0] == 'profile');
                 let any = profs.some(f => +f[3] > 0);
+                const untested = new Set(lines.filter(f => f[0] == 'untested').map(f => f[1]));
                 this.clear(this.resBox);
-                if (any) {
+                if (any || untested.size) {
                     this.resBox.appendChild(tools.fold(_('What is in use'), [ E('table', { 'class': 'table' }, [
                         E('tr', { 'class': 'tr table-titles' }, [ E('th', { 'class': 'th' }, _('Profile')), E('th', { 'class': 'th' }, _('In use')), E('th', { 'class': 'th' }, _('Strategy')) ])
                     ].concat(profs.map(f => E('tr', { 'class': 'tr' }, [
                         E('td', { 'class': 'td' }, NAMES[f[1]] ? NAMES[f[1]]() : f[1]),
-                        E('td', { 'class': 'td' }, changed.includes(f[1]) ? _('changed outside Lite mode') : +f[3] > 0 ? _('%d of %d that opened the sites').format(+f[2], +f[3]) : _('nothing opened its sites: left as it was')),
+                        E('td', { 'class': 'td' }, changed.includes(f[1]) ? _('changed outside Lite mode') : +f[3] > 0 ? _('%d of %d that opened the sites').format(+f[2], +f[3]) : untested.has(f[1]) ? _('No measurements for this profile. Settings unchanged.') : _('nothing opened its sites: left as it was')),
                         E('td', { 'class': 'td', 'style': 'font-family: monospace; font-size: .85em; word-break: break-all;' }, f.slice(4).join('|')),
                     ])))) ], false, this._open = this._open || { }, 'res'));
                 }

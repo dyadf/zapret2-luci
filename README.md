@@ -104,8 +104,9 @@ The defaults are five minutes between checks, three consecutive failures before 
 
 - OpenWrt 23.05, 24.10 or 25.12 with nftables.
 - `kmod-nft-queue` (installed as a dependency), `curl`, `unzip`, `jshn`.
-- YouTube cache switch, counting every video server by name: `dnsmasq-full` (`nftset` is needed); without it only the
-  servers the YouTube check found are counted.
+- On a fresh installation, the plugin installs `dnsmasq-full` in the background if the stock resolver lacks `nftset`.
+  This supports tracking YouTube cache servers by name and Telegram site rules. DNS may briefly restart.
+  The installation needs access to the OpenWrt feeds. Check `/tmp/zapret2.d/dnsmasq-full.log` for the result.
 - YouTube cache over IPv6 (the provider's cache hands the player to Google by itself, no stall after a pause): IPv6
   from the provider on WAN and the ucode socket module (OpenWrt 24.10+); without them the cache is refused as before.
 - Discord voice: the ucode socket module. For 24.10 and 25.12 it ships inside the package and installs without

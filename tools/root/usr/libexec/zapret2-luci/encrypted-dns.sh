@@ -194,6 +194,14 @@ configure_dot()
 	uci set "stubby.$section.tls_auth_name=$host" || return 1
 	[ "$port" = "$1" ] || uci set "stubby.$section.tls_port=$port" || return 1
 	uci commit stubby || return 1
+	# On 24.10 the init script inherits our private umask and creates a
+	# root-only directory. The unprivileged daemon must traverse it.
+	if id stubby >/dev/null 2>&1; then
+		[ ! -L /var/etc/stubby ] && mkdir -p /var/etc/stubby || return 1
+		if ls -nd /var/etc/stubby | grep -qE '^drwx------ +[0-9]+ +0 '; then
+			chgrp stubby /var/etc/stubby && chmod 0710 /var/etc/stubby || return 1
+		fi
+	fi
 	/etc/init.d/stubby restart || return 1
 	route_dns 5453
 }

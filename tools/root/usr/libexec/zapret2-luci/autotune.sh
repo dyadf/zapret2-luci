@@ -75,7 +75,19 @@ valid_strategy()
 
 opt_tool()
 {
-	opt_fold | awk -v MODE="$1" -v WANT="$2" -v STRAT="$3" -v VF="$VOICE_FILTERS" -v VTF="$VTLS_FILTERS" "$OPT_AWK"'
+	# A fresh installation has only general TLS. Test a separate Google
+	# profile in memory and persist it only when its strategy is applied.
+	local gf= gl="$ZAPRET_BASE/ipset/zapret-hosts-google.txt"
+	if [ "$2" = google ]; then
+		gf="--name=google_tls --filter-tcp=443 --filter-l7=tls"
+		if grep -qE '^[[:space:]]*[^#[:space:]]' "$gl" 2>/dev/null; then
+			gf="$gf --hostlist=$gl"
+		else
+			gf="$gf --hostlist-domains=youtube.com,youtu.be,ytimg.com,ggpht.com,googlevideo.com,youtubei.googleapis.com,youtube.googleapis.com"
+		fi
+		gf="$gf --hostlist-exclude=$ZAPRET_BASE/ipset/zapret-hosts-user-exclude.txt"
+	fi
+	opt_fold | awk -v GF="$gf" -v MODE="$1" -v WANT="$2" -v STRAT="$3" -v VF="$VOICE_FILTERS" -v VTF="$VTLS_FILTERS" "$OPT_AWK"'
 	function bare(x,   m, t, i, r) { m = split(x, t, " "); r = ""; for (i = 1; i <= m; i++) if (!opt_action(t[i])) r = r (r == "" ? "" : " ") t[i]; return r (r == "" ? "" : " ") "--lua-desync=pass" }
 	function bare_all(skip,   k) { if (!BARE) return; for (k = 1; k <= NP; k++) if (k != skip && PROF[k] != "") PROF[k] = bare(PROF[k]) }
 	BEGIN { NOMARK = (ENVIRON["OPT_NOMARK"] == "1"); BARE = (ENVIRON["OPT_BARE"] == "1") }
@@ -94,7 +106,8 @@ opt_tool()
 		}
 		if (WANT ~ /^p[0-9]+$/) { target = substr(WANT, 2) + 0; if (target < 1 || target > NP || opt_classify(PROF[target]) == "") exit 3 }
 		else target = opt_find(WANT)
-		if (!target && (WANT == "voice" || WANT == "vtls")) {
+		if (!target && (WANT == "voice" || WANT == "vtls" || (WANT == "google" && opt_find("tls")))) {
+			if (WANT == "google") VF = GF
 			if (WANT == "vtls") VF = VTF
 			if (MODE == "kind") { print WANT; exit 0 }
 			if (MODE == "actions") { print ""; exit 0 }

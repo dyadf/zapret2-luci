@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-zapret2
 PKG_VERSION:=1.0.20261014
-PKG_RELEASE:=223
+PKG_RELEASE:=225
 PKG_LICENSE:=MIT
 
 LUCI_TITLE:=LuCI support for zapret2 (Full: service, settings, logs and the strategy tools)
@@ -81,7 +81,9 @@ if [ -z "$${IPKG_INSTROOT}" ]; then
 	nft delete chain inet zapret2 luci_ff 2>/dev/null
 	nft delete table inet zapret2_luci_skipcache 2>/dev/null
 	nft delete table inet zapret2_luci_ffdev 2>/dev/null
-	/usr/libexec/zapret2-luci/diag.sh gvn clean >/dev/null 2>&1
+	if [ "$${PKG_UPGRADE}" != 1 ]; then
+		/usr/libexec/zapret2-luci/diag.sh gvn remove >/dev/null 2>&1
+	fi
 	/usr/libexec/zapret2-luci/diag.sh pairs clean >/dev/null 2>&1
 	# opkg runs the previous package's prerm during an upgrade.
 	if [ "$${PKG_UPGRADE}" != 1 ] && [ -x /usr/libexec/zapret2-luci/tg.sh ]; then

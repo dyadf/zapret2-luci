@@ -946,6 +946,24 @@ rm -f /tmp/lited/lite.res; $LT next all > /dev/null 2>&1; rc4=$?
 check "Lite mode: 'next' before any run is refused" "[ $rc4 = 1 ]"
 unset LITE_DIR LITE_ST LITE_LOG LITE_VOICE LITE_FG LITE_NOWAIT LITE_PROBE; rm -rf /tmp/lited /tmp/lite.st /tmp/lite.log /tmp/lt-probe.sh
 uci set zapret2.config.NFQWS2_OPT="$ATOPT"; uci commit zapret2; $LUCI/safe-apply.sh apply 0 sync >/dev/null 2>&1
+# The stock preset lacks a Google profile and the Google list starts empty.
+(
+	. "$LUCI/comfunc.sh"
+	eval "$(sed -n '/^opt_tool()$/,/^}/p' "$AT")"
+	ZAPRET_BASE=/tmp/fresh-google
+	mkdir -p "$ZAPRET_BASE/ipset"
+	list=$ZAPRET_BASE/ipset/zapret-hosts-google.txt
+	: > "$list"
+	base='--filter-tcp=443 --filter-l7=tls <HOSTLIST> --lua-desync=pass --new --filter-udp=443 --lua-desync=pass'
+	echo "$base" | opt_tool actions google >/dev/null || exit 1
+	echo "$base" | opt_tool split google | grep -q -- '--hostlist-domains=youtube.com,.*googlevideo.com' || exit 1
+	result=$(echo "$base" | opt_tool render google --lua-desync=multisplit:pos=2)
+	echo "$result" | grep -q -- '--hostlist-exclude=.* --lua-desync=multisplit:pos=2 --new' || exit 1
+	echo "$result" | grep -qF '<HOSTLIST> --lua-desync=pass' || exit 1
+	[ "$(echo "$result" | opt_tool render google --lua-desync=pass | grep -c -- '--name=google_tls')" = 1 ] || exit 1
+	echo youtube.com > "$list"
+	echo "$base" | opt_tool split google | grep -qF -- "--hostlist=$list"
+) && ok "Google profile created once on clean TLS preset, custom list respected" || bad "Google profile on clean preset"
 $AT render tls '--payload=tls_client_hello --lua-desync=tcpseg:pos=0,-1' > /tmp/at-r1.txt 2>&1; rc=$?
 sed 's/^/    /' /tmp/at-r1.txt | cut -c1-140
 check "render rc=0"               "[ $rc = 0 ]"
@@ -2561,6 +2579,9 @@ GVD=/tmp/gvnd; rm -rf $GVD /tmp/gvn.calls /tmp/zapret2.d/gvn.*; mkdir -p $GVD; n
 gvx() { DIAG_GVN_CONFDIR=$GVD DIAG_GVN_CALLS=/tmp/gvn.calls DIAG_GVN_DNSMASQ="${GVDM:-Compile time options: IPv6 nftset}" DIAG_C6_WAN6=${C6W:-0} $DG "$@"; }
 for f in skipcache.modes skipcache.nets; do [ -f /etc/zapret2-luci/$f ] && cp /etc/zapret2-luci/$f /tmp/gvk.$f; done
 echo '85.113.32.0/24' > /etc/zapret2-luci/skipcache.nets; printf '%s\n' '*|on|on|1||' > /etc/zapret2-luci/skipcache.modes
+gvx skipcache apply > /tmp/gvn.log 2>&1
+check "removal drops the active Google video table and dnsmasq rules even when the cache switch is on" "nft list table inet zapret2_luci_gvn >/dev/null 2>&1 && [ -f $GVD/zapret2-luci-gvn.conf ] && gvx gvn remove && ! nft list table inet zapret2_luci_gvn >/dev/null 2>&1 && [ ! -f $GVD/zapret2-luci-gvn.conf ]"
+: > /tmp/gvn.calls
 gvx skipcache apply > /tmp/gvn.log 2>&1
 nft list table inet zapret2_luci_gvn > /tmp/gvn.nft 2>&1; nft list table inet zapret2_luci_skipcache > /tmp/gvc.nft 2>&1
 grep -E 'ct mark set' /tmp/gvn.nft | sed 's/^[[:space:]]*/    /'; sed 's/^/    drop-in: /' $GVD/zapret2-luci-gvn.conf 2>/dev/null

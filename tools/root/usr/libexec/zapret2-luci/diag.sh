@@ -3348,7 +3348,11 @@ case "$1" in
 		do_ytauto "$2" || exit $?
 		;;
 	gvn)
-		[ "$2" = clean ] && gvn_cleanup
+		case "$2" in
+			clean) gvn_cleanup ;;
+			remove) gvn_off ;;
+			*) exit 1 ;;
+		esac
 		;;
 	precheck)
 		do_precheck "$2" "$3"

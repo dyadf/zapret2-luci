@@ -2497,6 +2497,9 @@ msgstr "изменено вне простого режима"
 msgid "%d of %d that opened the sites"
 msgstr "%d из %d, открывших сайты"
 
+msgid "No measurements for this profile. Settings unchanged."
+msgstr "Нет результатов проверки профиля. Настройки сохранены без изменений."
+
 msgid "nothing opened its sites: left as it was"
 msgstr "ни одна не открыла сайты: оставлено как было"
 

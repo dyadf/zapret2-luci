@@ -317,6 +317,25 @@ select_run()
 	return 0
 }
 
+# Keep the measurements and per-profile diagnostics of the other runs.
+merge_results()
+{
+	awk -F'|' -v L=" $1 " '{ p = ($1 ~ /^#/ ? $2 : $1); if (!index(L, " " p " ")) print }' "$LITE_RES" > "$LITE_RES.new" &&
+		cat "$LITE_F" >> "$LITE_RES.new" && mv -f "$LITE_RES.new" "$LITE_RES"
+}
+
+retry_profiles()
+{
+	local group
+	group=$(echo "$1" | tr ' ' ',')
+	stage select "measuring more strategies for $1"
+	if select_run "$group" "$2" "$3" "$4" standard; then
+		merge_results "$1" || say "could not save the second run for $1"
+	else
+		say "the second run for $1 did not finish"
+	fi
+}
+
 do_run()
 {
 	local only=$1 p n t g q plist empty c f
@@ -356,21 +375,22 @@ do_run()
 		return 1
 	fi
 	if [ -n "$only" ] && [ -s "$LITE_RES" ]; then
-		{ awk -F'|' -v L=" $plist " 'index(L, " " $1 " ") == 0 && $0 !~ /^#/' "$LITE_RES"; cat "$LITE_F"; } > "$LITE_RES.new"
-		mv -f "$LITE_RES.new" "$LITE_RES"
+		merge_results "$plist" || { stage failed "could not save the selection"; rm -f "$LITE_PID"; return 1; }
 	else
 		cp -f "$LITE_F" "$LITE_RES"
 		: > "$LITE_POS"
 	fi
-	empty=
-	for p in $plist; do [ "$( row_n $p )" -ge 1 ] || empty="$empty $p"; done
-	if [ -n "$empty" ] && [ "${LITE_LEVEL:-quick}" = quick ]; then
-		stage select "nothing opened the sites of:$empty - measuring more strategies for them"
-		c=$( echo $empty | tr ' ' ',' )
-		if select_run "$c" "$t" "$g" "$q" standard; then
-			{ awk -F'|' -v L=" $empty " 'index(L, " " $1 " ") == 0' "$LITE_RES"; cat "$LITE_F"; } > "$LITE_RES.new"
-			mv -f "$LITE_RES.new" "$LITE_RES"
-		fi
+	if [ "${LITE_LEVEL:-quick}" = quick ]; then
+		empty=
+		for p in $plist; do
+			[ "$( row_n "$p" )" -ge 1 ] && continue
+			if [ "$p" = google ]; then
+				retry_profiles google "$t" "$g" "$q"
+			else
+				empty="$empty $p"
+			fi
+		done
+		[ -z "$empty" ] || retry_profiles "${empty# }" "$t" "$g" "$q"
 	fi
 	for p in $plist; do
 		n=$( row_n $p )
@@ -464,6 +484,9 @@ do_status()
 	for p in $( profiles ); do
 		m=$( row_n $p ); n=$( pos $p )
 		echo "profile|$p|$n|$m|$( cur $p )"
+		if [ "$m" = 0 ] && [ -s "$LITE_RES" ] && ! grep -q "^$p|" "$LITE_RES"; then
+			echo "untested|$p"
+		fi
 	done
 	[ -s "$LITE_VERIFY" ] && echo "verify|$( cat "$LITE_VERIFY" )"
 	[ -s "$LITE_SITES" ] && echo "sites|$( tr '\n' ',' < "$LITE_SITES" | sed 's/,$//' )"
