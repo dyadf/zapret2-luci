@@ -138,7 +138,7 @@ return baseclass.extend({
                 }
                 let left = k => profs.some(f => k.includes(f[1]) && +f[3] > 0 && +f[2] < +f[3]);
                 let has = k => profs.some(f => k.includes(f[1]));
-                [ [ this.btn_yt, [ 'google', 'quic' ] ], [ this.btn_sites, [ 'tls' ] ], [ this.btn_dc, [ 'voice', 'vtls' ] ] ].forEach(x => {
+                [ [ this.btn_yt, [ 'google' ] ], [ this.btn_quic, [ 'quic' ] ], [ this.btn_sites, [ 'tls' ] ], [ this.btn_dc, [ 'voice', 'vtls' ] ] ].forEach(x => {
                     x[0].disabled = busy || off || !left(x[1]);
                     x[0].title = off ? _('Lite mode is off: run the setup again.') : left(x[1]) ? '' : _('No other strategy was measured for it: run the setup again.');
                     x[0].style.display = has(x[1]) ? '' : 'none';
@@ -228,7 +228,8 @@ return baseclass.extend({
                 this.btn_start = mk(_('Set up the bypass'), tools.BTN.positive, () => this.act([ 'start' ],
                     _('zapret2 is started if it is not running, the router is checked, the strategies are measured on the sites (several minutes; the network keeps working), then the best ones are applied and zapret2 restarts once. Go on?')));
                 this.btn_abort = mk(_('Abort'), tools.BTN.negative, () => this.act([ 'abort' ]));
-                this.btn_yt = mk(_('YouTube'), tools.BTN.action, () => this.act([ 'next', 'youtube' ], q));
+                this.btn_yt = mk(_('YouTube · Google TLS'), tools.BTN.action, () => this.act([ 'next', 'google' ], q));
+                this.btn_quic = mk(_('YouTube · QUIC'), tools.BTN.action, () => this.act([ 'next', 'quic' ], q));
                 this.btn_sites = mk(_('Other sites'), tools.BTN.action, () => this.act([ 'next', 'sites' ], q));
                 this.btn_dc = mk(_('Discord calls'), tools.BTN.action, () => this.act([ 'next', 'discord' ], q));
                 this.btn_back = mk(_('Roll back'), tools.BTN.negative, () => this.act([ 'rollback' ], _('Return to the config that was in use before the last change? zapret2 restarts with it.')));
@@ -248,7 +249,8 @@ return baseclass.extend({
                 this.moreBox = E('div', { }, [
                     E('h3', { }, [ _('Something does not work'), ' ',
                         tools.tip(_('Say what: the next strategy that opened the sites in the last run is put in for that part only, without measuring again. When none is left, run the setup again. Roll back returns the config that was in use before the last change.')) ]),
-                    tools.btnRow(this.btn_yt, this.btn_sites, this.btn_dc, this.btn_back),
+                    tools.tip(_('For h2 try Google TLS. For h3 try QUIC. The QUIC profile is shared with other sites.')),
+                    tools.btnRow(this.btn_yt, this.btn_quic, this.btn_sites, this.btn_dc, this.btn_back),
                     E('div', { 'style': 'margin-top: .8em;' }, [ tools.btnRow(E('span', { }, _('A site of mine does not open:')), this.siteInput, this.btn_add, this.sitesLine) ]),
                 ]);
                 this.logArea = E('textarea', { 'readonly': true, 'rows': 16, 'wrap': 'off', 'style': 'width:100% !important; font-family: monospace;' });

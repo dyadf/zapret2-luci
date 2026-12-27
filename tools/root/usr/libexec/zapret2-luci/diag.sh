@@ -869,11 +869,34 @@ yt_lock()
 	return 1
 }
 
+yt_protocols()
+{
+	local cb opt kind res
+	for kind in tls quic; do
+		cb=curl; opt=--http1.1
+		curl -V 2>/dev/null | grep -q "^Features:.*HTTP2" && opt=--http2
+		if [ "$kind" = quic ]; then
+			cb=$(curl_h3); opt=--http3-only
+			[ -n "$cb" ] || { H info yt-no-h3 -; continue; }
+		fi
+		if res=$("$cb" -4 -sS "$opt" --connect-timeout 4 --max-time 8 -o /dev/null \
+			-w '%{http_code} %{time_starttransfer} %{time_total}' https://www.youtube.com/generate_204 2>/dev/null); then
+			set -- $res
+			case "$1" in 204) H ok yt-protocol - "$kind" "$2" "$3"; continue ;; esac
+		else
+			H warn yt-protocol-error - "$kind" "$?"
+			continue
+		fi
+		H warn yt-protocol-failed - "$kind" "$1"
+	done
+}
+
 do_youtube()
 {
 	local extra=$1 cl c i d ip m mid src=api ok n
 	yt_lock || { echo "ERROR: a YouTube check already runs (it starts by itself after a zapret2 restart too): its findings come within a minute or two"; return 3; }
 	echo "### YouTube check ($(date))"
+	[ -n "$DIAG_YT_TEST" ] || yt_protocols
 	if [ -n "$DIAG_YT_TEST" ]; then m=$( head -n 1 "$DIAG_YT_TEST/map" 2>/dev/null )
 	else m=$( curl -4 -s --max-time 8 'https://redirector.googlevideo.com/report_mapping?di=no' 2>/dev/null | head -n 1 ); fi
 	mid=$( echo "$m" | sed -n 's/^[0-9a-fA-F.:]* => \([A-Za-z0-9_-]*\).*/\1/p' )
@@ -1999,7 +2022,7 @@ ff_line()
 	local l
 	[ -f "$1" ] && [ ! -L "$1" ] || return 1
 	l=$( head -c 200 "$1" 2>/dev/null | head -n 1 | tr -cd 'a-z0-9 ' )
-	echo "$l" | grep -qE '^[a-z0-9]+( [0-9]+){1,9}$' || return 1
+	echo "$l" | grep -qE '^[a-z0-9]+( [0-9]+){1,18}$' || return 1
 	echo "$l"
 }
 
@@ -2080,6 +2103,19 @@ ff_self_step()
 		return 0
 	fi
 	ff_hand win && return 0
+	# Refresh a saved comparison only in the automatic maintenance window.
+	if [ "$(ff_method)" = auto ] && [ -f "$FF_CD" ] && [ -s "$FF_WS" ] &&
+		[ "$(cut -d' ' -f1 "$FF_WIN" 2>/dev/null)" = on ] && ff_night && ! ff_offload_on; then
+		at=$(date -r "$FF_WS" +%s 2>/dev/null) || return 0
+		if [ $(( $(pd_now) - at )) -ge "$FF_RETEST" ] && [ -z "$(yt_busy)" ]; then
+			mv "$FF_WS" "$FF_WS.previous" || return 0
+			rm -f "$FF_WST" "$FF_WSAB"
+			ff_restarted
+			if ff_restart >/dev/null 2>&1; then rm -f "$FF_WS.previous"
+			else mv "$FF_WS.previous" "$FF_WS"; fi
+			return 0
+		fi
+	fi
 	[ -s $FF_WIN ] && [ "$( cut -d' ' -f1 $FF_WIN )" = off ] || return 0
 	at=$( date -r $FF_WIN +%s 2>/dev/null ) || return 0
 	[ $(( $( pd_now ) - at )) -ge $FF_RETEST ] 2>/dev/null && ff_night || return 0

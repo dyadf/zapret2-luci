@@ -429,6 +429,7 @@ what_profiles()
 {
 	case "$1" in
 		youtube) echo "google quic" ;;
+		google|quic) echo "$1" ;;
 		sites)   echo "tls" ;;
 		discord) echo "voice vtls" ;;
 		''|all)  echo "$LITE_ALL" ;;
@@ -443,7 +444,7 @@ do_next()
 	[ -s "$LITE_RES" ] || { echo "ERROR: nothing measured yet: run the setup first"; return 1; }
 	lite_check
 	[ -s "$LITE_OFF" ] && { echo "ERROR: Lite mode is off: what it set up was changed outside it. Run the setup again."; return 6; }
-	list=$( what_profiles "$1" ) || { echo "ERROR: say what does not work: youtube, sites, discord or all"; return 2; }
+	list=$( what_profiles "$1" ) || { echo "ERROR: say what does not work: google, quic, youtube, sites, discord or all"; return 2; }
 	for p in $list; do
 		n=$( pos $p ); m=$( row_n $p )
 		[ "$m" -ge 1 ] || continue
@@ -570,6 +571,6 @@ case "$1" in
 		tail -n "${LITE_TAIL:-200}" "$LITE_LOG" 2>/dev/null
 		;;
 	*)
-		echo "usage: lite.sh start|status|next [youtube|sites|discord|all]|add <site>|forget|rollback|abort|log"; exit 2 ;;
+		echo "usage: lite.sh start|status|next [google|quic|youtube|sites|discord|all]|add <site>|forget|rollback|abort|log"; exit 2 ;;
 esac
 exit 0

@@ -107,7 +107,7 @@ return baseclass.extend({
                 const sv = (ff.kv.ws || '').split('|'), sn = sv.slice(1).map(Number);
                 const manual = method == 'wssize' || method == 'wssize_fixer';
                 if (method == 'off') winLine = _('YouTube TCP window') + ' · ' + _('Off');
-                const methodLine = method == 'off' ? _('Off')
+                let methodLine = method == 'off' ? _('Off')
                     : ff.kv.legacy ? _('Requires zapret2 1.0.9 or later.')
                     : !ffon || winsw != 'on' ? _('Waiting for the watcher and small window.')
                     : ff.kv.wssw == 'offload' ? _('Window scaling: not used, flow offloading is on.')
@@ -117,6 +117,11 @@ return baseclass.extend({
                         ? _('Selected %s.').format(sv[0] == 'on' ? 'wssize_fixer' : 'wssize') + ' ' +
                             _('First 8 s, KB') + ' · wssize_fixer ' + sn[4] + ' / wssize ' + sn[6]
                         : _('Measured connections') + ' · wssize_fixer ' + (sn[5] || 0) + '/10 · wssize ' + (sn[7] || 0) + '/10';
+                if (!manual && method == 'auto' && sn.length >= 18 && ffon && winsw == 'on' && ff.kv.wssw != 'offload') {
+                    const sample = i => _('%s KiB (%s) · short %s · quiet %s · gaps %s').format(
+                        sn[i + 1] ? sn[i] : '—', sn[i + 1], sn[i + 2], sn[i + 3], sn[i + 4]);
+                    methodLine += ' · ' + _('Median over 8–30 s') + ' · wssize_fixer ' + sample(8) + ' / wssize ' + sample(13);
+                }
                 if (manual && !ff.kv.legacy && ffon && winsw == 'on' && ff.kv.wssw != 'offload') winLine = _('Manual selection') + ' · ' + method;
                 if (ffon)
                     ffLine = (fst[6] ? _('Running, but it stopped ending handshakes until zapret2 restarts: %d ended and not one repeat got an answer.').format(fst[2])
@@ -182,7 +187,7 @@ return baseclass.extend({
                     [ 'auto', 'wssize', 'wssize_fixer', 'off' ], { wssize: 'wssize', wssize_fixer: 'wssize_fixer' });
                 methods.style.flexWrap = 'wrap';
                 tgt.appendChild(row(_('YouTube TCP window'),
-                    _('Auto compares 10 video connections per method. The fixer must deliver at least 25% more data in 8 seconds with no more than a 15 percentage point drop in replies. Manual selection overrides the small-window test while enabled.'),
+                    _('Auto compares at least 10 connections per method. With 5 sustained transfers each it also compares the next 22 seconds. Gaps of 3 seconds can include player pauses. Manual mode skips the test.'),
                     methodLine, methods));
                 let sy = (ff.kv.syn || '').split('|').map(x => +x || 0), synsw = ff.kv.synsw == 'on' ? 'on' : 'off';
                 let synLine = synsw == 'off' ? _('Off: a connection that gets no answer waits until the player gives it up (about 5 seconds).')

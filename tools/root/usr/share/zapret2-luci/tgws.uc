@@ -48,7 +48,7 @@ for (let i = 1; i < length(ARGV); i++) {
 		let f = fs.open(m[1], 'r');
 		for (let l = f ? f.read('line') : null; l; l = f.read('line')) {
 			let w = match(l, /^([A-Za-z0-9.-]+) ([0-9.]+) (!?[A-Za-z0-9]+)( ([A-Za-z0-9.-]+))?/);
-			if (w && length(WKS) < 16) push(WKS, { domain: w[1], hh: w[5] || w[1], ips: [ w[2] ], key: w[3], bad: 0, n: 0, wk: true, closes: {}, attempts: 0, tx: 0, rx: 0, failures: 0, latency: 0, first: 0, rate: 0, profiles: { app: {}, site: {} } });
+			if (w && length(WKS) < 16) push(WKS, { domain: w[1], hh: w[5] || w[1], ips: [ w[2] ], key: w[3], bad: 0, n: 0, wk: true, closes: {}, attempts: 0, tx: 0, rx: 0, failures: 0, latency: 0, first: 0, rate: 0, profiles: { app: {}, media: {}, site: {} } });
 		}
 		if (f) f.close();
 		continue;
@@ -193,12 +193,14 @@ function init_info(b) {
 
 function average(old, sample) { return old ? int((old * 3 + sample) / 4) : sample; }
 
+// Only retain recent bulk destinations, never message data.
+let bulk = [], picked = {};
 function score(u, kind) {
 	let p = u.profiles[kind];
-	let rate = p.rate || u.rate, first = p.first || u.first;
+	let rate = p.rate, first = p.first || u.first;
 	let success = (u.n + 1.0) / (u.attempts + 1);
-	return int(35 * (rate ? rate / (rate + 1250000.0) : 0.5) + 25 * success
-		+ 15 * 500 / (500 + (first || 500)) + 15 * (u.n + 1) / (u.n + u.failures + 1)
+	return int((kind == 'app' ? 10 : 35) * (rate ? rate / (rate + 1250000.0) : 0.5) + 25 * success
+		+ (kind == 'app' ? 40 : 15) * 500 / (500 + (first || 500)) + 15 * (u.n + 1) / (u.n + u.failures + 1)
 		+ 10 * 250 / (250 + (u.latency || 250)));
 }
 
@@ -215,7 +217,20 @@ function received(c, n) {
 	}
 	u.rx += n;
 	u.lastPayload = time();
+	// Don't count application idle time as download time. A sample must
+	// contain several packets and span at least a quarter second.
+	if (c.lastRx && t - c.lastRx > 1500) {
+		c.sampleAt = t; c.sampleBytes = 0;
+		u.gaps = (u.gaps ?? 0) + 1;
+	}
+	c.lastRx = t;
 	c.sampleBytes += n;
+	if (c.mt && !c.media && (c.dn ?? 0) + n >= 262144) {
+		c.media = true;
+		push(bulk, { host: c.rhost, until: t + 120000 });
+		if (length(bulk) > 64) shift(bulk);
+	}
+	if (c.media) p = u.profiles.media;
 	let elapsed = t - c.sampleAt;
 	if (elapsed >= 250 && c.sampleBytes >= 65536) {
 		let rate = int(c.sampleBytes * 1000 / elapsed);
@@ -245,6 +260,7 @@ function save() {
 	for (let u in ups) f.write(sprintf('up %s %d %d\n', u.domain, u.n, u.bad ? 1 : 0));
 	for (let entry in switches) f.write(entry + '\n');
 	for (let u in WKS) {
+		f.write(sprintf('health %s %d %d %d %d %d %d %d\n', u.domain, score(u, 'media'), u.profiles.media.rate || 0, u.gaps || 0, u.pings || 0, u.pongs || 0, u.slow || 0, u.timeouts || 0));
 		f.write(sprintf('quality %s %d %d %d %d %d %s %s %d %d %d %d %d\n', u.domain, u.attempts, u.n, u.latency, u.first, u.rate, '' + u.tx, '' + u.rx, score(u, 'app'), score(u, 'site'), worker_ready(u, now()) ? 1 : 0, u.domain == selected ? 1 : 0, u.lastPayload || 0));
 		f.write(sprintf('wk %s %d %d\n', u.domain, u.n, u.bad ? 1 : 0));
 		for (let k in u.closes) f.write(sprintf('wkcl %s %s %d\n', u.domain, k, u.closes[k]));
@@ -278,41 +294,86 @@ function ended(c, why) {
 	drop(c);
 }
 
+let entropy = fs.open('/dev/urandom', 'r');
+function nonce(n) {
+	let buf = entropy && entropy.read(n);
+	if (!buf || length(buf) != n) die('WebSocket random source unavailable');
+	return buf;
+}
+
+// RFC 6455 section 5.3. Keep temporary strings small on low-memory routers.
+function masked(op, d) {
+	let key = nonce(4), n = length(d);
+	let out = (n < 126 ? chr(op, 128 | n) : chr(op, 254, n >> 8, n & 255)) + key;
+	let a = ord(key, 0), b = ord(key, 1), e = ord(key, 2), f = ord(key, 3);
+	let parts = [out], chunk = '', i = 0;
+	for (; i + 4 <= n; i += 4) {
+		chunk += chr(ord(d,i) ^ a, ord(d,i+1) ^ b, ord(d,i+2) ^ e, ord(d,i+3) ^ f);
+		if (length(chunk) >= 512) { push(parts, chunk); chunk = ''; }
+	}
+	for (; i < n; i++) chunk += chr(ord(d,i) ^ ord(key,i % 4));
+	push(parts, chunk);
+	return join('', parts);
+}
+
 function switch_stalled(c, t) {
-	if (!c.mt || !c.up.wk || !c.waiting) return;
-	let timeout = stallMs || (c.up.first ? 8000 + c.up.first * 8 : 30000);
-	if (t - c.waiting < (timeout > 30000 ? 30000 : timeout)) return;
-	for (let i = 0; i < length(WKS); i++) {
-		let u = WKS[i];
-		if (u == c.up || !worker_ready(u, t)) continue;
-		c.up.stalledUntil = t + BAD_MS;
-		wnext = i;
+	if (!c.up.wk || c.ceof || c.ueof || length(c.ubuf)) return;
+	let u = c.up, timeout = stallMs || (u.first ? 8000 + u.first * 8 : 30000);
+	let overdue = c.mt && c.waiting && t - c.waiting >= (timeout > 30000 ? 30000 : timeout);
+	// A Pong proves the tunnel is alive, not that Telegram sent a reply.
+	// Don't discard a healthy chat for sending a one-way acknowledgement.
+	if (c.pingAt && c.lastRx && c.lastRx >= c.pingAt) {
+		c.ping = null; c.previousPing = null; c.pingAt = 0;
+	}
+	if (c.pingAt && t - c.pingAt >= (stallMs || 6000)) {
+		if (!c.previousPing) {
+			if (length(c.cbuf)) return;
+			c.previousPing = c.ping;
+			c.ping = nonce(8); c.pingAt = 0;
+			c.cbuf = masked(0x89, c.ping);
+			return;
+		}
+		u.timeouts = (u.timeouts ?? 0) + 1;
+		u.stalledUntil = t + BAD_MS;
 		ended(c, 'stall');
 		return;
 	}
+	if (c.ping || length(c.cbuf)) return;
+	if (overdue && c.checked && !c.got && t - c.waiting > 60000) {
+		// The socket responds to Ping but the first MTProto exchange never arrived.
+		ended(c, 'no-payload');
+		return;
+	}
+	if (overdue && !c.checked) {
+		u.slow = (u.slow ?? 0) + 1;
+		c.checked = true;
+	} else if (t - c.seen < 45000 || (c.lastPing && t - c.lastPing < 45000)) return;
+	c.ping = nonce(8);
+	c.cbuf = masked(0x89, c.ping);
 }
 
 function frame(d) {
-	let out = '', n = length(d), p = 0;
-	while (p < n) {
-		let k = n - p;
-		if (k > 32768) k = 32768;
-		out += (k < 126 ? chr(0x82, 0x80 | k) : chr(0x82, 0xfe, k >> 8, k & 0xff)) + chr(0, 0, 0, 0) + substr(d, p, k);
-		p += k;
-	}
+	let out = '';
+	for (let i = 0; i < length(d); i += 32768)
+		out += masked(0x82, substr(d, i, 32768));
 	return out;
 }
 
 function upstream(c, t) {
 	let u = null;
 	if (c.raw) {
-		let best = -1, pick = wnext, kind = c.mt ? 'app' : 'site';
+		let kind = c.mt ? 'app' : 'site';
+		if (c.mt) for (let item in bulk) {
+			if (item.until > t && item.host == c.rhost) { kind = 'media'; break; }
+		}
+		let best = -1, pick = picked[kind] ?? wnext;
+		let start = pick;
 		for (let i = 0; i < length(WKS); i++) {
-			let idx = (wnext + i) % length(WKS), x = WKS[idx];
+			let idx = (start + i) % length(WKS), x = WKS[idx];
 			if (!worker_ready(x, t)) continue;
 			let rank = x.domain == preferred ? 200 : score(x, kind);
 			// Occasionally sample a recovered or unused route on a new connection.
-			if (!preferred && stat.opened && stat.opened % 20 == 0 && x != WKS[wnext] && (!x.last || t - x.last > 60000)) rank = 120;
+			if (!preferred && stat.opened && stat.opened % 20 == 0 && x != WKS[start] && (!x.last || t - x.last > 60000)) rank = 120;
 			if (rank > best + (u ? 3 : 0)) { best = rank; pick = idx; u = x; }
 		}
 		if (!u) {
@@ -320,7 +381,7 @@ function upstream(c, t) {
 			c.raw = false; c.nowk = true;
 			return upstream(c, t);
 		}
-		wnext = pick; u.attempts++; u.last = t;
+		picked[kind] = wnext = pick; u.attempts++; u.last = t;
 		if (selected != u.domain) {
 			selected = u.domain;
 			push(switches, sprintf('change %d %s %s', time(), selected, kind));
@@ -349,7 +410,7 @@ function upstream(c, t) {
 	}
 	c.st = wi >= 0 ? 'hs' : 'conn'; c.t0 = t; c.rbuf = ''; c.left = 0; c.op = 0; c.ctl = '';
 	let legacy = c.raw && tls && substr(u.key, 0, 1) == '!';
-	c.cbuf = sprintf('GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\n\r\n', c.raw ? sprintf('/%s?h=%s&p=%d', legacy ? substr(u.key, 1) : 'relay', c.rhost, c.rport) : '/apiws', c.raw ? legacy ? u.hh : u.hh + '\r\nAuthorization: Bearer ' + u.key : sprintf('kws%d.%s', c.dc, u.domain));
+	c.cbuf = sprintf('GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: binary\r\n\r\n', c.raw ? sprintf('/%s?h=%s&p=%d', legacy ? substr(u.key, 1) : 'relay', c.rhost, c.rport) : '/apiws', c.raw ? legacy ? u.hh : u.hh + '\r\nAuthorization: Bearer ' + u.key : sprintf('kws%d.%s', c.dc, u.domain), b64enc(nonce(16)));
 	return true;
 }
 
@@ -373,7 +434,7 @@ function unframe(c) {
 			let n = length(c.rbuf);
 			if (!n) return true;
 			if (n > c.left) n = c.left;
-			if (c.op == 2 || c.op == 0) { c.ubuf += substr(c.rbuf, 0, n); received(c, n); stat.down += n; c.dn = (c.dn ?? 0) + n; c.got = true; c.waiting = 0; }
+			if (c.op == 2 || c.op == 0) { c.ubuf += substr(c.rbuf, 0, n); received(c, n); stat.down += n; c.dn = (c.dn ?? 0) + n; c.got = true; c.seen = now(); c.waiting = 0; c.checked = false; }
 			else if (c.op != 1 && length(c.ctl) < 256) c.ctl += substr(c.rbuf, 0, n);
 			c.rbuf = substr(c.rbuf, n);
 			c.left -= n;
@@ -382,7 +443,12 @@ function unframe(c) {
 		if (c.hdr) {
 			c.hdr = false;
 			if (c.op == 8) { if (c.trial && !c.got && index(c.ctl, '-404') >= 0) c.next = true; else { c.ueof = true; c.cc = length(c.ctl) >= 2 ? sprintf('%d%s', (ord(c.ctl, 0) << 8) | ord(c.ctl, 1), length(c.ctl) > 2 ? '-' + replace(substr(c.ctl, 2, 24), /[^A-Za-z0-9]+/g, '_') : '') : 'none'; } return true; }
-			if (c.op == 9) c.cbuf += chr(0x8a, 0x80 | length(c.ctl), 0, 0, 0, 0) + c.ctl;
+			if (c.op == 9) c.cbuf += masked(0x8a, c.ctl);
+			if (c.op == 10 && c.ping && (c.ctl == c.ping || (c.previousPing && c.ctl == c.previousPing))) {
+				c.up.pongs = (c.up.pongs ?? 0) + 1;
+				c.previousPing = null;
+				c.ping = null; c.pingAt = 0;
+			}
 			c.ctl = '';
 		}
 		let n = length(c.rbuf);
@@ -398,7 +464,7 @@ function unframe(c) {
 			ln = (ord(c.rbuf, 6) << 24) | (ord(c.rbuf, 7) << 16) | (ord(c.rbuf, 8) << 8) | ord(c.rbuf, 9); hl = 10;
 		}
 		c.op = ord(c.rbuf, 0) & 0x0f;
-		if (c.op > 2 && ln > 125) return false;
+		if (c.op > 2 && (c.op < 8 || c.op > 10 || ln > 125 || !(ord(c.rbuf, 0) & 128))) return false;
 		if (c.op == 1 && ln > 4096) return false;
 		c.left = ln; c.hdr = true;
 		c.rbuf = substr(c.rbuf, hl);
@@ -498,6 +564,7 @@ while (true) {
 	for (let w in warm) { push(set, [ w.s, w.st == 'conn' ? socket.POLLOUT : socket.POLLIN ]); push(who, { w }); }
 	for (let c in conns) {
 		if (c.dead) continue;
+		if (c.st == 'relay' && stallMs && (c.waiting || c.ping)) fast = true;
 		if (c.st == 'init') { if (c.inf) fast = true; push(set, [ c.c, socket.POLLIN ]); push(who, { c, side: 'c' }); continue; }
 		if (c.st == 'conn') { fast = true; push(set, [ c.u, socket.POLLOUT ]); push(who, { c, side: 'u' }); continue; }
 		if (c.st == 'hs') { push(set, [ c.u, socket.POLLIN | (length(c.cbuf) ? socket.POLLOUT : 0) ]); push(who, { c, side: 'u' }); continue; }
@@ -597,7 +664,7 @@ while (true) {
 				{ let ms = t - c.ti; stat.hsn++; stat.hsms += ms; if (ms > stat.hsmax) stat.hsmax = ms; }
 				if (c.up.wk) { c.up.latency = average(c.up.latency, t - c.t0 + 1); c.up.tx += length(c.craw); }
 				stat.up += length(c.craw);
-				c.waiting = length(c.craw) ? t : 0;
+				c.pending = length(c.craw) > 0; c.waiting = 0; c.checked = false; c.previousPing = null; c.ping = null; c.pingAt = 0;
 				c.cbuf = frame(c.craw); c.craw = '';
 				if (!unframe(c)) ended(c, 'bad-frame'); else after(c, t);
 			} else if (ev & socket.POLLHUP) retry(c, t);
@@ -611,7 +678,7 @@ while (true) {
 					else {
 						if (c.up.wk) c.up.tx += length(d);
 						stat.up += length(d); c.cbuf += frame(d);
-						if (!c.waiting) c.waiting = t;
+						c.pending = true;
 						if (c.trial) { if (length(c.keep) + length(d) <= 65536) c.keep += d; else { c.trial = false; c.keep = ''; } }
 					}
 				}
@@ -625,11 +692,20 @@ while (true) {
 					if (!length(d)) c.ueof = true;
 				else { c.rbuf += d; if (!unframe(c)) { ended(c, 'bad-frame'); continue; } }
 				}
-				c.seen = t;
 				after(c, t);
 				if (c.dead || c.st != 'relay') continue;
 			} else if (ev & socket.POLLHUP) c.ueof = true;
-			if (ev & socket.POLLOUT) c.cbuf = flush(c.u, c.cbuf);
+			if (ev & socket.POLLOUT) {
+				c.cbuf = flush(c.u, c.cbuf);
+				if (!length(c.cbuf)) {
+					if (c.pending && !c.waiting) c.waiting = t;
+					c.pending = false;
+					if (c.ping && !c.pingAt) {
+						c.pingAt = c.lastPing = t;
+						c.up.pings = (c.up.pings ?? 0) + 1;
+					}
+				}
+			}
 		}
 	}
 	for (let c in conns) {

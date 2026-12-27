@@ -99,6 +99,8 @@ const btn = (n, label) => all(n, x => x.tag === 'button' && text(x) === label)[0
     if (!sent || sent.join(' ') !== 'fastfail item win on') fail('small window on sent: ' + (sent || []).join(' '));
     y.showYT(SC, FF + '\nwin|on|9|10|4|10\nwinsw|on\nws|on|9|10|8|10|2100|10|900|10\nwssw|on');
     if (!/Selected wssize_fixer.*2100.*900/.test(flat(R('YouTube TCP window')))) fail('comparison');
+    y.showYT(SC, FF + '\nwin|on|9|10|4|10\nwinsw|on\nws|on|9|10|8|10|2100|10|900|10|3210|8|1|1|2|1456|6|2|2|0\nwssw|on');
+    if (!/3210 KiB \(8\).*gaps 2.*1456 KiB \(6\)/.test(flat(R('YouTube TCP window')))) fail('sustained comparison');
     for (const mode of ['wssize', 'wssize_fixer', 'off', 'auto']) {
         y.showYT(SC, FF + '\nmethod|' + (mode == 'auto' ? 'wssize' : 'auto'));
         sent = null;

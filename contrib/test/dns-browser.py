@@ -71,7 +71,7 @@ with sync_playwright() as pw:
             deps.ui.createHandlerFn=(o,f)=>f.bind(o);
             deps.diag=load(diagSrc);
             const view=load(liteSrc).viewDef();
-            const profiles='lite|on\nprofile|google|1|2\nprofile|tls|1|2\nprofile|voice|1|2\nrollback|1\n';
+            const profiles='lite|on\nprofile|google|1|2\nprofile|quic|1|2\nprofile|tls|1|2\nprofile|voice|1|2\nrollback|1\n';
             let state=profiles;
             const dnsExec=deps.fs.exec;
             tools.litePath='lite';
@@ -92,7 +92,7 @@ with sync_playwright() as pw:
         def click(label):
             page.get_by_role('button',name=label,exact=True).click()
         for label, command in [('Set up the bypass','start'),('Abort','abort'),
-                               ('YouTube','next youtube'),('Other sites','next sites'),
+                               ('YouTube · Google TLS','next google'),('YouTube · QUIC','next quic'),('Other sites','next sites'),
                                ('Discord calls','next discord'),('Roll back','rollback'),
                                ('Add and check','add example.org')]:
             if label == 'Add and check':

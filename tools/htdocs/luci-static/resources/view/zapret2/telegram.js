@@ -77,7 +77,8 @@ return baseclass.extend({
                 let reasons = {
                     client: _('Closed by the device'),
                     idle: _('Idle timeout'),
-                    stall: _('No reply from Worker. Switched to another Worker.'),
+                    stall: _('Worker did not answer two Pings. Temporarily paused.'),
+                    'no-payload': _('Tunnel is open but Telegram did not send any data.'),
                     'error-c': _('Device socket error'),
                     'error-u': _('Worker socket error'),
                     'bad-frame': _('Invalid WebSocket frame'),
@@ -93,6 +94,7 @@ return baseclass.extend({
                     let status = [host, ' — ', E('span', { 'style': 'color: ' + (ok ? '#2ea256' : '#c60') },
                         ok ? _('Available') : _('Unavailable'))];
                     let q = this.metrics.find(x => x[1] == host);
+                    const h = this.healthRows.find(x => x[1] == host);
                     if (q && +q[2]) {
                         status.push(' · ' + Math.round(100 * q[3] / q[2]) + '%');
                         if (+q[5]) status.push(' · ' + q[5] + ' ms');
@@ -114,6 +116,8 @@ return baseclass.extend({
                     let headers = [_('Connection closed: reason'), _('Count')];
                     let details = E('details', { 'data-worker': host, 'style': 'margin: .25em 0;' }, [
                         E('summary', { 'style': 'cursor: pointer;' }, status),
+                        h ? E('p', {}, _('Media score %s/100 · Active speed %s · Gaps %s').format(h[2], +h[3] ? this.size(h[3]) + '/s' : '—', h[4])) : '',
+                        h ? E('p', {}, _('Ping replies %s/%s · Slow replies %s · Timeouts %s').format(h[6], h[5], h[7], h[8])) : '',
                         q ? E('p', {}, _('Sent %s, received %s. App score %s/100, web score %s/100.').format(this.size(q[7]), this.size(q[8]), q[9], q[10])) : '',
                         !rows.length ? '' : E('table', { 'class': 'table' }, [
                             E('tr', { 'class': 'tr table-titles' }, headers.map(label => E('th', { 'class': 'th' }, label))),
@@ -189,6 +193,7 @@ return baseclass.extend({
                     (limit ? _(' · %s GB left').format(Math.max(0,limit-used).toFixed(2)) : '');
                 for (let r of lines.filter(f => f[0] == 'resource'))
                     this.statBox.appendChild(E('div', {}, _('%s · RAM %s · CPU %s ticks').format(r[1], this.size(+r[2]*1024), r[3])));
+                this.healthRows = lines.filter(f => f[0] == 'health');
                 this.metrics = lines.filter(f => f[0] == 'quality');
                 // Export only known counters. Hostnames, timestamps and log text stay on the router.
                 this.report = {
@@ -198,8 +203,9 @@ return baseclass.extend({
                         let [attempts,opened,handshake_ms,first_byte_ms,bytes_per_second,tx,rx,app,web] =
                             Array.from({length:9}, (_,k) => Number(q[k+2]) || 0);
                         let closes = lines.filter(r => r[0]=='wkcl' && r[1]==f[1])
-                            .map(r => [/^(client|idle|stall|bad-frame|error-[cu](-[0-9]+)?|server-[0-9]+(-(connect|read|write|eof))?)$/.test(r[2]) ? r[2] : 'other', +r[3] || 0]);
-                        return {id:i+1, available:f[2]=='ok',attempts,opened,handshake_ms,first_byte_ms,bytes_per_second,tx,rx,app,web,closes};
+                            .map(r => [/^(client|idle|stall|no-payload|bad-frame|error-[cu](-[0-9]+)?|server-[0-9]+(-(connect|read|write|eof))?)$/.test(r[2]) ? r[2] : 'other', +r[3] || 0]);
+                        return {id:i+1, available:f[2]=='ok',attempts,opened,handshake_ms,first_byte_ms,bytes_per_second,tx,rx,app,web,closes,
+                            media:(this.healthRows.find(r => r[1] == f[1]) || []).slice(2,9).map(Number)};
                     }),
                     resources:lines.filter(f => f[0]=='resource' && ['tg','tg.tls'].includes(f[1]))
                         .map(f => ({process:f[1],rss_kib:+f[2],cpu_ticks:+f[3]}))

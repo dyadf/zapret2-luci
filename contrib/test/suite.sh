@@ -2466,12 +2466,15 @@ table inet zapret2_fftest {
 }
 EON
 ws_get() { curl -s -k -o /dev/null --local-port $1 --max-time 10 --resolve "at1.test:443:$STUB_IP" -w '%{size_download}' https://at1.test/big; echo " $?"; }
-g1=$(ws_get 47001); g2=$(ws_get 47002); sleep 9
+g1=$(ws_get 47001); g2=$(ws_get 47002)
+for i in $(seq 1 35); do [ -s /tmp/ffw.ws ] && break; sleep 1; done
 echo "    scale 6: downloads '$g1' '$g2'; SYNs s1 $(ffw_cnt s1) small $(ffw_cnt small); windows rewritten $(ffw_cnt fixed), plain $(ffw_cnt plain); verdict '$(cat /tmp/ffw.ws 2>/dev/null)'; A/B '$(cat /tmp/ffw.wsab 2>/dev/null)'"
 grep -i 'error\|lua' $FFD/nfq.log | head -n 5 | sed 's/^/    nfq: /'
 check "small window with scaling: the 1st connection's SYN keeps the scale option with a shift of 6 and window 2, the 2nd uses the same scale; both download the whole 512 KB" "kill -0 $FFP && [ \"$g1\" = '524288 0' ] && [ \"$g2\" = '524288 0' ] && [ \"\$(ffw_cnt s1)\" = 2 ] && [ \"\$(ffw_cnt small)\" = 0 ]"
 check "small window with scaling: after the server's answer wssize_fixer restores the advertised window while wssize keeps the original value" "[ \"\$(ffw_cnt fixed)\" -gt 5 ] && [ \"\$(ffw_cnt plain)\" -gt 5 ]"
-check "small window with scaling: the first 8 s of each counted (512 KB of data both, a few more with TLS) - not a quarter more with it = off, written with its numbers" "grep -qE '^off 1 1 1 1 51[2-9] 1 51[2-9] 1\$' /tmp/ffw.ws"
+# The final FIN can arrive outside the observation window. Only the quiet
+# counter of each arm can then be 1, with no more payload in either arm.
+check "small window with scaling: equal 512 KiB downloads select off, with no late data or gaps" "grep -qE '^off 1 1 1 1 51[2-9] 1 51[2-9] 1( 0 0 0 [01] 0){2}\$' /tmp/ffw.ws"
 kill $FFP 2>/dev/null; wait $FFP 2>/dev/null; nft delete table inet zapret2_fftest 2>/dev/null
 rm -f /tmp/ffw.ws /tmp/ffw.wsab
 FFCT=/opt/zapret2/init.d/openwrt/custom.d/50-luci-fastfail; FFW=/etc/zapret2-luci/fastfail.win

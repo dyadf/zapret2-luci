@@ -26,7 +26,7 @@ with sync_playwright() as pw:
           const calls = window.calls = [];
           const status = ['state|on','sock|ok','relay|running','nft|ok','worker|alpha.test|ok',
             'worker|beta.test|down','quality|alpha.test|10|9|80|155|1000000|123|456|70|60|1|1',
-            'wkcl|alpha.test|client|6','stat|10|9|1|0|123|456|2'].join('\n');
+            'health|alpha.test|86|204800|2|8|7|1|1','wkcl|alpha.test|client|6','stat|10|9|1|0|123|456|2'].join('\n');
           const deps = {E, _:s=>s,baseclass:{extend:x=>x},rpc:{declare:()=>()=>{}},uci:{},
             env_tools:{load_env(ctx){ctx.AppName='Zapret2'}},
             L:{resolveDefault: x=>x}, fs:{exec:async (_,args)=>{
@@ -41,6 +41,8 @@ with sync_playwright() as pw:
           document.body.append(view.render({tg:status}));
         }""",src)
         assert page.evaluate("calls.length") == 0
+        assert 'Media score 86/100' in page.locator('body').text_content()
+        assert 'Ping replies 7/8' in page.locator('body').text_content()
         page.get_by_text('Check and save',exact=True).click()
         page.get_by_text('The Worker did not accept this router key.',exact=False).wait_for()
         page.get_by_text('HTTP 404 can mean the code or key is outdated.',exact=False).wait_for()

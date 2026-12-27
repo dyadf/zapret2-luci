@@ -99,6 +99,14 @@ const HEALTH = {
     'yt-noraw':       v => _('The check "without zapret2" could not be set up (no nftables): servers blocked by name and servers filtered by address cannot be told apart.'),
     'yt-rawbad':      v => _('The check "without zapret2" does not work on this router: %s, a site nobody blocks, did not open that way. Servers blocked by name and servers filtered by address cannot be told apart here; the counts through zapret2 below are valid.').format(v[0]),
     'yt-rawok':       v => _('Control: without zapret2 a site nobody blocks (%s) opens %s times of %s - so a server that stays silent that way is really filtered.').format(v[0], v[1], v[2]),
+    'yt-protocol': v => _('%s · HTTP 204 · First byte %s s · Total %s s').format(v[0] == 'quic' ? 'QUIC / HTTP/3' : 'TCP / TLS', v[1], v[2]),
+    'yt-protocol-failed': v => _('%s · YouTube check failed (HTTP %s).').format(v[0] == 'quic' ? 'QUIC / HTTP/3' : 'TCP / TLS', v[1] || '—'),
+    'yt-protocol-error': v => {
+        const proto = v[0] == 'quic' ? 'QUIC / HTTP/3' : 'TCP / TLS';
+        const reasons = { 6: _('DNS lookup failed'), 7: _('Connection failed'), 28: _('Request timed out'), 35: _('TLS handshake failed'), 60: _('Certificate check failed') };
+        return proto + ' · ' + (reasons[v[1]] || _('Transport error')) + ' (curl ' + v[1] + ')';
+    },
+    'yt-no-h3': () => _('QUIC was not tested. No HTTP/3 client is available.'),
     'yt-front':       v => _('www.youtube.com opens through the current strategy (%s ms).').format(v[0]),
     'yt-front-bad':   v => _('www.youtube.com itself opens only %s times of %s through the current strategy: pick a strategy for the Google profile on the Autotune tab first.').format(v[0], v[1]),
     'yt-quic':        v => _('QUIC (HTTP/3) to YouTube works.'),

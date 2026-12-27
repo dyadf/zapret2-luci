@@ -1,0 +1,109 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/../.."
+R=$1
+tmp=$(mktemp -d "$R/tmp/stream.XXXXXX")
+trap 'rm -f "$tmp"/{nfqws2,window.lua,tg.uc,random}; rmdir "$tmp"' EXIT
+chmod 755 "$tmp"
+base=/tmp/$(basename "$tmp")
+src=tools/root/usr/share/zapret2-luci
+tar xOf bundle/root/usr/share/zapret2-luci/bundle/*tar.gz zapret2-v1.0.9/binaries/linux-x86_64/nfqws2 > "$tmp/nfqws2"
+chmod 755 "$tmp/nfqws2"
+cat "$src/fastfail.lua" > "$tmp/window.lua"
+cat >> "$tmp/window.lua" <<'LUA'
+writefile = function() end
+timer_set = function(k, cb, ms, once, arg)
+	assert(ms == 22000 and cb == "ff_wsbytes" and arg.late)
+end
+local function sample(fixer, early, late, closed)
+	local w = {test=true, fixer=fixer, id=1, ack=early*1024+1, sbase=1, closed=closed}
+	FFW.ws.a=w
+	ff_wsab("a",true)
+	ff_wsbytes("",{key="a", id=1})
+	if not closed then
+		w.ack=w.ack+late*1024
+		ff_wsbytes("",{key="a", id=1, late=true})
+	end
+end
+sample(true,64,0,true)
+assert(fixed.short==1 and #fixed.early==0)
+sample(true,64,128,false)
+assert(#fixed.early==1 and fixed.early[1]==65536)
+sample(true,512,0,false)
+assert(fixed.quiet==1 and #fixed.late==1 and fixed.gaps==0)
+for i=1,8 do sample(true,256,128,false) end
+for i=1,10 do sample(false,128,1024,false) end
+assert(#fixed.late == 9 and #plain.late == 10 and FFW.wsv=="off")
+print("PASS window: slow live transfer counted; short FIN excluded; sustained reversal wins")
+LUA
+chroot "$R" "$base/nfqws2" --intercept=0 --lua-init=@"$base/window.lua" 2>&1 | grep 'PASS window'
+head -c 8192 /dev/urandom > "$tmp/random"
+cat > "$tmp/tg.uc" <<'UC'
+import * as fs from 'fs';
+let tick=100, stallMs=0, BAD_MS=60000, stat={down:0};
+function now() { return tick; }
+function ended(c, why) { c.reason=why; }
+UC
+sed -n '/^function average(/,/^function save()/{ /^function save()/!p; }
+ /^let entropy =/,/^function upstream(/{ /^function upstream(/!p; }
+ /^function unframe(/,/^function start(/{ /^function start(/!p; }' "$src/tgws.uc" | sed "s@/dev/urandom@$base/random@" >> "$tmp/tg.uc"
+cat >> "$tmp/tg.uc" <<'UC'
+let u={wk:true,n:1,attempts:1,failures:0,rx:0,profiles:{app:{},media:{},site:{}}};
+let c={mt:true,up:u,seen:1,t0:0,waiting:10,ubuf:'',cbuf:'',rbuf:'',left:0,ctl:''};
+let msg=chr(0,255,1,7,82,5,20);
+let x=frame(msg), y=frame(msg);
+assert(substr(x,2,4)!=substr(y,2,4));
+for (let i=0;i<length(msg);i++) assert((ord(x,i+6)^ord(x,2+i%4))==ord(msg,i));
+received(c,100);
+tick+=30000;
+received(c,65536);
+assert(!u.rate && u.gaps==1);
+tick+=250;
+received(c,262144);
+assert(u.rate==1310720 && u.profiles.media.rate==u.rate);
+tick+=12000;
+switch_stalled(c,tick);
+assert(c.ping && ord(c.cbuf,0)==137 && !c.reason);
+c.cbuf=''; c.pingAt=tick; c.lastPing=tick;
+c.rbuf=chr(138,8)+c.ping;
+assert(unframe(c) && u.pongs==1 && !c.pingAt);
+c.got=true;
+tick+=20000; switch_stalled(c,tick);
+assert(!c.reason && !u.stalledUntil);
+tick+=30000; switch_stalled(c,tick);
+assert(c.ping);
+c.cbuf=""; c.pingAt=tick; tick+=6500;
+switch_stalled(c,tick);
+assert(!c.reason && c.previousPing && c.ping!=c.previousPing);
+c.cbuf=''; c.pingAt=tick; tick+=6500;
+switch_stalled(c,tick);
+assert(c.reason=='stall' && u.stalledUntil>tick);
+print('PASS relay: frame masks, gaps, media speed, quiet chat, keepalive, lost Pong\n');
+UC
+chroot "$R" ucode "$base/tg.uc"
+
+# Keep transport errors distinct from HTTP responses, including on BusyBox ash.
+{
+	sed -n '/^yt_protocols()/,/^}/p' tools/root/usr/libexec/zapret2-luci/diag.sh
+	cat <<'SH'
+set -e
+H() { echo "$*"; }
+curl_h3() { echo "$h3"; }
+curl() {
+	case "$1" in
+		-V) echo 'Features: HTTP2' ;;
+		-4) [ "$3" = --http2 ] || return 2
+			echo "$code 0.1 0.2"
+			return "$rc" ;;
+	esac
+}
+h3curl() { [ "$3" = --http3-only ] || return 2; echo '429 0.2 0.3'; }
+h3=h3curl code=204 rc=0
+[ "$(yt_protocols)" = "ok yt-protocol - tls 0.1 0.2
+warn yt-protocol-failed - quic 429" ]
+h3='' code=000 rc=28
+[ "$(yt_protocols)" = "warn yt-protocol-error - tls 28
+info yt-no-h3 -" ]
+echo 'PASS protocols: HTTP 204, HTTP 429, TCP timeout, missing HTTP/3'
+SH
+} | chroot "$R" /bin/ash

@@ -3444,3 +3444,60 @@ msgstr "Требуется zapret2 версии 1.0.9 или новее."
 
 msgid "Missing package dependencies. Check the OpenWrt feeds, update lists in System → Software and retry."
 msgstr "Не найдены зависимости пакета. Проверьте репозитории OpenWrt, обновите списки в разделе «Система → Программное обеспечение» и повторите попытку."
+
+msgid "%s · HTTP 204 · First byte %s s · Total %s s"
+msgstr "%s · HTTP 204 · Первый байт за %s с · Всего %s с"
+
+msgid "%s · YouTube check failed (HTTP %s)."
+msgstr "%s · Проверка YouTube не пройдена (HTTP %s)."
+
+msgid "QUIC was not tested. No HTTP/3 client is available."
+msgstr "QUIC не проверен. Отсутствует клиент HTTP/3."
+
+msgid "YouTube · Google TLS"
+msgstr "YouTube · Google TLS"
+
+msgid "YouTube · QUIC"
+msgstr "YouTube · QUIC"
+
+msgid "For h2 try Google TLS. For h3 try QUIC. The QUIC profile is shared with other sites."
+msgstr "Для h2 попробуйте Google TLS, для h3 — QUIC. Смена QUIC затронет и другие сайты."
+
+msgid "Media score %s/100 · Active speed %s · Gaps %s"
+msgstr "Медиа %s/100 · Скорость передачи %s · Пауз %s"
+
+msgid "Ping replies %s/%s · Slow replies %s · Timeouts %s"
+msgstr "Ответы на Ping %s/%s · Задержек %s · Тайм-аутов %s"
+
+msgid "%s KiB (%s) · short %s · quiet %s · gaps %s"
+msgstr "%s КиБ (%s) · Коротких %s · Без прироста %s · С паузами %s"
+
+msgid "Median over 8–30 s"
+msgstr "Медиана за 8–30 с"
+
+msgid "Auto compares at least 10 connections per method. With 5 sustained transfers each it also compares the next 22 seconds. Gaps of 3 seconds can include player pauses. Manual mode skips the test."
+msgstr "Авто сравнивает от 10 соединений на метод. Если у каждого есть 5 длительных передач, учитываются и следующие 22 секунды. Паузы от 3 секунд могут быть вызваны плеером. В ручном режиме сравнение отключено."
+
+msgid "DNS lookup failed"
+msgstr "Не удалось получить адрес через DNS"
+
+msgid "Connection failed"
+msgstr "Не удалось подключиться"
+
+msgid "Request timed out"
+msgstr "Время ожидания истекло"
+
+msgid "TLS handshake failed"
+msgstr "Ошибка согласования TLS"
+
+msgid "Certificate check failed"
+msgstr "Сертификат не прошёл проверку"
+
+msgid "Transport error"
+msgstr "Ошибка передачи данных"
+
+msgid "Worker did not answer two Pings. Temporarily paused."
+msgstr "Worker не ответил на два Ping. Временно исключён из подбора."
+
+msgid "Tunnel is open but Telegram did not send any data."
+msgstr "Туннель открыт, но от Telegram не поступили данные."
