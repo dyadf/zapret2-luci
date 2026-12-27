@@ -3501,3 +3501,30 @@ msgstr "Worker не ответил на два Ping. Временно исклю
 
 msgid "Tunnel is open but Telegram did not send any data."
 msgstr "Туннель открыт, но от Telegram не поступили данные."
+
+msgid "No Google video requests found in this HAR."
+msgstr "В HAR нет запросов к видеосерверам Google."
+
+msgid "Requests %d · Small HTTP 200 responses %d · HTTP 403 %d · HTTP 429 %d · Failed or cancelled %d"
+msgstr "Запросов %d · Малых ответов HTTP 200 %d · HTTP 403 %d · HTTP 429 %d · Ошибок и отмен %d"
+
+msgid "No confirmed client rejection. Small responses alone do not identify the cause. Check the buffer and request timing."
+msgstr "Отказ проверки плеера не подтверждён. По размеру ответов причину установить нельзя. Проверьте буфер и время загрузки запросов."
+
+msgid "YouTube rejected the player verification. Reload in a regular browser with JavaScript enabled. Check extensions and site data before changing TCP settings."
+msgstr "YouTube отклонил проверку плеера. Откройте видео заново в обычном браузере с включённым JavaScript. Перед изменением TCP проверьте расширения и данные сайта."
+
+msgid "YouTube limited requests. Pause retries and try later."
+msgstr "YouTube ограничил частоту запросов. Сделайте паузу и повторите позже."
+
+msgid "YouTube denied some requests. Reload the video to refresh the session."
+msgstr "YouTube отклонил часть запросов. Обновите страницу видео, чтобы начать новый сеанс."
+
+msgid "Check video playback"
+msgstr "Проверить воспроизведение видео"
+
+msgid "Choose a valid HAR file up to 32 MB."
+msgstr "Выберите корректный HAR-файл до 32 МБ."
+
+msgid "In browser developer tools open Network, reproduce the stall and export a HAR with content. Select the file here. It stays in this browser. Do not share it as it may contain private data."
+msgstr "В инструментах разработчика откройте «Сеть», дождитесь остановки видео и сохраните HAR с содержимым ответов. Выберите файл здесь. Он обрабатывается только в браузере. В нём могут быть личные данные, никому его не отправляйте."

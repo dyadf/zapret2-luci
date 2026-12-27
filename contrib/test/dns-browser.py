@@ -1,4 +1,5 @@
 """Offline Chromium test of the real LuCI view and its shared controls."""
+import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -60,6 +61,29 @@ with sync_playwright() as pw:
         assert page.evaluate("calls.at(-2).join('|')") == 'manage|5|3|15|0|0||doh:Google||manual|dot|Custom|dns.example|2001:db8::1'
         assert not errors, errors
         page.locator('aside').evaluate('el=>el.remove()')
+        # A local HAR must never reach RPC, a network endpoint, or the result text.
+        page.evaluate("""src => {
+            const node=window.harness.load(src).viewDef().playbackPanel();
+            document.body.append(node);
+            node.open=true;
+        }""", (root / 'tools' / views / 'youtube.js').read_text(encoding='utf8'))
+        upload = page.get_by_label('Check video playback', exact=True)
+        requests = []
+        page.on('request', lambda request: requests.append(request.url))
+        before = page.evaluate('calls.length')
+        for data, expected in [
+            (b'bad json', 'valid HAR'),
+            (json.dumps({'log': {'entries': [{
+                'request': {'url': 'https://rr1.googlevideo.com/videoplayback?token=private'},
+                'response': {'status': 200, 'content': {'encoding': 'base64', 'size': 6,
+                                                      'text': 'OgQIAxAK'}}}]}}).encode(),
+             'rejected the player'),
+        ]:
+            upload.set_input_files({'name': 'test.har', 'mimeType': 'application/json', 'buffer': data})
+            page.get_by_text(expected, exact=False).first.wait_for()
+            assert upload.input_value() == ''
+        assert not requests and page.evaluate('calls.length') == before
+        assert 'private' not in page.locator('details [role=status]').inner_text()
         page.on('dialog', lambda d: d.accept())
         page.evaluate(r"""([diagSrc, liteSrc]) => {
             const {deps, load} = window.harness;

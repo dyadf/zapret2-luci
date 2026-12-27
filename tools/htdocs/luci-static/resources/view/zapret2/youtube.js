@@ -280,6 +280,89 @@ return baseclass.extend({
                 return node;
             },
 
+            // Read only short UMP control responses. A short HTTP 200 on its
+            // own is not proof of rejection. Ignore truncated or unknown frames.
+            streamRejected: function(content)
+            {
+                if (!content || content.encoding !== 'base64' || typeof content.text !== 'string' ||
+                    content.text.length > 16384) return false;
+                let data;
+                try { data = atob(content.text); } catch (_) { return false; }
+                let pos = 0;
+                const read = () => {
+                    let b = data.charCodeAt(pos++);
+                    if (b < 128) return b;
+                    if (b < 192) return (b & 63) + 64 * data.charCodeAt(pos++);
+                    return NaN;
+                };
+                while (pos < data.length) {
+                    const type = read(), size = read();
+                    if (!Number.isFinite(type + size) || pos + size > data.length) return false;
+                    if (type === 58 && size >= 2 && data.charCodeAt(pos) === 8 &&
+                        data.charCodeAt(pos + 1) === 3) return true;
+                    pos += size;
+                }
+                return false;
+            },
+
+            playbackReport: function(data)
+            {
+                const entries = data && data.log && data.log.entries;
+                if (!Array.isArray(entries)) throw new Error();
+                let count = 0, rejected = 0, denied = 0, limited = 0, failed = 0, small = 0;
+                for (const e of entries) {
+                    if (!e || !e.request || !e.response || e.request.method === 'OPTIONS') continue;
+                    let url;
+                    try { url = new URL(e.request.url); } catch (_) { continue; }
+                    if (url.protocol !== 'https:' || !/(^|\.)googlevideo\.com$/.test(url.hostname) ||
+                        url.pathname !== '/videoplayback') continue;
+                    const r = e.response, body = r.content;
+                    count++;
+                    if (r.status === 403) denied++;
+                    else if (r.status === 429) limited++;
+                    else if (r.status === 0 || r.status >= 500) failed++;
+                    else if (r.status === 200 && body) {
+                        if (body.size > 0 && body.size <= 2048) small++;
+                        if (this.streamRejected(body)) rejected++;
+                    }
+                }
+                if (!count) return _('No Google video requests found in this HAR.');
+                const summary = _('Requests %d · Small HTTP 200 responses %d · HTTP 403 %d · HTTP 429 %d · Failed or cancelled %d')
+                    .format(count, small, denied, limited, failed);
+                let advice = _('No confirmed client rejection. Small responses alone do not identify the cause. Check the buffer and request timing.');
+                if (rejected) advice = _('YouTube rejected the player verification. Reload in a regular browser with JavaScript enabled. Check extensions and site data before changing TCP settings.');
+                else if (limited) advice = _('YouTube limited requests. Pause retries and try later.');
+                else if (denied) advice = _('YouTube denied some requests. Reload the video to refresh the session.');
+                return summary + '\n' + advice;
+            },
+
+            playbackPanel: function()
+            {
+                const label = _('Check video playback');
+                const file = E('input', { type: 'file', accept: '.har,.json', 'aria-label': label, style: 'max-width:100%' });
+                const result = E('p', { role: 'status', style: 'white-space:pre-line' });
+                file.onchange = async () => {
+                    const f = file.files[0];
+                    if (!f) return;
+                    file.disabled = true;
+                    result.textContent = '';
+                    try {
+                        if (f.size > 32 * 1024 * 1024) throw new Error();
+                        result.textContent = this.playbackReport(JSON.parse(await f.text()));
+                    } catch (err) {
+                        result.textContent = _('Choose a valid HAR file up to 32 MB.');
+                    } finally {
+                        file.value = '';
+                        file.disabled = false;
+                    }
+                };
+                return E('details', { 'class': 'cbi-section' }, [
+                    E('summary', { style: 'cursor:pointer' }, label),
+                    E('p', {}, _('In browser developer tools open Network, reproduce the stall and export a HAR with content. Select the file here. It stays in this browser. Do not share it as it may contain private data.')),
+                    file, result,
+                ]);
+            },
+
             renderPage: function(data)
             {
                 this.ytBox = E('div', { });
@@ -293,6 +376,7 @@ return baseclass.extend({
                         this.ytBox,
                         tools.btnRow(btn_ytre),
                     ]),
+                    this.playbackPanel(),
                 ]);
             },
 

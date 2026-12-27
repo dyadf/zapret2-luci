@@ -35,6 +35,19 @@ const flat = n => text(n).replace(/\s+/g, ' ');
 const btn = (n, label) => all(n, x => x.tag === 'button' && text(x) === label)[0];
 (async () => {
     const d = mod.viewDef(), y = ymod.viewDef();
+    const entry = (status, bytes, host = 'rr1.googlevideo.com') => ({
+        request: { url: 'https://' + host + '/videoplayback?token=private', method: 'POST' },
+        response: { status, content: { size: bytes.length, encoding: 'base64', text: Buffer.from(bytes).toString('base64') } }
+    });
+    const report = (...entries) => y.playbackReport({ log: { entries } });
+    const reject = entry(200, [47, 2, 8, 0, 58, 4, 8, 3, 16, 10]);
+    if (!report(reject).includes('rejected the player') || report(reject).includes('private')) fail('stream rejection or privacy');
+    for (const bytes of [[58, 2, 8, 2], [58, 4, 8, 3], [47, 4, 58, 2, 8, 3], [58, 192]]) {
+        if (!report(entry(200, bytes)).includes('No confirmed')) fail('false rejection from ' + bytes);
+    }
+    if (!report(entry(403, [], 'notgooglevideo.com')).includes('No Google')) fail('wrong HAR domain');
+    if (!report(entry(403, [])).includes('denied') || !report(entry(429, [])).includes('limited')) fail('HTTP refusal');
+    if (!report(entry(0, []), entry(503, [])).includes('cancelled 2')) fail('request failures');
     y.hosts = [ { mac: 'aa:bb:cc:dd:ee:01', name: 'phone', v4: [ '192.168.8.20' ], v6: [] },
                 { mac: 'aa:bb:cc:dd:ee:02', name: 'tv', v4: [ '192.168.8.30' ], v6: [] } ];
     y.loadYT = async () => {};

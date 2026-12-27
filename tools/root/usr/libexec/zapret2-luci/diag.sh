@@ -2714,6 +2714,7 @@ $k6
 		chain luci_screfuse {
 			type filter hook forward priority filter - 5; policy accept;
 			$o3
+			ct state established return
 	$r
 		}
 	}
@@ -2833,7 +2834,9 @@ sc_tick()
 		echo "rebuilt: the video servers by name $( [ -n "$g" ] && echo are || echo "are not" ) known"
 		return 0
 	fi
-	if ! nft list chain inet $SC_T luci_screfuse >/dev/null 2>&1; then
+	# Rebuild pre-r227 rules once. A change of cache policy must never
+	# reset existing downloads or interrupt established QUIC sessions.
+	if ! nft list chain inet $SC_T luci_screfuse 2>/dev/null | grep -q 'ct state established return'; then
 		sc_apply >/dev/null
 		echo "the table put back"
 		return 0

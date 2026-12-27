@@ -10,6 +10,7 @@ TG_LIST=/etc/zapret2-luci/tg.list
 TG_UC=/usr/share/zapret2-luci/tgws.uc
 TG_PID=/tmp/zapret2.d/tg.pid
 TG_HASH=/tmp/zapret2.d/tg.sha256
+TG_PENDING=/tmp/zapret2.d/tg.upgrade
 TG_STAT=/tmp/zapret2.d/tg.stat
 TG_ARGS=/tmp/zapret2.d/tg.args
 TG_UP=/tmp/zapret2.d/tg.up
@@ -552,7 +553,29 @@ $( [ $ex = 1 ] && printf '\t\tchain luci_tgtp {\n\t\t\ttype filter hook prerouti
 tg_stop()
 {
 	if tg_alive; then tg_sample; kill "$( cat $TG_PID )" 2>/dev/null; fi
-	rm -f $TG_PID $TG_ARGS $TG_STAT $TG_POOL $TG_HASH
+	rm -f $TG_PID $TG_ARGS $TG_STAT $TG_HASH $TG_PENDING
+	[ "$1" = keep ] || rm -f "$TG_POOL"
+}
+
+# The statistics file can lag behind a new client. Match established client
+# sockets to this process, ignoring its outgoing pool and other listeners.
+tg_has_clients()
+{
+	local pid
+	pid=$(cat "$TG_PID") || return 1
+	ls -ln /proc/"$pid"/fd/ 2>/dev/null | awk '
+		BEGIN {
+			for (p=18480; p<=18495; p++) ports[sprintf("%04X", p)]=1
+			for (p=18700; p<=18757; p++) ports[sprintf("%04X", p)]=1
+			ports["0050"]=ports["01BB"]=ports["1466"]=1
+		}
+		$NF ~ /^socket:\[[0-9]+\]$/ { owned[substr($NF,9,length($NF)-9)]=1; next }
+		$4 == "01" && ($10 in owned) {
+			split($2, a, ":")
+			if (a[2] in ports) busy=1
+		}
+		END { exit !busy }
+	' - /proc/net/tcp
 }
 
 tg_start()
@@ -570,12 +593,14 @@ tg_start()
 		[ -s $TG_UP ] || return 1
 	fi
 	while read -r d ip; do [ -n "$ip" ] && args="$args D=$d@$ip"; done < $TG_UP
-	if tg_alive && [ "$( sed 's/@[0-9.,]*//g' $TG_ARGS 2>/dev/null )" = "$( echo "$args" | sed 's/@[0-9.,]*//g' )" ]; then return 0; fi
-	tg_stop
+	if tg_alive && [ "$( sed 's/@[0-9.,]*//g' $TG_ARGS 2>/dev/null )" = "$( echo "$args" | sed 's/@[0-9.,]*//g' )" ]; then
+		[ -f "$TG_PENDING" ] || return 0
+		tg_has_clients && return 0
+	fi
+	tg_stop keep
 	echo "$args" > $TG_ARGS
 	sha256sum "$TG_UC" > "$TG_HASH" || rm -f "$TG_HASH"
 	start-stop-daemon -S -b -m -p $TG_PID -x /usr/bin/ucode -- "$TG_UC" $TG_STAT $args
-	rm -f $TG_POOL; tg_nft_down
 	sleep 1
 	tg_alive
 }
@@ -736,15 +761,17 @@ case "$1" in
 		;;
 	upgraded)
 		tg_migrate || exit 1
-		if [ -f "$TG_ON" ] && tg_alive && [ -s "$TG_HASH" ] &&
-			[ "$(sha256sum "$TG_UC")" = "$(cat "$TG_HASH")" ]; then
+		if [ -f "$TG_ON" ] && tg_alive; then
+			if [ ! -s "$TG_HASH" ] || [ "$(sha256sum "$TG_UC")" != "$(cat "$TG_HASH")" ]; then
+				: > "$TG_PENDING"
+			else
+				rm -f "$TG_PENDING"
+			fi
 			if tg_want_exact; then tg_calls_gone keep; else tg_calls_gone; fi
 		else
-			tg_stop
 			tg_calls_gone
-			tg_nft_down
 		fi
-		[ -f "$TG_ON" ] && tg_apply
+		if [ -f "$TG_ON" ]; then tg_apply; else tg_off_now; fi
 		exit 0
 		;;
 	serverkey)

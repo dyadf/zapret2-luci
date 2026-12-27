@@ -3481,6 +3481,11 @@ TG_BEFORE=$(cat /tmp/zapret2.d/tg.pid)
 nft add element inet zapret2_luci_tg wks4 '{ 192.0.2.77 }'
 TXAFTER=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 8281 20 8192 upgrade 2>&1)
 check "telegram: upgrade preserves open media socket, relay, DNS set and Worker route" "[ '$TXAFTER' = 'raw:127.0.0.1:18488: same' ] && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" = '$TG_BEFORE' ] && nft list set inet zapret2_luci_tg wks4 | grep -q 192.0.2.77 && ip rule list | grep -q 'lookup 251'"
+echo changed > /tmp/zapret2.d/tg.sha256
+TXAFTER=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 8281 20 8192 upgrade 2>&1)
+check "telegram: changed code waits for open media socket, relay, DNS set and Worker route" "[ '$TXAFTER' = 'raw:127.0.0.1:18488: same' ] && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" = '$TG_BEFORE' ] && [ -f /tmp/zapret2.d/tg.upgrade ] && nft list set inet zapret2_luci_tg wks4 | grep -q 192.0.2.77 && ip rule list | grep -q 'lookup 251'"
+$TGS tick >/dev/null 2>&1
+check "telegram: once idle the new code starts without losing DNS entries or routing" "[ ! -e /tmp/zapret2.d/tg.upgrade ] && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" != '$TG_BEFORE' ] && sha256sum -c /tmp/zapret2.d/tg.sha256 && nft list set inet zapret2_luci_tg wks4 | grep -q 192.0.2.77 && ip rule list | grep -q 'lookup 251'"
 check "telegram: with a Worker the data center of an address is still found through the public domains (only there a wrong data center says 'no such key')" "[ '$TW3' = 'dc4: same' ] && grep -qE '^tr\|[1-9]' /tmp/tg-st3.log"
 printf '%s\n' "TG_DNSVER='Dnsmasq version 2.90 Compile time options: IPv6 nftset'" 'TG_CONFDIR=/tmp/tgdns' 'TG_DNSCALLS=/tmp/tgdns.calls' >> /etc/zapret2-luci/tg.test; rm -rf /tmp/tgdns /tmp/tgdns.calls; mkdir -p /tmp/tgdns
 $TGS sites 'bad;name' > /tmp/tg-s0.log 2>&1; rcs0=$?
