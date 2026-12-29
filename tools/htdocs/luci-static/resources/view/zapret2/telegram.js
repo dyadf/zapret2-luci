@@ -154,6 +154,22 @@ return baseclass.extend({
                 this.stateLine.style.color = color;
 
                 this.clear(this.statBox);
+                this.clear(this.deviceBox);
+                const peers = lines.filter(r => r[0] == 'device' && r.length == 10);
+                const race = get('race');
+                if (race.length)
+                    this.deviceBox.appendChild(E('p', {}, _('Parallel connections: %d. Backup won: %d.').format(+race[1], +race[2])));
+                if (!peers.length)
+                    this.deviceBox.appendChild(E('p', {}, _('No recent app connections.')));
+                for (const r of peers) {
+                    const [,ip,active,opened,failed,retries,max,rx,bulk,wins] = r;
+                    this.deviceBox.appendChild(E('div', { 'style':'padding:.5em 0;overflow-wrap:anywhere' }, [
+                        E('strong', {}, ip),
+                        E('div', {}, _('Active %d · Opened %d · Failed %d · Retries %d').format(+active,+opened,+failed,+retries)),
+                        E('div', {}, _('Longest setup %d ms · Backup wins %d').format(+max,+wins)),
+                        E('div', {}, _('Received %s · Connections with at least 64 KiB received: %d').format(this.size(+rx),+bulk))
+                    ]));
+                }
                 if (on && st.length) {
                     let dcs = lines.filter(f => f[0] == 'dc').map(f => _('DC%s: %d').format(f[1], +f[2])).join(', ');
                     this.statBox.appendChild(E('div', { }, _('Connections: %d taken, %d opened, %d failed, %d not Telegram; open now: %d.').format(+st[1], +st[2], +st[3], +st[4], +st[7])));
@@ -261,6 +277,7 @@ return baseclass.extend({
                 let mk = (label, cls, fn) => { let b = E('button', { 'class': cls }, label); b.onclick = ui.createHandlerFn(this, fn); return b; };
                 this.segBox = E('span', { });
                 this.stateLine = E('span', { 'style': 'font-weight: bold;' }, '');
+                this.deviceBox = E('div', {});
                 this.statBox = E('div', { 'style': 'margin-top: .6em;' });
                 this.chkBox = E('div', { 'style': 'margin-top: .6em;' });
                 this.listLine = E('span', { 'style': 'color:#888' }, '');
@@ -443,6 +460,7 @@ return baseclass.extend({
                             this.wkStatusBox, label(_('Preferred server'),this.prefer),
                             tools.btnRow(compare), comparison,
                             E('p',{},_('Compare sends 32 KiB per server. The choice applies to new connections.')),
+                            tools.fold(_('App connections by device'), [this.deviceBox], false),
                             tools.fold(_('Connection details'), [this.statBox, this.listLine, tools.btnRow(this.btn_check), this.chkBox], false),
                             graph
                         ]),

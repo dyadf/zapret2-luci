@@ -3528,3 +3528,21 @@ msgstr "Выберите корректный HAR-файл до 32 МБ."
 
 msgid "In browser developer tools open Network, reproduce the stall and export a HAR with content. Select the file here. It stays in this browser. Do not share it as it may contain private data."
 msgstr "В инструментах разработчика откройте «Сеть», дождитесь остановки видео и сохраните HAR с содержимым ответов. Выберите файл здесь. Он обрабатывается только в браузере. В нём могут быть личные данные, никому его не отправляйте."
+
+msgid "Parallel connections: %d. Backup won: %d."
+msgstr "Параллельных подключений: %d. Резервный сервер подключился первым: %d."
+
+msgid "No recent app connections."
+msgstr "Недавних подключений приложений нет."
+
+msgid "Active %d · Opened %d · Failed %d · Retries %d"
+msgstr "Активно %d · Открыто %d · Ошибок %d · Повторов %d"
+
+msgid "Longest setup %d ms · Backup wins %d"
+msgstr "Самое долгое подключение %d мс · Через резервный сервер %d"
+
+msgid "Received %s · Connections with at least 64 KiB received: %d"
+msgstr "Получено %s · Соединений с загрузкой от 64 КиБ: %d"
+
+msgid "App connections by device"
+msgstr "Подключения приложений по устройствам"

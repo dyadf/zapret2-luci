@@ -22,6 +22,7 @@ Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
   Google/YouTube, QUIC, Discord voice (UDP) and the Discord voice gateway (TLS on ports 2053-8443).
 - **YouTube** - the provider's cache, quick end of cut handshakes with a small window.
 - **Telegram** on OpenWrt 24.10 or later works without device configuration. Calls are unsupported.
+  In r228, a slow app connection can try a second configured Worker after 750 ms. Only the first successful tunnel receives application data. The Telegram page groups connection times, retries and received bytes by LAN IP. These addresses stay out of anonymous reports.
   For t.me and Telegram Web, use a [Go server or Cloudflare Worker](relay/README.md).
   The Telegram page explains how to set up a Worker or host the Go relay on Oracle Cloud or Google Cloud. Google Cloud includes 1 GB of monthly outbound transfer, while a public IPv4 address costs about $3.65/month. The router checkpoints monthly usage every six hours.
 

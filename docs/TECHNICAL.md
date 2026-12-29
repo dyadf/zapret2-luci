@@ -1298,6 +1298,26 @@ With 1.0.9 the declaration pass recognizes negative length references (-#). The 
 excludes wssize_fixer from automatic hostname-specific selection because it runs before
 the hostname is known. The strategy checker rejects --interpreter as a service option.
 
+Since r228 the TLS Worker upgrade has a 3 s deadline per attempt. After 750 ms the first
+pending MTProto upgrade may start one other available Worker. At most 16 such extra sockets
+are active at once. The first HTTP 101 wins. The losing socket closes before the client
+payload is framed. Site and public-domain connections use a single path. Existing streams
+stay on their original server.
+
+A burst of at least 64 KiB identifies a likely media destination for this source IP for two
+minutes. Speed samples span at least 250 ms and reset after an idle gap of 1.5 s. A recent
+media rate contributes up to 45 score points for a known bulk destination and up to 20
+for a new app connection. Measurements expire after five minutes. A manual preference
+still takes priority among available servers.
+
+The relay keeps counters in RAM for up to 64 LAN peers, expiring idle entries after 30 minutes.
+The local status rows use `device|ip|active|opened|failed|retries|max_ms|rx_bytes|bulk|backup_wins`
+and `race|started|backup_wins`. Active includes pending handshakes. Bulk counts connections
+that received at least 64 KiB. It cannot identify files or operating systems. Anonymous
+exports omit LAN addresses. To test the delayed handshake locally, run
+`unshare -nm --propagation private python3 contrib/test/telegram-race.py ROOTFS25`
+as root with the prepared 25.12.5 test root containing the socket module.
+
 The Telegram page shows full byte totals and counts closed connections by Worker hostname and reason.
 The same counts are available in `tg.sh status` as `wkcl|<hostname>|<reason>|<count>`. They distinguish
 client closures, idle timeouts, socket errors and WebSocket closures. Socket error numbers are shown when
