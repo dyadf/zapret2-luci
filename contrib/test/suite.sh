@@ -1934,7 +1934,69 @@ $DG health > /tmp/hl.log 2>&1; rc=$?
 grep '^@' /tmp/hl.log | cut -c1-120 | sed 's/^/    /'
 check "health runs to the end, findings as @level|code|fix" "[ $rc = 0 ] && grep -q '^### done' /tmp/hl.log && grep -qE '^@(ok|crit)\|(running|stopped|disabled|notable|norules|nobind)\|' /tmp/hl.log"
 echo '  300  1234     0 2 65531     0     0        5  1' > /tmp/nfq.proc; : > /tmp/nfq.empty
-check "health: a queue listed by the kernel = bound (the file has no size, its text is read); an empty list = not bound; no such file = not judged" "DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.proc $DG _nfqbound && ! DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.empty $DG _nfqbound && DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.none $DG _nfqbound && [ ! -s /proc/uptime ]"
+check "health: a queue listed by the kernel = bound (the file has no size, its text is read); an empty list = not bound; no such file = not judged" "DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.proc $DG _nfqbound 300 && ! DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.proc $DG _nfqbound 44111 && ! DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.empty $DG _nfqbound && DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.none $DG _nfqbound && [ ! -s /proc/uptime ]"
+# r231: exercise the installed helpers with deterministic counters and DNS.
+(
+	WORK=/tmp/net231
+	mkdir -p "$WORK"; YT_RAM=$WORK/yt
+	sed -n '/^nfq_expected()$/,/^}/p; /^nfq_health()$/,/^}/p; /^yt_flows()$/,/^}/p; /^load_sample()$/,/^}/p; /^yt_analyse()$/,/^}/p; /^yt_quality()$/,/^}/p; /^H()$/,/^}/p' "$DG" > "$WORK/functions"
+	sed -n '/^video_scores()$/,/^}/p; /^pre_dns_retry()$/,/^}/p' "$AT" >> "$WORK/functions"
+	. "$WORK/functions"
+	DIAG_NFQ_PROC=/tmp/nfq.proc
+	printf 'chain main {\n tcp dport 443 queue num 300-301 bypass\n}\n' > "$WORK/rules"
+	if nfq_health > "$WORK/status"; then exit 1; fi
+	grep -q '^@warn|nfqmissing|-|301|main' "$WORK/status" || exit 1
+	echo "301 123 4 2 65535 5 6 7 1" >> "$DIAG_NFQ_PROC"
+	nfq_health > "$WORK/status" && grep -q '^@info|nfqstats|-|301|main|4|5|6' "$WORK/status" || exit 1
+	unused=zapret2_r231_test
+	nft add table inet "$unused" && nft add chain inet "$unused" verify &&
+		nft add rule inet "$unused" verify tcp dport 9999 queue num 300-301 bypass || exit 1
+	nft list table inet "$unused" | nfq_expected > "$WORK/nft.actual"
+	nft delete table inet "$unused"
+	[ "$(wc -l < "$WORK/nft.actual")" = 2 ] && grep -qx '301 inet/zapret2_r231_test/verify' "$WORK/nft.actual" || exit 1
+	echo "    NFQUEUE range: missing listener and individual drops verified"
+	load_sample
+	load_sample
+	[ -s "$YT_RAM.load" ] || exit 1
+	DIAG_CONNTRACK=$WORK/conntrack YT_ISP=$WORK/isp
+	echo 'host 2001:db8::1' > "$YT_ISP"
+	echo 'ipv6 10 udp 17 10 src=2001:db8::3 dst=2001:0db8:0000:0000:0000:0000:0000:0001 sport=888 dport=443 bytes=9 src=2001:db8::1 bytes=80000' > "$DIAG_CONNTRACK"
+	yt_flows | grep -q '^udp 2001:db8::3 888 ' || exit 1
+	for i in 0 1 2 3 4; do
+		echo "time $((100+i*8))"
+		echo "tcp 192.0.2.1 1881 198.51.100.1 $i $((i*3000000))"
+		echo "udp 2001:db8::1 1882 2001:db8::2 $i $((i*16000000))"
+		echo "tcp 192.0.2.2 1883 198.51.100.2 $i $((i%3*3000000))"
+	done > "$WORK/sample"
+	yt_analyse 132 "$WORK/sample" > "$WORK/rates"
+	grep -q '375000 tcp 1 1' "$WORK/rates" && grep -q '2000000 udp 0 1' "$WORK/rates" &&
+		[ "$(grep -c 'tcp 1 ' "$WORK/rates")" = 1 ] || exit 1
+	now=$(date +%s)
+	printf '%s 192.0.2.3 tcp 500000 0\n%s 192.0.2.3 tcp 300000 1\n1 192.0.2.3 tcp 1000 0\n' "$now" "$now" > "$YT_RAM.history"
+	yt_quality | grep -qx '192.0.2.3 tcp 2 400000 1 0 0' || exit 1
+	echo '1|3|cand|tls' > "$WORK/in"
+	echo '#hardmix|google|3|3|3|50|50|0|0|1|cand|tls' > "$WORK/hm"
+	echo '1 7500000 0.1 4.1 0 20' > "$WORK/raw"
+	[ -z "$(video_scores "$WORK/in" "$WORK/hm" "$WORK/raw")" ] || exit 1
+	echo '1 7500000 0.1 4.1 0 20' >> "$WORK/raw"
+	video_scores "$WORK/in" "$WORK/hm" "$WORK/raw" | grep -q '^#video|google|97|15.00|2|100|tls' || exit 1
+	AT_DIR=$WORK EXE_DIR=$WORK AUTOTUNE_DNS=1 AUTOTUNE_DNS_FIX=1
+	printf '#pre|x.test|192.0.2.9|0|2|0|3|3|addr\n#pre|bad.test|192.0.2.9|0|2|0|3|3|addr\n' > "$WORK/pre.raw"
+	cat > "$WORK/diag.sh" <<'STUB'
+#!/bin/sh
+if [ "$1" = dnsv ]; then
+	echo 'x.test|spoof|192.0.2.9|192.0.2.1'
+	echo 'bad.test|stub|192.0.2.9|192.0.2.2'
+else
+	echo '#prectl|ok|2|2'
+	echo '#pre|x.test|192.0.2.1|2|2|3|0|3|open'
+	echo '#pre|bad.test|192.0.2.2|0|2|0|3|3|addr'
+fi
+STUB
+	chmod +x "$WORK/diag.sh"
+	pre_dns_retry
+	[ "$(cat "$WORK/recovered")" = 'x.test|192.0.2.1' ] && grep -q 'bad.test|192.0.2.9' "$WORK/pre.raw"
+) && ok "video counters, IPv6, reset, score, median expiry and isolated DNS recovery" || bad "network r231 regression"
 rm -f /tmp/nfq.proc /tmp/nfq.empty
 KL=/tmp/zapret2.d/diag-last
 check "every check keeps its own last result: the health run is kept whole, listed with its time, its findings given for the page" "cmp -s /tmp/hl.log $KL.health && $DG last | grep -q '^kind|health|[0-9][0-9]*\$' && $DG last | grep -qx 'find|health|[0-9]*' && $DG last | grep -q '^F@info|glinet|' && $DG last health | cmp -s - /tmp/hl.log"
@@ -1960,15 +2022,16 @@ echo '10.1.2.3 => testisp-abc1 (10.1.2.0/24)' > /tmp/ytfx/map
 echo '{"url":"https://rr2---sn-tsta-x1.googlevideo.com/videoplayback?expire=1&mn=sn-tsta-x1%2Csn-tstb&ms=au"}' > /tmp/ytfx/player
 # No public video, credentials or minute-long sleeps in this fixture.
 (
-	sed -n '/^yt_pair()$/,/^}/p; /^yt_load()$/,/^}/p' "$DG" > /tmp/yt-load.sh
+	sed -n '/^yt_matrix()$/,/^}/p; /^yt_target()$/,/^}/p; /^yt_pair()$/,/^}/p; /^yt_load()$/,/^}/p' "$DG" > /tmp/yt-load.sh
 	. /tmp/yt-load.sh
 	sc_api() { echo '{"streamingData":{"adaptiveFormats":[{"itag":140,"url":"https://invalid/"},{"itag":136,"url":"https://rr1---sn-test.googlevideo.com/videoplayback?fake"}]}}'; }
 	sleep() { :; }
 	curl() {
 		case "$*" in *"https://rr1---sn-test.googlevideo.com/videoplayback?fake") ;; *) exit 2 ;; esac
 		case "$*" in
-			*redirect_url*) return 0 ;;
+			*redirect_url*) [ -z "$unsafe" ] || echo https://example.invalid/path; return 0 ;;
 			*--next*)
+				case "$*" in *--max-filesize\ 1000000\ *) for item in 1 2 3 4 5; do echo '206 1 1000000 1 0.1 192.0.2.44 0'; done; return 0 ;; esac
 				echo "206 1 6000000 0.5 192.0.2.44"
 				echo "206 $reconnected 3750000 10 192.0.2.44"
 				return 28 ;;
@@ -1982,7 +2045,9 @@ echo '{"url":"https://rr2---sn-tsta-x1.googlevideo.com/videoplayback?expire=1&mn
 	[ "$(yt_load 2160)" = "done 2160 187500000 12 0 0 0" ] &&
 	[ "$(slow=1 yt_load 1440)" = "done 1440 12288 0 12 12 28" ] &&
 	[ "$(redirect=1 yt_load 1440)" = "done 1440 0 0 12 12 35" ] &&
-	[ "$(reconnected=0 yt_load pair)" = "pair 96.00 3.00" ] &&
+	[ "$(yt_load matrix | wc -l)" = 11 ] &&
+	[ "$(unsafe=1 yt_load matrix)" = unavailable ] &&
+	[ "$(reconnected=0 yt_load pair)" = "pair 96.00 3.00 3750000 28 0 0" ] &&
 	[ "$(reconnected=1 yt_load pair)" = unavailable ] &&
 	! yt_load 1080
 ) && ok "video-only load targets, stalled ranges and invalid mode" || bad "video load check"
@@ -2658,10 +2723,10 @@ gvx skipcache open off > /tmp/gvn.open 2>&1; nft list table inet zapret2_luci_sk
 check "stuck player: 'skipcache open off' takes it out (the cache is only refused), 'open on' puts it back; the minute step keeps the choice" "grep -qx 'open|off' /tmp/gvn.open && ! grep -q scopen /tmp/gvc.nft2 && grep -q 'reject with tcp reset' /tmp/gvc.nft2 && gvx tick >/dev/null 2>&1 && ! nft list set inet zapret2_luci_skipcache scopen >/dev/null 2>&1 && gvx skipcache open on | grep -qx 'open|on|0|0|0' && nft list set inet zapret2_luci_skipcache scopen >/dev/null 2>&1"
 gvx skipcache apply >/dev/null 2>&1; gvx tick >/dev/null 2>&1
 check "cache by name: again and by the minute step = nothing more (no second restart of dnsmasq)" "[ \"\$(grep -c 'dnsmasq restart' /tmp/gvn.calls)\" = 1 ] && nft list chain inet zapret2_luci_gvn luci_gvmark >/dev/null 2>&1"
-nft add chain inet zapret2_luci_gvn luci_gvban '{ type filter hook forward priority filter - 1; }'; sed -i 's/^3 /2 /' /tmp/zapret2.d/gvn.stamp
+nft add chain inet zapret2_luci_gvn luci_gvban '{ type filter hook forward priority filter - 1; }'; sed -i 's/^[0-9][0-9]* /3 /' /tmp/zapret2.d/gvn.stamp
 nft add element inet zapret2_luci_gvn gvdns4 '{ 74.125.104.230 }'
 gvx tick >/dev/null 2>&1
-check "cache by name: the table of an older build (with its ban chain) is rebuilt once, the addresses dnsmasq gave are kept" "! nft list chain inet zapret2_luci_gvn luci_gvban >/dev/null 2>&1 && nft list set inet zapret2_luci_gvn gvdns4 | grep -q 74.125.104.230 && gvx skipcache status | grep -qx 'byname|on|1'"
+check "cache by name: the table of an older build (with its ban chain) is rebuilt once, the addresses dnsmasq gave are kept" "! nft list chain inet zapret2_luci_gvn luci_gvban >/dev/null 2>&1 && grep -q '^4 ' /tmp/zapret2.d/gvn.stamp && nft list set inet zapret2_luci_gvn gvdns6 | grep -q ipv6_addr && nft list set inet zapret2_luci_gvn gvdns4 | grep -q 74.125.104.230 && gvx skipcache status | grep -qx 'byname|on|1'"
 check "cache names: automatic by default and not hidden while no video has come from Google's servers (a player may have no other server) - no 'no such name' line, the status says so" "! grep -q bogus $GVD/zapret2-luci-gvn.conf && gvx skipcache status | grep -qx 'hide|noalt|auto' && [ ! -f /tmp/zapret2.d/sc.hidden ]"
 gvx skipcache hide on >/dev/null 2>&1
 sed 's/^/    drop-in now: /' $GVD/zapret2-luci-gvn.conf 2>/dev/null

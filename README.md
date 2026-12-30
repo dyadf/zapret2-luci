@@ -11,6 +11,14 @@ automatic selection of DPI bypass strategies.
 
 Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## Changes in r231
+
+- **YouTube.** The 6/15 MB comparison shows the received portion, timeouts and first-byte timings. A separate manual test requests 1, 5, 10, 15 and 25 MB in both orders, up to 113 MB of video data. Check server IPs and connection reuse. Redirects and HTTP refusals do not count as media throughput.
+- **Video servers.** An hour of bounded in-memory samples shows median throughput, low rates alongside fast transfers and intervals without replies. Passive monitoring needs conntrack accounting. Low throughput alone cannot establish its cause.
+- **Google selection.** Where time and server availability permit, up to 45 MB of extra traffic compares confirmed finalists. The LuCI order changes only for measured rows. Address failures with suspect DNS answers get another isolated check before exclusion.
+- **Health.** Inspect each queue, listener, drop counters, CPU, SoftIRQ and conntrack pressure. Heavy load reduces diagnostic sampling.
+- **Telegram.** Separate idle gaps from delayed replies and keep distinct per-device application, media and website measurements. Recent samples across relay changes are shown on the device.
+
 ## Features
 
 - **Service** - start, stop, autostart, updating zapret2 from its GitHub releases, saving and rolling back the config.
@@ -34,7 +42,7 @@ Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
   **Compare 6 and 15 MB on one connection** requests two overlapping video ranges starting at byte zero (up to 21 MB). The comparison requires two partial responses on the same connection. It cannot identify who sets the rate.
 
-  Auto uses ACKs already queued by wssize_fixer. On also observes ACKs independently of window changes and may raise CPU usage. The watcher flags sustained rates of 1.8–4 Mbps for at least 32 seconds. Under Auto, the minute check can allow new TCP connections from that device to the provider cache for two minutes if cache names are available. Established connections stay on the original server. The player decides whether to retry via the cache. An HTTPS router cannot resize the requests made by the player.
+  Auto samples connection counters independently of the TCP window and uses available ACKs from wssize_fixer. On also observes ACKs independently of window changes and may raise CPU usage. The watcher flags sustained rates of 1.8–4 Mbps for at least 32 seconds. Under Auto, the minute check can allow new TCP connections from that device to the provider cache for two minutes if cache names are available. Established connections stay on the original server. The player decides whether to retry via the cache. An HTTPS router cannot resize the requests made by the player.
 
   When started from r230 the updater prefetches signed recovery packages. Automatic updates wait when recovery files cannot be verified. Manual updates can still proceed but may need internet access to roll back.
 

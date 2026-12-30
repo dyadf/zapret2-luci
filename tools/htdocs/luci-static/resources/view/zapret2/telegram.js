@@ -185,6 +185,7 @@ return baseclass.extend({
                     let status = [host, ' — ', E('span', { 'style': 'color: ' + (ok ? '#2ea256' : '#c60') },
                         ok ? _('Available') : _('Unavailable'))];
                     let q = this.metrics.find(x => x[1] == host);
+                    const timing = (this.timings || []).find(x => x[1] == host);
                     const h = this.healthRows.find(x => x[1] == host);
                     if (q && +q[2]) {
                         status.push(' · ' + Math.round(100 * q[3] / q[2]) + '%');
@@ -207,6 +208,7 @@ return baseclass.extend({
                     let headers = [_('Connection closed: reason'), _('Count')];
                     let details = E('details', { 'data-worker': host, 'style': 'margin: .25em 0;' }, [
                         E('summary', { 'style': 'cursor: pointer;' }, status),
+                        timing ? E('p', {}, _('First data, app %s ms · media %s ms · Idle gaps %s').format(+timing[3] || '—', +timing[4] || '—', timing[2])) : '',
                         h ? E('p', {}, _('Media score %s/100 · Active speed %s · Gaps %s').format(h[2], +h[3] ? this.size(h[3]) + '/s' : '—', h[4])) : '',
                         h ? E('p', {}, _('Ping replies %s/%s · Slow replies %s · Timeouts %s').format(h[6], h[5], h[7], h[8])) : '',
                         q ? E('p', {}, _('Sent %s, received %s. App score %s/100, web score %s/100.').format(this.size(q[7]), this.size(q[8]), q[9], q[10])) : '',
@@ -260,9 +262,11 @@ return baseclass.extend({
                 if (!peers.length)
                     this.deviceBox.appendChild(E('p', {}, _('No recent app connections.')));
                 for (const r of peers) {
+                    const rates = (this.transitions || []).find(x => x[1] == r[1]);
                     const [,ip,active,opened,failed,retries,max,rx,bulk,wins] = r;
                     this.deviceBox.appendChild(E('div', { 'style':'padding:.5em 0;overflow-wrap:anywhere' }, [
                         E('strong', {}, ip),
+                        rates ? E('div', {}, _('Media samples across relay change · %s → %s Mbps').format((+rates[2]/125000).toFixed(2), (+rates[3]/125000).toFixed(2))) : '',
                         E('div', {}, _('Active %d · Opened %d · Failed %d · Retries %d').format(+active,+opened,+failed,+retries)),
                         E('div', {}, _('Longest setup %d ms · Backup wins %d').format(+max,+wins)),
                         E('div', {}, _('Received %s · Connections with at least 64 KiB received: %d').format(this.size(+rx),+bulk)),
@@ -308,6 +312,8 @@ return baseclass.extend({
                     (limit ? _(' · %s GB left').format(Math.max(0,limit-used).toFixed(2)) : '');
                 for (let r of lines.filter(f => f[0] == 'resource'))
                     this.statBox.appendChild(E('div', {}, _('%s · RAM %s · CPU %s ticks').format(r[1], this.size(+r[2]*1024), r[3])));
+                this.transitions = lines.filter(f => f[0] == 'rates');
+                this.timings = lines.filter(f => f[0] == 'timing');
                 this.healthRows = lines.filter(f => f[0] == 'health');
                 this.metrics = lines.filter(f => f[0] == 'quality');
                 // Export only known counters. Hostnames, timestamps and log text stay on the router.

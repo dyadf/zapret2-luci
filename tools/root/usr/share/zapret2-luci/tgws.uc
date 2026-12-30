@@ -216,16 +216,17 @@ function average(old, sample) { return old ? int((old * 3 + sample) / 4) : sampl
 // Only retain recent bulk destinations, never message data.
 let bulk = [], picked = {};
 // One sample per device and configured worker, expiring after five minutes.
-function route(d, u, t) {
+function route(d, u, t, kind) {
 	if (!d || !u || !u.wk) return null;
-	let r = d.routes[u.domain];
+	let key = (kind || 'app') + ':' + u.domain;
+	let r = d.routes[key];
 	if (!r || t - r.at > 300000)
-		r = d.routes[u.domain] = { at: t, quality: 75 };
+		r = d.routes[key] = { at: t, quality: 75 };
 	return r;
 }
 
 function outcome(c, ok) {
-	let r = route(c.dev, c.up, now());
+	let r = route(c.dev, c.up, now(), c.media ? 'media' : c.kind);
 	if (r) {
 		r.at = now();
 		r.quality = average(r.quality, ok ? 100 : 0);
@@ -233,7 +234,7 @@ function outcome(c, ok) {
 }
 
 function delay_ms(c, t) {
-	let r = route(c.dev, c.up, t);
+	let r = route(c.dev, c.up, t, c.media ? 'media' : c.kind);
 	let ms = (r && r.ms) || c.up.latency;
 	if (r && (r.quality < 60 || r.late)) return 300;
 	if (!ms) return HEDGE_MS;
@@ -248,7 +249,7 @@ function score(u, kind, dev) {
 	if (kind != 'site' && u.profiles.media.at && now() - u.profiles.media.at < 300000)
 		rate = u.profiles.media.rate;
 	else if (kind == 'media') rate = 0;
-	let r = route(dev, u, now());
+	let r = route(dev, u, now(), kind);
 	if (r && r.rate) rate = r.rate;
 	let weight = kind == 'media' ? 45 : (kind == 'app' ? 20 : 35);
 	let success = (u.n + 1.0) / (u.attempts + 1);
@@ -272,7 +273,7 @@ function received(c, n) {
 	}
 	let u = c.up;
 	if (!u.wk) return;
-	let t = now(), p = u.profiles[c.mt ? 'app' : 'site'];
+	let t = now(), p = u.profiles[c.kind || (c.mt ? 'app' : 'site')];
 	if (!c.firstAt) {
 		outcome(c, true);
 		c.firstAt = c.sampleAt = t;
@@ -287,8 +288,10 @@ function received(c, n) {
 	// contain several packets and span at least a quarter second.
 	if (c.lastRx && t - c.lastRx > 1500) {
 		c.sampleAt = t; c.sampleBytes = 0;
-		if (c.media && c.waiting && t - c.waiting > 1500) outcome(c, false);
-		u.gaps = (u.gaps ?? 0) + 1;
+		if (c.waiting && t - c.waiting > 1500) {
+			u.gaps = (u.gaps ?? 0) + 1;
+			if (c.media || c.kind == 'media') outcome(c, false);
+		} else u.idleGaps = (u.idleGaps ?? 0) + 1;
 	}
 	c.lastRx = t;
 	c.sampleBytes += n;
@@ -305,7 +308,13 @@ function received(c, n) {
 		p.rate = p.at && t - p.at > 300000 ? rate : average(p.rate, rate);
 		p.at = t;
 		u.rate = average(u.rate, rate);
-		let r = route(c.dev, u, t);
+		if (c.media && c.dev) {
+			let old = c.dev.mediaSample;
+			if (old && old.worker != u.domain && t - old.at < 300000)
+				c.dev.transition = { before: old.rate, after: rate, at: t };
+			c.dev.mediaSample = { worker: u.domain, rate, at: t };
+		}
+		let r = route(c.dev, u, t, 'media');
 		if (r && c.media) {
 			r.rate = average(r.rate, rate);
 			outcome(c, true);
@@ -352,6 +361,8 @@ function save() {
 	f.write(sprintf('race %d %d\n', races, backupWins));
 	devices = filter(devices, d => d.active || now() - d.last < 1800000);
 	for (let d in devices) {
+		if (d.transition && now() - d.transition.at < 300000)
+			f.write(sprintf('rates %s %d %d\n', d.ip, d.transition.before, d.transition.after));
 		f.write(sprintf('device %s %d %d %d %d %d %s %d %d\n', d.ip, d.active, d.opened, d.failed, d.retries, d.maxMs, '' + d.rx, d.bulk, d.wins));
 		for (let kind in d.errors) {
 			let e = d.errors[kind];
@@ -371,6 +382,7 @@ function save() {
 	for (let u in ups) f.write(sprintf('up %s %d %d\n', u.domain, u.n, u.bad ? 1 : 0));
 	for (let entry in switches) f.write(entry + '\n');
 	for (let u in WKS) {
+		f.write(sprintf('timing %s %d %d %d\n', u.domain, u.idleGaps || 0, u.profiles.app.first || 0, u.profiles.media.first || 0));
 		f.write(sprintf('health %s %d %d %d %d %d %d %d\n', u.domain, score(u, 'media'), u.profiles.media.rate || 0, u.gaps || 0, u.pings || 0, u.pongs || 0, u.slow || 0, u.timeouts || 0));
 		f.write(sprintf('quality %s %d %d %d %d %d %s %s %d %d %d %d %d\n', u.domain, u.attempts, u.n, u.latency, u.first, u.rate, '' + u.tx, '' + u.rx, score(u, 'app'), score(u, 'site'), worker_ready(u, now()) ? 1 : 0, u.domain == selected ? 1 : 0, u.lastPayload || 0));
 		f.write(sprintf('wk %s %d %d\n', u.domain, u.n, u.bad ? 1 : 0));
@@ -838,13 +850,13 @@ while (true) {
 			if (alt) {
 				// The slow primary is cancelled before any payload is written.
 				c.up.attempts--;
-				let slow = route(c.dev, c.up, t);
+				let slow = route(c.dev, c.up, t, c.media ? 'media' : c.kind);
 				if (slow) { slow.late = true; slow.at = t; }
 				promote(c);
 			}
 			else if (c.alt) { c.alt.up.attempts--; cancel_backup(c); }
 			connected(c);
-			let routeSample = route(c.dev, c.up, t);
+			let routeSample = route(c.dev, c.up, t, c.media ? 'media' : c.kind);
 			if (routeSample) {
 				routeSample.late = false;
 				routeSample.ms = average(routeSample.ms, t - c.t0 + 1);

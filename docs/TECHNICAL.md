@@ -1346,7 +1346,15 @@ second sample at the ten-second deadline. It rejects a new connection, a
 changed address or a non-206 response. Rates include time to first byte.
 This is a range test, not a replay of a browser SABR request.
 
-With fastfail rate auto, only flows already queued for wssize_fixer are observed. On queues ACKs independently on the selected subnets. Off disables observation and clears temporary retries. ACK progress is sampled
+In r231 the minute job starts a separate bounded sampler when conntrack accounting is available. The plugin does not change the accounting sysctl. It takes five snapshots eight seconds apart for up to 32 known connections, covering TCP and UDP over IPv4 and IPv6. TCP sequence counters and conntrack bytes are separate sources. Counter resets and idle intervals do not qualify as sustained traffic. Only automatic IPv4 TCP policies may act on a slow-flow hint. UDP port 443 does not prove HTTP/3.
+
+The endpoint history holds at most 256 records in RAM. The display excludes records older than one hour. Flow samples identify endpoints by IP and transport and omit LAN addresses from the history. The latest client hints are used for up to 90 seconds. The minute job skips extra sampling and the optional finalist speed test under CPU pressure (85%), SoftIRQ pressure (30%), conntrack pressure (85%) or increasing queue drops. It never switches off the live packet handler to shed load.
+
+The manual matrix test uses ascending ranges on a shared curl invocation and descending ranges on separate connections. A second advertised host may supply one additional 1 MB control. The output shows actual reuse and receive speed excluding time to first byte. Compare HTTP 206 samples only. Delivery pacing, a player pause and a transport bottleneck may look similar in flow counters.
+
+The Google side-by-side stage can use the current strategy and up to two confirmed candidates on the existing isolated port map. It samples two 7.5 MB ranges per participant on the same endpoint. Scoring weights are 30 for availability, 30 for transfer rate up to 12 Mbps, 20 for completed ranges, 10 for first-byte delay and 10 for CPU headroom. The CPU metric is system-wide. An incomplete pair or a changed server cannot promote or penalize a row. Set AUTOTUNE_VIDEO=0 to skip this step. No playback URL is written to the result.
+
+With fastfail rate auto, ACK monitoring still uses traffic already queued by wssize_fixer. On queues ACKs independently on the selected subnets. Off disables observation and clears temporary retries. ACK progress is sampled
 in four consecutive windows of at least eight seconds. A gap of three
 seconds resets the streak. Samples must be 225000–500000 B/s and within
 15% of the moving mean. A report is rate-limited per flow for five minutes.

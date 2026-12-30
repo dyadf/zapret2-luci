@@ -1490,6 +1490,33 @@ hm_stats()
 		}' $AT_DIR/hm.in $AT_DIR/hm.res
 }
 
+# Compare the current strategy and at most two confirmed candidates.
+# Missing/ambiguous CDN responses never count as a failed strategy.
+video_scores()
+{
+	awk -v F="$1" -v H="$2" '
+		FILENAME==F {
+			split($0,b,"|"); strat[b[1]]=substr($0,length(b[1])+length(b[2])+length(b[3])+4);next
+		}
+		FILENAME==H {
+			m=split($0,b,"|"); if(b[1]=="#hardmix" && b[4]>0) {
+				key=b[12];for(i=13;i<=m;i++) key=key "|" b[i]
+				avail[key]=b[3]/b[4]
+			}
+			next
+		}
+		NF==6 && $2>0 && $4>$3 {
+			i=$1; n[i]++; rate[i]+=$2*8/($4-$3)/1000000
+			if(!$5 && $2==7500000) ok[i]++
+			wait[i]+=$3; pressure[i]+=$6/200
+		}
+		END {for(i in n) if(n[i]==2 && (strat[i] in avail)) {
+			r=rate[i]/2; t=wait[i]/2
+			score=30*avail[strat[i]]+30*(r>12?1:r/12)+10*ok[i]+10/(1+t)+10*(1-pressure[i])
+			printf "#video|google|%d|%.2f|%d|%.0f|%s\n",score,r,ok[i],1000*t,strat[i]
+		}}' "$1" "$2" "$3"
+}
+
 job_hardmix()
 {
 	local p q m nn rounds r gl tpl i c role st
@@ -1550,9 +1577,22 @@ job_hardmix()
 			fi
 			[ $r -lt $rounds ] && sleep $HM_PAUSE
 		done
+		if [ "$p" = google ] && [ "${AUTOTUNE_VIDEO:-1}" = 1 ] && [ -z "$AUTOTUNE_HARDMIX_NODES" ] &&
+			! grep -q reduced /tmp/zapret2.d/yt231.load 2>/dev/null &&
+			[ $(( $(date +%s) + 40 )) -lt $((deadline + reserve)) ]; then
+			awk -F'|' 'FILENAME==ARGV[1] {if($3=="current" || ($3=="cand" && ++n<=2)) pick[$1]=1;next}
+				$2 in pick {print $2,$3}' "$AT_DIR/hm.in" "$AT_DIR/hm.ports" > "$AT_DIR/hm.video"
+			stage "Google video transfer (up to 45 MB)"
+			YT_DEADLINE=$((deadline+reserve)) "$EXE_DIR/diag.sh" _ytfinalists > "$AT_DIR/hm.rates"
+		else
+			: > "$AT_DIR/hm.rates"
+		fi
 		stop_instances
 		nft_down
 		hm_stats $p > $AT_DIR/hm.notes
+		if [ -s "$AT_DIR/hm.rates" ]; then
+			video_scores "$AT_DIR/hm.in" "$AT_DIR/hm.notes" "$AT_DIR/hm.rates" >> "$AT_DIR/notes"
+		fi
 		cat $AT_DIR/hm.notes >> $AT_DIR/notes
 		awk -F'|' '
 			$1 == "#hardmixr" { printf "  %d rounds (%d with an answer), %d servers, %d handshakes\n", $3, $4, $5, $6; next }
@@ -1829,10 +1869,44 @@ pre_set()
 	esac
 }
 
+# Re-test address failures on the isolated precheck path before discarding
+# profiles. Only pin validated TLS endpoints for this run, never change DNS.
+pre_dns_retry()
+{
+	local names host addr
+	: > "$AT_DIR/recovered"
+	[ "${AUTOTUNE_DNS:-1}" != 0 ] && [ "${AUTOTUNE_DNS_FIX:-1}" != 0 ] || return 0
+	names=$(awk -F'|' '$1=="#pre" && $9=="addr" && !s[$2]++ {print $2}' "$AT_DIR/pre.raw" | head -n 8 | awk '{printf "%s%s",((NR>1)?",":""),$0}')
+	[ -n "$names" ] || return 0
+	"$EXE_DIR/diag.sh" dnsv "$names" 2>/dev/null |
+		awk -F'|' '$2=="spoof" || $2=="nodns" || $2=="stub" {
+			split($4,a,","); if(a[1]~/^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && a[1]!=$3) print $1 "|" a[1]
+		}' > "$AT_DIR/pre.map"
+	[ -s "$AT_DIR/pre.map" ] || return 0
+	names=$(cut -d'|' -f1 "$AT_DIR/pre.map" | awk '{printf "%s%s",((NR>1)?",":""),$0}')
+	DIAG_PRE_MAP="$AT_DIR/pre.map" DIAG_NEUTRAL_SNI="${DIAG_NEUTRAL_SNI:-$HARD_SNI}" \
+		DIAG_CURL_OPT="${DIAG_CURL_OPT:-$AUTOTUNE_CURL_OPT}" DIAG_TMO="${DIAG_TMO:-$AT_TMO}" \
+		"$EXE_DIR/diag.sh" precheck "$names" > "$AT_DIR/pre.retry" 2>/dev/null
+	grep -q '^#prectl|ok|' "$AT_DIR/pre.retry" || return 0
+	awk -F'|' -v out="$AT_DIR/recovered" '
+		FILENAME==ARGV[1] {map[$1]=$2; next}
+		FILENAME==ARGV[2] {
+			if($1=="#pre" && $3==map[$2] && ($9=="open" || $9=="name" || $9=="loss")) ok[$2]=$0
+			next
+		}
+		$1=="#pre" && $9=="addr" && ($2 in ok) {print $2 "|" map[$2] >out; print ok[$2]; next}
+		{print}' "$AT_DIR/pre.map" "$AT_DIR/pre.retry" "$AT_DIR/pre.raw" > "$AT_DIR/pre.new" &&
+		mv "$AT_DIR/pre.new" "$AT_DIR/pre.raw"
+	while IFS='|' read -r host addr; do
+		echo "DNS recheck: $host reachable at $addr, restored for this run"
+	done < "$AT_DIR/recovered"
+}
+
 job_pre()
 {
 	local p all= ytp= keep yt l
 	PRE_ON=
+	: > "$AT_DIR/recovered"
 	: > $AT_DIR/pre
 	[ "${AUTOTUNE_PRE:-1}" = 0 ] && return 0
 	[ -n "$AUTOTUNE_PROBE" ] && return 0
@@ -1859,6 +1933,7 @@ job_pre()
 		echo "NOTE: the check without zapret2 does not work on this router ($( grep '^#prectl|' $AT_DIR/pre.raw | head -n 1 )): nothing is taken out of the run"
 		return 0
 	fi
+	pre_dns_retry
 	PRE_ON=1
 	awk -F'|' '$1 == "#pre" { printf "  %-34s %-15s own name %d/%d, %s %d/%d (silent %d) = %s\n", $2, $3, $4, $5, N, $6, $8, $7, $9 }
 		$1 == "#pre-yt" { printf "  %-40s %-15s %-6s own name %d/%d, %s %d/%d (silent %d) = %s\n", $2, $3, $4, $5, $6, N, $7, $9, $8, $10 }' \
@@ -2096,6 +2171,10 @@ job_dns()
 				if (a[i] ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && !(key in s)) { s[key] = 1; o = o (k++ ? "," : "") a[i] }
 			}
 			if (o != "") print $1 "|" o }' $AT_DIR/dns.raw > $AT_DIR/resolve
+	if [ -s "$AT_DIR/recovered" ]; then
+		awk -F'|' '!s[$1]++' "$AT_DIR/recovered" "$AT_DIR/resolve" > "$AT_DIR/merged"
+		mv "$AT_DIR/merged" "$AT_DIR/resolve"
+	fi
 	awk -F'|' '{ print "#dnsfix|" $1 "|" $2 }' $AT_DIR/resolve > $AT_DIR/dns
 	awk -F'|' 'FILENAME == R { if ($0 ~ /^#/) print; else v[$1] = $0; next }
 		{ n = split($3, a, ","); for (i = 1; i <= n; i++) if ((a[i] in v) && v[a[i]] !~ /^[^|]*\|ok\|/) print "#dns|" $1 "|" v[a[i]] }' \

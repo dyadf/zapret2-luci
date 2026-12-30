@@ -369,6 +369,11 @@ return baseclass.extend({
                     let f = l.split('|');
                     hardn[f[1] + '|' + f.slice(4).join('|')] = { ok: +f[2], n: +f[3] };
                 });
+                const video = new Map();
+                for (const l of lines.filter(l => l.startsWith('#video|google|'))) {
+                    const [, , score, speed, complete, first, ...st] = l.split('|');
+                    video.set(st.join('|'), { score:+score, speed, complete, first });
+                }
                 let hm = { }, hmr = { }, ispc = { };
                 lines.filter(l => l.startsWith('#hardmix|')).forEach(l => {
                     let f = l.split('|');
@@ -484,6 +489,12 @@ return baseclass.extend({
                     let base = pr.find(f => f[4] == 'baseline');
                     pr = pr.filter(f => f[4] != 'baseline');
                     let penal = (st) => p.id == 'google' && /autottl=/.test(st);
+                    // Reorder only measured finalists, leaving untested rows in place.
+                    if (p.id == 'google' && video.size > 1) {
+                        const get = f => video.get(f.slice(5).join('|'));
+                        const measured = pr.filter(get).sort((a,b) => get(b).score - get(a).score);
+                        pr = pr.map(f => get(f) ? measured.shift() : f);
+                    }
                     let best = pr.find(f => {
                         let st = f.slice(5).join('|'), t = t1620[p.id + '|' + st], b = brw[p.id + '|' + st], pl = player[p.id + '|' + st];
                         if (pl && (pl.bp < pl.bn || pl.hp < pl.hn)) return false;
@@ -512,6 +523,7 @@ return baseclass.extend({
                     ]);
                     let mkRow = (f, idx) => {
                         let strat = f.slice(5).join('|');
+                        const vs = p.id == 'google' && video.get(strat);
                         let t = t1620[p.id + '|' + strat], b = brw[p.id + '|' + strat];
                         let pl = player[p.id + '|' + strat], hn = hardn[p.id + '|' + strat];
                         let rechecked = confirmed.has(p.id + '|' + strat);
@@ -525,7 +537,7 @@ return baseclass.extend({
                               si ? si.open + ' / ' + si.n : '-'),
                             E('td', { 'class': 'td', 'style': ok == total ? 'color:#2ea256' : '' },
                               ok + ' / ' + total + (rechecked ? ' ✓' : '')),
-                            E('td', { 'class': 'td' }, ok ? f[3] + ' ms' : '-'),
+                            E('td', { 'class': 'td' }, [ok ? f[3] + ' ms' : '-', vs ? E('div', {}, _('Video %s/100 · %s Mbps · %s/2 · TTFB %s ms').format(vs.score, vs.speed, vs.complete, vs.first)) : '']),
                             !has.brw ? '' : E('td', { 'class': 'td', 'style': b ? (b.pass == b.tested ? 'color:#2ea256' : 'color:#c00') : '' },
                               b ? b.pass + ' / ' + b.tested : '-'),
                             !has.pl ? '' : E('td', { 'class': 'td', 'style': pl ? ((pl.bp == pl.bn && pl.hp == pl.hn) ? 'color:#2ea256' : 'color:#c00') : '' },

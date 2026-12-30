@@ -194,8 +194,9 @@ return baseclass.extend({
                     _('Auto compares at least 10 connections per method. With 5 sustained transfers each it also compares the next 22 seconds. Gaps of 3 seconds can include player pauses. Manual mode skips the test.'),
                     methodLine, methods));
                 tgt.appendChild(row(_('Retry at a sustained low rate'),
-                    _('Auto uses ACKs already observed by wssize_fixer. On also observes ACKs without window changes and may increase CPU load. Only automatic device policies can retry the provider cache for two minutes.'),
-                    rateMode == 'off' ? _('Off.') : !ffon ? _('Waiting for the packet handler.')
+                    _('Auto samples connection counters independently of TCP window settings and uses available ACKs. On also queues ACKs. Only automatic IPv4 TCP policies allow a two-minute cache retry.'),
+                    rateMode == 'off' ? _('Off.') : ff.kv.monitor === 'reduced' ? _('Monitoring reduced under load.')
+                        : ff.kv.monitor === 'unavailable' ? _('Connection counters unavailable. ACK samples only when available.')
                         : rateMode == 'auto' ? _('Automatic.') : _('On.'),
                     tools.seg(this, rateMode, m => this.setItem('rate', m), true, [ 'auto', 'on', 'off' ])));
                 let sy = (ff.kv.syn || '').split('|').map(x => +x || 0), synsw = ff.kv.synsw == 'on' ? 'on' : 'off';
@@ -356,6 +357,9 @@ return baseclass.extend({
                 else if (limited) advice = _('YouTube limited requests. Pause retries and try later.');
                 else if (denied) advice = _('YouTube denied some requests. Reload the video to refresh the session.');
                 if (rates.length) {
+                    const band = rates.filter(v => v >= 1.8 && v <= 4).sort((a,b) => a-b);
+                    if (band.length >= 2 && band[band.length - 1] <= band[0] * 1.3)
+                        advice += '\n' + _('Similar large transfers at 1.8–4 Mbps (%d). This alone does not identify the cause.').format(band.length);
                     rates.sort((a,b) => a - b);
                     const mid = Math.floor(rates.length / 2);
                     const median = (rates[mid] + rates[Math.floor((rates.length - 1) / 2)]) / 2;
@@ -391,6 +395,16 @@ return baseclass.extend({
                     buttons.forEach(b => b.disabled = true);
                     status.textContent = _('Measuring…');
                     try {
+                        if (mode === 'quality') {
+                            const rows = await read(['ytquality']);
+                            status.textContent = rows ? rows.split('\n').map(s => {
+                                const [host, proto, count, rate, low, parallel, stalls] = s.split(' ');
+                                return host + ' · ' + proto.toUpperCase() + ' · ' +
+                                    _('Median %s Mbps · low rate %s/%s · concurrent fast traffic %s · quiet intervals %s').format(
+                                        (+rate * 8 / 1e6).toFixed(2), low, count, parallel, stalls);
+                            }).join('\n') : _('No video flows with byte counters available.');
+                            return;
+                        }
                         if (mode === 'flows') {
                             const before = this.flowSnapshot(await read(['ytflows']));
                             const started = performance.now();
@@ -410,12 +424,26 @@ return baseclass.extend({
                             return;
                         }
                         await read(['ytload', mode]);
-                        for (let i = 0; i < 18 && status.isConnected; i++) {
+                        for (let i = 0; i < 24 && status.isConnected; i++) {
                             await pause();
-                            const [state, profile, bytes, good, bad, errors, last] = (await read(['ytload','status'])).split(' ');
+                            const [line, ...results] = (await read(['ytload','status'])).split('\n');
+                            const [state, profile, bytes, good, bad, errors, last] = line.split(' ');
+                            if (state === 'matrix') {
+                                status.textContent = results.map((r, i) => {
+                                    const [code, fresh, size, total, first, ip, rc] = r.split(' ');
+                                    const mb = [1,5,10,15,25,25,15,10,5,1,1][i];
+                                    const speed = +code === 206 && +total > +first ? (+size * 8 / (+total - +first) / 1e6).toFixed(2) : '—';
+                                    return (fresh == '0' ? _('Reused') : _('New connection')) + ' · ' + (ip || '—') +
+                                        ' · ' + (+size / 1e6).toFixed(2) + '/' + mb + ' MB · ' + speed + ' Mbps · TTFB ' +
+                                        Math.round(+first * 1000) + ' ms · HTTP ' + code + ' · curl ' + (rc || '—') + (rc == 28 ? ' · ' + _('Timeout') : '');
+                                }).join('\n') || _('Measurement unavailable. No strategy changes made.');
+                                return;
+                            }
                             if (state === 'running') continue;
                             if (state === 'pair') {
                                 status.textContent = _('Same connection · 6 MB at %s Mbps · 15 MB at %s Mbps').format(profile, bytes);
+                                if (good) status.textContent += '\n' + _('Received %s/15 MB · TTFB %s / %s ms').format((+good / 1e6).toFixed(2), errors, last) +
+                                    (+bad === 28 ? ' · ' + _('Timeout') : '');
                                 if (+profile >= 12 && +bytes < +profile / 3)
                                     status.textContent += '\n' + _('Large responses were slower on this connection. The router cannot split HTTPS requests made by the player.');
                                 return;
@@ -450,7 +478,9 @@ return baseclass.extend({
                     button(_('Check for pauses (5 s)'), 'flows'),
                     E('p', {}, _('One minute of video-only traffic using the active strategy. Synthetic targets, up to 90 or 188 MB.')),
                     button(_('1440p · 12 Mbps'), '1440'), ' ', button(_('4K · 25 Mbps'), '2160'), ' ',
-                    button(_('Compare 6 and 15 MB on one connection'), 'pair'), status
+                    button(_('Compare 6 and 15 MB on one connection'), 'pair'), ' ',
+                    button(_('1–25 MB in both orders (up to 113 MB)'), 'matrix'), ' ',
+                    button(_('Video servers · last hour'), 'quality'), status
                 ]);
             },
 

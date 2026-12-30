@@ -3690,3 +3690,66 @@ msgstr "«Авто» использует подтверждения TCP, кот
 
 msgid "On."
 msgstr "Включено."
+
+msgid "One or more required packet queues have no listener."
+msgstr "Одна или несколько нужных очередей пакетов остались без обработчика."
+
+msgid "Could not verify individual packet queues."
+msgstr "Проверить отдельные очереди пакетов не удалось."
+
+msgid "Queue %s (%s) has no listener."
+msgstr "Очередь %s (%s) без обработчика."
+
+msgid "Queue %s (%s) · Pending %s · Drops since binding, kernel %s, userspace %s"
+msgstr "Очередь %s (%s) · Ожидают %s · Потери с момента подключения, ядро %s, приложение %s"
+
+msgid "CPU %s%% · SoftIRQ %s%% · Conntrack %s/%s · Monitoring %s"
+msgstr "ЦП %s%% · SoftIRQ %s%% · Соединения %s/%s · Мониторинг %s"
+
+msgid "First data, app %s ms · media %s ms · Idle gaps %s"
+msgstr "Первые данные, приложение %s мс · медиа %s мс · паузы без ожидания %s"
+
+msgid "Auto samples connection counters independently of TCP window settings and uses available ACKs. On also queues ACKs. Only automatic IPv4 TCP policies allow a two-minute cache retry."
+msgstr "«Авто» использует счётчики соединений независимо от окна TCP и доступные подтверждения. «Вкл» дополнительно обрабатывает подтверждения. Повтор через кэш на две минуты доступен только в автоматическом режиме для TCP по IPv4."
+
+msgid "Similar large transfers at 1.8–4 Mbps (%d). This alone does not identify the cause."
+msgstr "Похожие скорости крупных передач в диапазоне 1,8–4 Мбит/с (%d). Причину по ним определить нельзя."
+
+msgid "Video servers · last hour"
+msgstr "Видеосерверы за час"
+
+msgid "1–25 MB in both orders (up to 113 MB)"
+msgstr "1–25 МБ в обоих порядках (до 113 МБ)"
+
+msgid "Median %s Mbps · low rate %s/%s"
+msgstr "Медиана %s Мбит/с · низкая скорость %s/%s"
+
+msgid "New connection"
+msgstr "Новое соединение"
+
+msgid "Reused"
+msgstr "Повторное соединение"
+
+msgid "Received %s/15 MB · TTFB %s / %s ms"
+msgstr "Получено %s/15 МБ · до первого байта %s / %s мс"
+
+msgid "Video %s/100 · %s Mbps · %s/2 · TTFB %s ms"
+msgstr "Видео %s/100 · %s Мбит/с · %s/2 · до первого байта %s мс"
+
+msgid "Media samples across relay change · %s → %s Mbps"
+msgstr "Замеры медиа при смене реле · %s → %s Мбит/с"
+
+msgid "Monitoring reduced under load."
+msgstr "Под нагрузкой мониторинг ограничен."
+
+msgid "Connection counters unavailable. ACK samples only when available."
+msgstr "Счётчики соединений недоступны. Учитываются только доступные подтверждения TCP."
+
+msgid "Queue %s is also referenced by %s. Check for conflicts."
+msgstr "Очередь %s также используется в %s. Проверьте конфликты."
+
+msgid "Autotune rule still present for queue %s."
+msgstr "Для очереди %s присутствует правило автоподбора."
+
+msgid "Median %s Mbps · low rate %s/%s · concurrent fast traffic %s · quiet intervals %s"
+msgstr "Медиана %s Мбит/с · низкая скорость %s/%s · одновременно с быстрым потоком %s · интервалы без ответа %s"

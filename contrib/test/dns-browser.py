@@ -93,6 +93,7 @@ with sync_playwright() as pw:
             window.oldExec = harness.deps.fs.exec;
             let tx = 200, profile;
             harness.deps.fs.exec = async (_, args) => {
+                if (args[0] === 'ytquality') return {code:0, stdout:'192.0.2.9 tcp 5 375000 3 1 0'};
                 if (args[0] === 'ytflows') {
                     elapsed += 5000;
                     tx++;
@@ -103,7 +104,8 @@ with sync_playwright() as pw:
                     ].join(String.fromCharCode(10))};
                 }
                 if (args[1] !== 'status') profile = args[1];
-                if (profile === 'pair') return {code:0, stdout:'pair 96.00 3.00'};
+                if (profile === 'matrix') return {code:0, stdout:'matrix'+String.fromCharCode(10)+'206 1 750000 6 0.2 192.0.2.9 28'};
+                if (profile === 'pair') return {code:0, stdout:'pair 96.00 3.00 3750000 28 20 30'};
                 return {code:0, stdout:'done ' + profile + ' 45000000 6 1 1 35'};
             };
         }""")
@@ -116,7 +118,12 @@ with sync_playwright() as pw:
             page.get_by_text(profile + ' p · Target reached in 6/12').wait_for()
             page.get_by_text('Last error TLS (curl 35)').wait_for()
         page.get_by_text('Compare 6 and 15 MB on one connection').click()
+        page.get_by_text('Received 3.75/15 MB').wait_for()
         page.get_by_text('Large responses were slower').wait_for()
+        page.get_by_text('1–25 MB in both orders').click()
+        page.get_by_text('0.75/1 MB').wait_for()
+        page.get_by_text('Video servers · last hour').click()
+        page.get_by_text('low rate 3/5').wait_for()
         page.evaluate('() => {delete performance.now; window.setTimeout = oldTimeout; harness.deps.fs.exec = oldExec;}')
         page.on('dialog', lambda d: d.accept())
         page.evaluate(r"""([diagSrc, liteSrc]) => {

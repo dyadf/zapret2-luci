@@ -418,11 +418,55 @@ share16()
 	return 1
 }
 
+# Read the actual queue numbers, including nft queue ranges and old syntax.
+nfq_expected()
+{
+	awk '
+		$1=="table" {table=$2 "/" $3 "/"}
+		$1=="chain" {chain=table $2}
+		{for(i=1;i<NF;i++) if($i=="queue") {
+			j=i+1
+			if($j=="flags") j+=2
+			if($j=="num" || $j=="to") j++
+			if($j !~ /^[0-9]+(-[0-9]+)?$/) continue
+			split($j,r,"-"); end=(r[2]=="" ? r[1] : r[2])
+			for(q=r[1]+0;q<=end && q<r[1]+256;q++)
+				if(!seen[table,q]++) print q,chain
+		}}'
+}
+
+nfq_health()
+{
+	local procfile=${DIAG_NFQ_PROC:-/proc/net/netfilter/nfnetlink_queue} q chain depth kd ud missing=
+	[ -r "$procfile" ] || { H info nfqunknown -; return 0; }
+	nfq_expected < "$WORK/rules" > "$WORK/expected"
+	[ -s "$WORK/expected" ] || { H info nfqunknown -; nfq_bound "$(cfgv QNUM)"; return $?; }
+	awk 'FILENAME==ARGV[1] {v[$1]=$3 " " $6 " " $7; next}
+		{print $1,$2,($1 in v ? v[$1] : "missing")}' "$procfile" "$WORK/expected" > "$WORK/queues"
+	# A second table can steer traffic to an otherwise healthy queue.
+	nft list ruleset 2>/dev/null | nfq_expected |
+		awk -v own="inet/${ZAPRET_NFT_TABLE:-zapret2}/" '
+			FILENAME==ARGV[1] {ours[$1]=1;next}
+			index($2,own)==1 {next}
+			$1 in ours {print "@warn|nfqshared|-|" $1 "|" $2}
+			$2~/autotune/ {print "@info|nfqtest|-|" $1}
+		' "$WORK/expected" -
+	while read -r q chain depth kd ud; do
+		if [ "$depth" = missing ]; then
+			H warn nfqmissing - "$q" "$chain"
+			missing=1
+		else
+			H info nfqstats - "$q" "$chain" "$depth" "$kd" "$ud"
+		fi
+	done < "$WORK/queues"
+	[ -z "$missing" ]
+}
+
 nfq_bound()
 {
 	local qf=${DIAG_NFQ_PROC:-/proc/net/netfilter/nfnetlink_queue}
 	[ -r "$qf" ] || return 0
-	[ -n "$( awk '$1 ~ /^[0-9]+$/ { print $1; exit }' "$qf" 2>/dev/null )" ]
+	awk -v q="$1" '$1 ~ /^[0-9]+$/ && (q=="" || $1==q) {found=1} END{exit !found}' "$qf"
 }
 
 health_service()
@@ -446,16 +490,16 @@ health_service()
 	fwt=$( cfgv FWTYPE )
 	if [ "$fwt" != iptables ] && command -v nft >/dev/null 2>&1; then
 		tbl=${ZAPRET_NFT_TABLE:-zapret2}
-		if ! nft list table inet $tbl >/dev/null 2>&1; then
+		if ! nft list table inet $tbl > "$WORK/rules" 2>/dev/null; then
 			H crit notable restart "$tbl" "$( is_gl && echo 1 )"
 			return 1
 		fi
-		if ! nft list table inet $tbl 2>/dev/null | grep -q 'queue'; then
+		if ! grep -qw queue "$WORK/rules"; then
 			H crit norules restart "$tbl"
 			return 1
 		fi
-	fi
-	if ! nfq_bound; then
+		nfq_health || { H crit nobind restart; return 1; }
+	elif ! nfq_bound "$(cfgv QNUM)"; then
 		H crit nobind restart
 		return 1
 	fi
@@ -619,6 +663,7 @@ do_health()
 {
 	echo "### Health check ($(date))"
 	is_gl && H info glinet - "$( cat /etc/glversion 2>/dev/null )"
+	[ ! -s "$YT_RAM.load" ] || H info netload - $(cat "$YT_RAM.load")
 	health_conflict
 	if health_service; then
 		health_offload
@@ -1171,7 +1216,11 @@ pre_class()
 pre_one()
 {
 	local d=$1 ip u r
-	ip=$( yt_ips "$d" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 )
+	ip=
+	if [ -n "$DIAG_PRE_MAP" ]; then
+		ip=$(awk -F'|' -v d="$d" '$1==d && $2~/^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ {print $2; exit}' "$DIAG_PRE_MAP")
+	fi
+	[ -n "$ip" ] || ip=$( yt_ips "$d" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 )
 	if [ -z "$ip" ]; then echo "#pre|$d||0|0|0|0|0|nodns" > "$WORK/pre.$d"; return; fi
 	case "$ip" in 198.18.*|198.19.*) echo "#pre|$d|$ip|0|0|0|0|0|proxy" > "$WORK/pre.$d"; return ;; esac
 	u="0 0 0"; r="0 0 0"
@@ -1346,7 +1395,7 @@ GVN_STAMP=/tmp/zapret2.d/gvn.stamp
 GVN_REFUSED=/tmp/zapret2.d/gvn.refused
 GVN_FEED=/tmp/zapret2.d/gvn.feed
 GVN_HOSTS=${DIAG_GVN_HOSTS:-/tmp/hosts/zapret2-luci-gvban}
-GVN_VER=3
+GVN_VER=4
 GV_G=0x00200000
 GV_C=0x00100000
 SC_HIDE=/etc/zapret2-luci/skipcache.hide
@@ -1645,6 +1694,7 @@ sc_hide_text() { grep -E "^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(/[0-9]+)?$" $SC_NETS 2
 gvn_dropin_text()
 {
 	if [ -n "$GVN_NF" ]; then
+		echo "nftset=/googlevideo.com/6#inet#$GVN_T#gvdns6"
 		echo "nftset=/googlevideo.com/4#inet#$GVN_T#gvdns4"
 		echo "nftset=/redirector.googlevideo.com/manifest.googlevideo.com/4#inet#$GVN_T#gvskip4"
 	fi
@@ -1701,6 +1751,7 @@ gvn_table()
 table inet $GVN_T
 delete table inet $GVN_T
 table inet $GVN_T {
+	set gvdns6 { type ipv6_addr; flags timeout; timeout 2h; size 2048; }
 	set gvdns4 { type ipv4_addr; flags timeout; timeout 2h; $( [ -n "$e4" ] && echo "elements = { $e4 }" ) }
 	set gvskip4 { type ipv4_addr; flags timeout; timeout 2h; }
 	set goog4 { type ipv4_addr; flags interval; auto-merge; elements = { $nets } }
@@ -2263,6 +2314,10 @@ do_tick()
 	c6_apply >/dev/null 2>&1
 	gvn_apply >/dev/null 2>&1
 	pm_apply >/dev/null 2>&1
+	load_sample
+	if [ "$(ff_rate_mode)" != off ] && ! grep -q reduced "$YT_RAM.load"; then
+		"$EXE_DIR/diag.sh" _ytsample </dev/null >/dev/null 2>&1 &
+	fi
 	tick_step cache sc_tick
 	tick_step watcher ff_tick
 	tick_step pins pin_tick
@@ -2344,7 +2399,7 @@ do_fastfail()
 				if [ "$old_rate" = auto ]; then rm -f "$FF_RATE"; else echo "$old_rate" > "$FF_RATE"; fi
 				return 1
 			fi
-			rm -f /tmp/zapret2-fastfail.rate
+			rm -f /tmp/zapret2-fastfail.rate "$YT_RAM.latest"
 			nft flush set inet "$SC_T" scslow 2>/dev/null || :
 			;;
 		method)
@@ -2513,6 +2568,9 @@ do_fastfail()
 			else echo "win|test|0|0|0|0"; fi
 			echo "method|$(ff_method)"
 			ff_has_fixer || echo "legacy|1"
+			if grep -q reduced "$YT_RAM.load" 2>/dev/null; then echo 'monitor|reduced'
+			elif [ "$(cat /proc/sys/net/netfilter/nf_conntrack_acct 2>/dev/null)" != 1 ]; then echo 'monitor|unavailable'
+			else echo 'monitor|ready'; fi
 			echo "rate|$(ff_rate_mode)"
 			if [ -f "$FF_CUTOFF" ]; then echo "cut|off"; else echo "cut|on"; fi
 			if [ -f $FF_WINON ]; then echo "winsw|on"; else echo "winsw|off"; fi
@@ -2604,22 +2662,25 @@ sc_rate_rule()
 
 sc_rates()
 {
-	[ -s /tmp/zapret2-fastfail.rate ] || return 0
+	[ "$(ff_rate_mode)" != off ] || return 0
+	{ [ ! -f "$FF_CD" ] || cat /tmp/zapret2-fastfail.rate 2>/dev/null
+	  awk '$5=="tcp" && $6==1 {print $1,$2,$3,$4}' "$YT_RAM.latest" 2>/dev/null
+	} |
 	awk -v now="$(pd_now)" '
 		function ip(s, a,i) {
 			if(split(s,a,".")!=4) return 0
 			for(i=1;i<=4;i++) if(a[i]!~/^[0-9]+$/ || length(a[i])>3 || a[i]+0>255) return 0
 			return 1
 		}
-		NR<=16 && NF==4 && $1~/^[0-9]+$/ && now>=$1 && now-$1<90 &&
-		ip($2) && ip($3) && $4~/^[0-9]+$/ && $4>=225000 && $4<=500000 {print $1,$2,$3,$4}
-	' /tmp/zapret2-fastfail.rate
+		NR<=48 && NF==4 && $1~/^[0-9]+$/ && now>=$1 && now-$1<90 &&
+		ip($2) && ip($3) && $4~/^[0-9]+$/ && $4>=225000 && $4<=500000 && !seen[$2]++ {print $1,$2,$3,$4}
+	'
 }
 
 sc_rate_tick()
 {
 	local at client server rate
-	[ -s /tmp/zapret2-fastfail.rate ] && [ -f "$FF_CD" ] && [ ! -f "$SC_HIDDEN" ] && [ "$(ff_rate_mode)" != off ] || return 0
+	[ ! -f "$SC_HIDDEN" ] && [ "$(ff_rate_mode)" != off ] || return 0
 	c6_active && return 0
 	sc_rates | while read -r at client server rate; do
 		nft add element inet "$SC_T" scslow "{ $client timeout 2m }" >/dev/null 2>&1 || continue
@@ -2957,13 +3018,31 @@ sc_get()
 # Snapshot only known video destinations. Read-only even if accounting is off.
 yt_flows()
 {
-	[ -r /proc/net/nf_conntrack ] || return 0
+	local file ct=${DIAG_CONNTRACK:-/proc/net/nf_conntrack}
+	[ -r "$ct" ] || return 0
 	{ nft list set inet "$GVN_T" gvdns4 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+'
-	  awk '{print $2}' "$YT_ISP" "$YT_NODES" 2>/dev/null
+	  nft list set inet "$GVN_T" gvdns6 2>/dev/null | awk '/ expires / {for(i=1;i<=NF;i++) if($i=="expires" && $(i-1) ~ /:/) print $(i-1)}'
+	  for file in "$YT_ISP" "$YT_NODES" "$C6_MAP"; do [ ! -s "$file" ] || awk '{print $2}' "$file"; done
 	} > "$WORK/hosts"
 	[ -s "$WORK/hosts" ] || return 0
-	awk 'NR==FNR {known[$1]=1; next}
-	/ ESTABLISHED | udp / {
+	awk -v limit="${1:-128}" '
+	function canonical(ip, i,a,n,p,z,h) {
+		if(!index(ip,":")) return ip
+		n=split(tolower(ip),a,":"); p=""
+		for(i=1;i<=n;i++) {
+			if(a[i]=="") {
+				if(i>1 && i<n) for(z=0;z<9-n;z++) p=p "0000"
+				else p=p "0000"
+			} else {
+				h="0000" a[i]; p=p substr(h,length(h)-3)
+			}
+		}
+		return p
+	}
+	NR==FNR {known[canonical($1)]=1; next}
+	($3=="tcp" && / ESTABLISHED /) || $3=="udp" {
+		if(FNR>16384) exit
+		f["dst"]=f["src"]=f["sport"]=f["dport"]=""
 		k=0; a=b=-1
 		for(i=1;i<=NF;i++) {
 			if ($i ~ /^src=/) k++
@@ -2971,45 +3050,212 @@ yt_flows()
 			if(k==1 && x[1] ~ /^(src|dst|sport|dport)$/) f[x[1]]=x[2]
 			if(x[1]=="bytes") {if(k==1) a=x[2]; else b=x[2]}
 		}
-		if (f["dst"] in known && f["dport"]==443 && a>=0 && b>=65536) {
+		if (f["dport"]==443 && a>=0 && b>=65536 && (canonical(f["dst"]) in known)) {
 			print $3,f["src"],f["sport"],f["dst"],a,b
-			if(++n>=128) exit
+			if(++n>=limit) exit
 		}
-	}' "$WORK/hosts" /proc/net/nf_conntrack
+	}' "$WORK/hosts" "$ct"
 }
 
-# Compare the same offset and URL. Only a reused connection with two 206
-# responses can support a size comparison. Keep signed URLs out of results.
+# Sample cumulative counters once a minute. Reduce diagnostics under load.
+YT_RAM=/tmp/zapret2.d/yt231
+load_sample()
+{
+	local ct max drops
+	ct=$(cat /proc/sys/net/netfilter/nf_conntrack_count 2>/dev/null)
+	max=$(cat /proc/sys/net/netfilter/nf_conntrack_max 2>/dev/null)
+	drops=$(awk '{n+=$6+$7} END{print n+0}' /proc/net/netfilter/nfnetlink_queue 2>/dev/null)
+	awk -v D="$YT_RAM.cpu" -v drops="${drops:-0}" -v ct="${ct:-0}" -v max="${max:-0}" '
+		NR==1 {
+			for(i=2;i<=9;i++) total+=$i
+			idle=$5+$6
+			cpu=soft="—"
+			if((getline prev < D)>0) {
+				split(prev,a," "); dt=total-a[1]
+				if(dt>0) {
+					cpu=int(100*(dt-idle+a[2])/dt)
+					soft=int(100*($8-a[3])/dt)
+				}
+			}
+			close(D)
+			printf "%.0f %.0f %.0f %.0f\n",total,idle,$8,drops > D
+			print cpu,soft,ct,max,(cpu+0>=85 || soft+0>=30 || (max && ct>=max*.85) || (a[1] && drops>a[4]) ? "reduced" : "normal")
+			exit
+		}' /proc/stat > "$WORK/load"
+	mv "$WORK/load" "$YT_RAM.load"
+}
+
+yt_analyse()
+{
+	awk -v now="$1" '
+		$1=="time" {step++; t=$2;next}
+		NF==6 && ($1=="tcp" || $1=="udp") {
+			k=$1 SUBSEP $2 SUBSEP $3 SUBSEP $4
+			if(step>1 && last[k]==step-1 && t>at[k] && t-at[k]<=12 && $5>sent[k] && $6>rx[k]) {
+				r=($6-rx[k])/(t-at[k])
+				if(r>=225000 && r<=500000 && (!n[k] || (r>=mean[k]*.85 && r<=mean[k]*1.15))) {
+					mean[k]=(mean[k]*n[k]+r)/(n[k]+1); n[k]++
+				} else n[k]=0
+				sum[k]+=r; samples[k]++
+				if(r>=1500000) fast[step]=1
+			}
+			if(last[k]==step-1 && $5>sent[k] && $6==rx[k]) stalls[k]++
+			last[k]=step; at[k]=t; sent[k]=$5; rx[k]=$6
+		}
+		END {for(k in samples) if(last[k]==step && samples[k]>=2) {
+			split(k,f,SUBSEP)
+			printf "%d %s %s %.0f %s %d %d %d\n",now,f[2],f[4],sum[k]/samples[k],f[1],(n[k]==4),(fast[2]||fast[3]||fast[4]||fast[5]),stalls[k]+0
+		}}' "$2"
+}
+
+yt_sample()
+{
+	local i=0 now
+	[ -r /proc/net/nf_conntrack ] && [ "$(ff_rate_mode)" != off ] || return 0
+	grep -q reduced "$YT_RAM.load" 2>/dev/null && return 0
+	[ "$(cat /proc/sys/net/netfilter/nf_conntrack_acct 2>/dev/null)" = 1 ] || return 0
+	while [ "$i" -le 4 ]; do
+		[ "$(ff_rate_mode)" != off ] || return 0
+		now=$(date +%s)
+		yt_flows 32 > "$WORK/current"
+		[ -s "$WORK/current" ] || return 0
+		echo "time $now" >> "$WORK/samples"
+		cat "$WORK/current" >> "$WORK/samples"
+		i=$((i+1))
+		[ "$i" -gt 4 ] || sleep 8
+	done
+	yt_analyse "$now" "$WORK/samples" > "$WORK/latest"
+	mv "$WORK/latest" "$YT_RAM.latest"
+	# One sample per active connection, at most 256 records without client IPs.
+	{ awk '{print $1,$3,$5,$4,$6,$7,$8}' "$YT_RAM.latest"; cat "$YT_RAM.history" 2>/dev/null; } |
+		awk -v t="$now" 'NF==7 && $1<=t && t-$1<3600 && NR<=256' > "$WORK/history"
+	mv "$WORK/history" "$YT_RAM.history"
+}
+
+yt_quality()
+{
+	[ -s "$YT_RAM.history" ] || return 0
+	awk -v now="$(date +%s)" 'now>=$1 && now-$1<3600 {
+		k=$2 " " $3; v=$4; i=++n[k]; bad[k]+=$5; parallel[k]+=($5 && $6); stalls[k]+=$7
+		while(i>1 && a[k,i-1]>v){a[k,i]=a[k,i-1];i--}
+		a[k,i]=v
+	} END {for(k in n) printf "%s %d %.0f %d %d %d\n",k,n[k],(a[k,int((n[k]+1)/2)]+a[k,int((n[k]+2)/2)])/2,bad[k],parallel[k],stalls[k]}' "$YT_RAM.history" |
+		sort -k3,3nr | head -n 16
+}
+
+# Resolve a small redirect first. Only the same class of signed HTTPS
+# video endpoints is allowed. Do not mix redirect timings into the pair.
+yt_target()
+{
+	local url="$1" redirect hop
+	for hop in 1 2 3; do
+		redirect=$(curl -4 -s -A "$IOS_UA" --max-time 4 --max-filesize 1024 -r 0-1023 \
+			-o /dev/null -w '%{redirect_url}' "$url" 2>/dev/null)
+		if [ -z "$redirect" ]; then printf '%s\n' "$url"; return 0; fi
+		printf '%s\n' "$redirect" | grep -Eq '^https://rr[0-9]+---sn-[a-z0-9-]+\.googlevideo\.com/videoplayback\?[^[:space:]]+$' || return 1
+		url=$redirect
+	done
+	return 1
+}
+
 yt_pair()
 {
-	local url="$1" redirect fmt
-	redirect=$(curl -4 -s -A "$IOS_UA" --max-time 5 --max-filesize 1024 -r 0-1023 \
-		-o /dev/null -w '%{redirect_url}' "$url" 2>/dev/null)
-	if [ -n "$redirect" ]; then
-		echo "$redirect" | grep -Eq '^https://rr[0-9]+---sn-[a-z0-9-]+\.googlevideo\.com/videoplayback\?[^[:space:]]+$' ||
-			{ echo unavailable; return 1; }
-		url=$redirect
-	fi
-	fmt='%{http_code} %{num_connects} %{size_download} %{time_total} %{remote_ip}\n'
+	local url fmt
+	url=$(yt_target "$1") || { echo unavailable; return 1; }
+	fmt='%{http_code} %{num_connects} %{size_download} %{time_total} %{remote_ip} %{time_starttransfer}\n'
 	set -- -4 -s -A "$IOS_UA" --max-time 10 --connect-timeout 4 -o /dev/null -w "$fmt"
-	curl "$@" --max-filesize 6000000 -r 0-5999999 "$url" --next \
-		"$@" --max-filesize 15000000 -r 0-14999999 "$url" 2>/dev/null |
-		awk 'NR==1 {ip=$5}
+	{ curl "$@" --max-filesize 6000000 -r 0-5999999 "$url" --next \
+		"$@" --max-filesize 15000000 -r 0-14999999 "$url" 2>/dev/null; echo "rc $?"; } |
+		awk '$1=="rc" {rc=$2;next}
+		NR==1 {ip=$5}
 		{gsub(",",".",$4); seconds=$4+0; if($1!=206 || $5!=ip || seconds<=0 || $3<=0) bad=1
 		 if(NR==1 && $3!=6000000) bad=1
 		 if(NR==2 && ($2!=0 || ($3!=15000000 && seconds<9.9))) bad=1
+		 gsub(",",".",$6); ttfb[NR]=$6*1000; bytes=$3
 		 if(seconds>0) rate[NR]=$3*8/1000000/seconds}
-		END {if(NR!=2 || bad) print "unavailable"; else printf "pair %.2f %.2f\n", rate[1], rate[2]}'
+		END {if(NR!=3 || bad || (rc!=0 && rc!=28) || (rc==0 && bytes!=15000000)) print "unavailable"
+		     else printf "pair %.2f %.2f %d %d %.0f %.0f\n", rate[1],rate[2],bytes,rc,ttfb[1],ttfb[2]}'
+}
+
+# Only the autotune process supplies the isolated port map. Keep the
+# signed playback URL in this process and publish only numeric results.
+yt_finalists()
+{
+	local url ports idx pass result code bytes first total rc ip ref= start=0 cpu busy
+	[ -r /tmp/zapret2.d/autotune/hm.video ] || return 0
+	url=$(sc_api player aqz-KE-bpKQ | jsonfilter -e '@.streamingData.adaptiveFormats[@.itag=137 || @.itag=136 || @.itag=135].url' 2>/dev/null |
+		grep -E '^https://rr[0-9]+---sn-[a-z0-9-]+\.googlevideo\.com/videoplayback\?[^[:space:]]+$' | head -n1)
+	[ -n "$url" ] || return 0
+	url=$(yt_target "$url") || return 0
+	for pass in 1 2; do
+		while read -r idx ports; do
+			echo "$idx $ports" | grep -Eq '^[0-9]+ [0-9]+-[0-9]+$' || continue
+			[ "$(date +%s)" -lt "$YT_DEADLINE" ] || return 0
+			cpu=$(head -n1 /proc/stat)
+			result=$(curl -4 -s -A "$IOS_UA" --local-port "$ports" --max-time 5 --connect-timeout 3 \
+				--max-filesize 7500000 -r "$start-$((start+7499999))" -o /dev/null \
+				-w '%{http_code} %{size_download} %{time_starttransfer} %{time_total} %{remote_ip}' "$url" 2>/dev/null)
+			rc=$?
+			read -r code bytes first total ip <<-EOF
+			$result
+			EOF
+			[ "$code" = 206 ] && { [ "$rc" != 0 ] || [ "$bytes" = 7500000 ]; } || continue
+			[ "$rc" = 0 ] || [ "$rc" = 28 ] || continue
+			[ -n "$ref" ] || ref=$ip
+			[ -n "$ip" ] && [ "$ip" = "$ref" ] || continue
+			busy=$(awk -v prev="$cpu" 'NR==1 {
+				split(prev,a," "); for(i=2;i<=9;i++) dt+=$i-a[i]
+				if(dt>0) print int(100*(dt-$5-$6+a[5]+a[6])/dt); else print 50; exit
+			}' /proc/stat)
+			echo "$idx $bytes $first $total $rc $busy"
+		done < /tmp/zapret2.d/autotune/hm.video
+		start=7500000
+	done
+}
+
+# Separate manual test. Use one connection in ascending order, then
+# independent connections in reverse order. No URL reaches the log.
+yt_matrix()
+{
+	local url="$1" n cap fmt
+	fmt='%{http_code} %{num_connects} %{size_download} %{time_total} %{time_starttransfer} %{remote_ip} %{exitcode}\n'
+	set --
+	for n in 1 5 10 15 25; do
+		cap=$((n*1000000))
+		[ $# = 0 ] || set -- "$@" --next
+		set -- "$@" -4 -s -A "$IOS_UA" --max-time 6 --max-filesize "$cap" -r "0-$((cap-1))" -o /dev/null -w "$fmt" "$url"
+	done
+	curl "$@" 2>/dev/null
+	for n in 25 15 10 5 1; do
+		cap=$((n*1000000))
+		curl -4 -s -A "$IOS_UA" --max-time 6 --max-filesize "$cap" -r "0-$((cap-1))" -o /dev/null -w "$fmt" "$url" 2>/dev/null
+	done
 }
 
 # One minute on the active strategy, video-only ranges, no playback URL in logs.
 yt_load()
 {
 	local profile="$1" rc cap url offset errors=0 last=0 i=0 start elapsed sample code bytes total=0 good=0 bad=0
-	case "$profile" in 1440) cap=7500000 ;; 2160) cap=15625000 ;; pair) ;; *) return 2 ;; esac
-	url=$(sc_api player aqz-KE-bpKQ | jsonfilter -e '@.streamingData.adaptiveFormats[@.itag=137 || @.itag=136 || @.itag=135].url' 2>/dev/null |
-		grep -E '^https://rr[0-9]+---sn-[a-z0-9-]+\.googlevideo\.com/videoplayback\?[^[:space:]]+$' | head -n1)
+	case "$profile" in 1440) cap=7500000 ;; 2160) cap=15625000 ;; pair|matrix) ;; *) return 2 ;; esac
+	local urls other
+	urls=$(sc_api player aqz-KE-bpKQ | jsonfilter -e '@.streamingData.adaptiveFormats[@.itag=137 || @.itag=136 || @.itag=135].url' 2>/dev/null |
+		grep -E '^https://rr[0-9]+---sn-[a-z0-9-]+\.googlevideo\.com/videoplayback\?[^[:space:]]+$' | awk -F/ '!seen[$3]++' | head -n2)
+	url=$(printf '%s\n' "$urls" | head -n1)
 	[ -n "$url" ] || { echo unavailable; return 1; }
+	if [ "$profile" = matrix ]; then
+		url=$(yt_target "$url") || { echo unavailable; return 1; }
+		echo matrix
+		yt_matrix "$url"
+		# A second advertised endpoint gets a separate small control, never
+		# mixed with the ascending/descending comparison on the first one.
+		other=$(printf '%s\n' "$urls" | sed -n 2p)
+		if [ -n "$other" ]; then
+			other=$(yt_target "$other") || return 0
+			curl -4 -s -A "$IOS_UA" --max-time 5 --max-filesize 1000000 -r 0-999999 -o /dev/null \
+				-w '%{http_code} %{num_connects} %{size_download} %{time_total} %{time_starttransfer} %{remote_ip} %{exitcode}\n' "$other" 2>/dev/null
+		fi
+		return 0
+	fi
 	if [ "$profile" = pair ]; then yt_pair "$url"; return $?; fi
 	while [ "$i" -lt 12 ]; do
 		start=$(date +%s)
@@ -3524,12 +3770,19 @@ case "$1" in
 esac
 
 case "$1" in
+	_ytfinalists) [ -n "$YT_DEADLINE" ] && yt_finalists ;;
+	_ytsample)
+		mkdir "$YT_RAM.lock" 2>/dev/null || { find "$YT_RAM.lock" -mmin +2 | grep -q . && rmdir "$YT_RAM.lock"; exit 0; }
+		yt_sample
+		rmdir "$YT_RAM.lock"
+		;;
+	ytquality) yt_quality ;;
 	ytflows) yt_flows ;;
 	ytload)
 		dir=/tmp/zapret2.d/ytload
 		mkdir -p "$dir"
 		if [ "$2" = status ]; then cat "$dir/state" 2>/dev/null; exit 0; fi
-		case "$2" in 1440|2160|pair) ;; *) exit 2 ;; esac
+		case "$2" in 1440|2160|pair|matrix) ;; *) exit 2 ;; esac
 		if ! mkdir "$dir/lock" 2>/dev/null; then
 			find "$dir/lock" -mmin +3 | grep -q . || exit 0
 			rmdir "$dir/lock" && mkdir "$dir/lock" || exit 0
@@ -3607,7 +3860,7 @@ case "$1" in
 		;;
 	_nfqbound)
 		[ "$DIAG_TEST" = 1 ] || exit 2
-		nfq_bound || exit 1
+		nfq_bound "$2" || exit 1
 		;;
 	_probe)
 		[ "$DIAG_TEST" = 1 ] || exit 2
