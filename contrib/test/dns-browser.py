@@ -93,6 +93,7 @@ with sync_playwright() as pw:
             window.oldExec = harness.deps.fs.exec;
             let tx = 200, profile;
             harness.deps.fs.exec = async (_, args) => {
+                if (args[0] === 'ytdevices') return {code:0, stdout:'2001:db8::1|udp|2|375000|1|1|10'};
                 if (args[0] === 'ytquality') return {code:0, stdout:'192.0.2.9 tcp 5 375000 3 1 0'};
                 if (args[0] === 'ytflows') {
                     elapsed += 5000;
@@ -109,6 +110,8 @@ with sync_playwright() as pw:
                 return {code:0, stdout:'done ' + profile + ' 45000000 6 1 1 35'};
             };
         }""")
+        page.get_by_text('TCP and QUIC by device').click()
+        page.get_by_text('2001:db8::1 · UDP/443 · 3.00 Mbps').wait_for()
         page.get_by_text('Check for pauses (5 s)').click()
         page.get_by_text('10.1.1.2 → 10.2.2.3').wait_for()
         assert '10.2.2.4 · TCP' in page.locator('details [role=status]').last.inner_text()
@@ -129,7 +132,7 @@ with sync_playwright() as pw:
         page.evaluate(r"""([diagSrc, liteSrc]) => {
             const {deps, load} = window.harness;
             const tools = deps.tools;
-            Object.assign(deps.L,{resource:()=> 'data:text/css,', bind:(f,o)=>f.bind(o)});
+            Object.assign(deps.L,{url:(...args)=>'/'+args.join('/'),resource:()=> 'data:text/css,', bind:(f,o)=>f.bind(o)});
             Object.assign(tools,{POLLER:class {init(){} start(){} stop(){}}, onShow:(el,fn)=>{
               el.closest('details').addEventListener('toggle',fn);
             }, shown:()=>false});
@@ -141,6 +144,7 @@ with sync_playwright() as pw:
             const dnsExec=deps.fs.exec;
             tools.litePath='lite';
             deps.fs.exec=async(path,args)=>{
+                if(args[0]=='monitor') return {code:0,stdout:'time|1800000000\nzap|ok|0|2\nvideo|tcp|1|375000|1|0|11\ntg|ok|750000\npod|active\nrisk|mark|0x100\nload|normal|15|2|8|512|9\nset|sca|420|512'+(window.gl?'':'\ndns|ok|34|DoH|15')};
                 if(path!='lite') return dnsExec(path,args);
                 calls.push(args);
                 if(args[0]=='start') state=profiles+'run|running';
@@ -156,6 +160,12 @@ with sync_playwright() as pw:
         }""",[(root / 'tools' / views / f).read_text(encoding='utf8') for f in ('diagnost.js','lite.js')])
         def click(label):
             page.get_by_role('button',name=label,exact=True).click()
+        page.locator('.z2-net').get_by_text('TCP 3.00 Mbps').wait_for()
+        assert page.locator('.z2-net [data-state=warn]').count() == 3
+        assert 'DoH' in page.locator('.z2-net').inner_text()
+        page.evaluate('window.gl=true')
+        click('Refresh monitor')
+        assert 'DNS' not in page.locator('.z2-net').inner_text()
         for label, command in [('Set up the bypass','start'),('Abort','abort'),
                                ('YouTube · Google TLS','next google'),('YouTube · QUIC','next quic'),('Other sites','next sites'),
                                ('Discord calls','next discord'),('Roll back','rollback'),

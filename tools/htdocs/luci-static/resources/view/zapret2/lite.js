@@ -49,6 +49,7 @@ return baseclass.extend({
 
             show: function(txt)
             {
+                const wasBusy = this.running || this.repairing;
                 this.lastStatus = txt;
                 let raw = (txt || '').split(NL).filter(l => l);
                 let lines = raw.filter(l => l[0] != '@').map(l => l.split('|'));
@@ -75,6 +76,7 @@ return baseclass.extend({
 
                 const [, id, phase, detailText] = get('repair');
                 this.repairing = !!this.pendingFix || phase == 'applying' || phase == 'checking';
+                if (wasBusy && !running && !this.repairing && this.updateMonitor) this.updateMonitor();
                 const busy = running || this.repairing || !!this.pendingAction;
                 this.btn_start.disabled = busy;
                 const current = this.pendingFix || id;
@@ -218,6 +220,90 @@ return baseclass.extend({
                 return id == 'dns-encrypted' ? encryptedDNS.open(run) : run();
             },
 
+            monitor: function(mk)
+            {
+                const rows = E('div', { 'class':'z2-net', 'aria-live':'polite' });
+                const stamp = E('small');
+                const missing = _('No recent samples');
+                const speed = rate => _('%s Mbps').format((rate / 125000).toFixed(2));
+                const row = (title, state, detail, page) => {
+                    const status = { good:_('OK'), warn:_('Check'), idle:_('No data'), off:_('Off') };
+                    const link = E('a', { href:L.url('admin', 'services', 'zapret2', page) }, title);
+                    rows.appendChild(E('div', { 'data-state':state }, [
+                        link, E('strong', {}, status[state]), E('span', {}, detail)
+                    ]));
+                };
+                let busy = false;
+                const update = async () => {
+                    if (busy) return;
+                    busy = true;
+                    button.disabled = true;
+                    stamp.textContent = _('Checking…');
+                    try {
+                        const res = await fs.exec(tools.diagPath, ['monitor']);
+                        if (res.code || !/^time\|\d+/.test(res.stdout)) throw new Error();
+                        const data = res.stdout.trim().split('\n').map(l => l.split('|'));
+                        const all = key => data.filter(r => r[0] == key);
+                        const one = key => all(key)[0] || [];
+                        this.clear(rows);
+                        const [, zap, absent, total] = one('zap');
+                        row('Zapret2', zap == 'ok' ? 'good' : zap == 'unknown' ? 'idle' : 'warn',
+                            zap == 'stopped' ? _('Service stopped') : total > 0 ?
+                                _('Queues connected %s/%s').format(total - absent, total) : _('Queue status unavailable'), 'service');
+                        const video = all('video');
+                        const transports = ['tcp','udp'].map(proto => {
+                            const items = video.filter(v => v[1] == proto);
+                            return items.length ? (proto == 'tcp' ? 'TCP ' : 'UDP/443 ') +
+                                speed(items.reduce((sum,v) => sum + +v[3], 0)) : '';
+                        }).filter(Boolean);
+                        const slow = video.reduce((sum,v) => sum + +v[4], 0);
+                        const gaps = video.reduce((sum,v) => sum + +v[5], 0);
+                        if (slow || gaps) transports.push(_('Slow flows %s · quiet intervals %s').format(slow, gaps));
+                        if (video.length) transports.push(_('%s s ago').format(video[0][6]));
+                        row('YouTube', !video.length ? 'idle' : slow || gaps ? 'warn' : 'good', transports.join(' · ') || missing, 'youtube');
+                        const [, tg, rate] = one('tg');
+                        row('Telegram', tg == 'off' ? 'off' : tg == 'ok' ? 'good' : 'warn',
+                            tg == 'off' ? _('Off') : tg != 'ok' ? _('Check relay and rules') :
+                            rate > 0 ? _('Media · %s').format(speed(rate)) : _('Relay running'), 'telegram');
+                        const [, dns, ms, protocol, age] = one('dns');
+                        if (dns) {
+                            const stale = !(age >= 0 && age <= 300);
+                            const label = { route:_('Check DNS routing'), down:_('DNS check failed'), plain:_('Plain DNS') };
+                            row('DNS', stale ? 'idle' : dns == 'ok' || dns == 'plain' ? 'good' : 'warn',
+                                dns == 'running' ? _('dnsmasq running · no probe') : ms ?
+                                [label[dns] || protocol, ms + ' ms', _('%s s ago').format(age)].join(' · ') : missing, 'settings');
+                        }
+                        const [, pod] = one('pod');
+                        if (pod) {
+                            const keys = {mark:_('Mark overlap'), chain:_('Same hook and priority'), route:_('Check routing table'),
+                                device:_('Shared device entries'), dns:_('Multiple DNS redirects')};
+                            const risks = all('risk').map(r => keys[r[1]] + ' · ' + r[2]);
+                            row('Podkop', risks.length ? 'warn' : pod == 'active' ? 'good' : 'idle',
+                                risks.join(' · ') || (pod == 'active' ? _('No overlaps detected') : _('Podkop rules unavailable')), 'diagnost');
+                        }
+                        const [, load, cpu, soft, ct, max, seconds] = one('load');
+                        const fresh = seconds >= 0 && seconds <= 150;
+                        const sets = all('set');
+                        const pressure = sets.some(s => !+s[3] || +s[2] >= .8 * s[3]);
+                        const info = [fresh ? _('CPU %s%% · SoftIRQ %s%% · Conntrack %s/%s').format(cpu, soft, ct, max) : missing];
+                        if (fresh && load == 'reduced') info.push(_('Monitoring reduced'));
+                        if (sets.length) info.push(sets.map(s => s[1] + ' ' + s[2] + '/' + (+s[3] || '?')).join(' · '));
+                        row(_('Router'), pressure || (fresh && load == 'reduced') ? 'warn' : fresh ? 'good' : 'idle', info.join(' · '), 'diagnost');
+                        stamp.textContent = new Date(+one('time')[1] * 1000).toLocaleTimeString();
+                    } catch (e) {
+                        this.clear(rows);
+                        stamp.textContent = _('The router did not answer.');
+                    } finally { busy = false; button.disabled = false; }
+                };
+                const button = mk(_('Refresh monitor'), tools.BTN.action, update);
+                this.updateMonitor = update;
+                update();
+                return E('div', { 'class':'cbi-section fade-in' }, [
+                    tools.btnRow(E('strong', {}, _('Network monitor')), stamp, button), rows
+                ]);
+            },
+
+
             render: function(data)
             {
                 if (!data) return;
@@ -270,6 +356,7 @@ return baseclass.extend({
                         this.verifyBox,
                         this.resBox,
                     ]),
+                    this.monitor(mk),
                     E('div', { 'class': 'cbi-section fade-in' }, [ this.moreBox ]),
                     E('div', { 'class': 'cbi-section fade-in' }, [ logFold ]),
                 ]);

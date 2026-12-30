@@ -663,7 +663,7 @@ do_health()
 {
 	echo "### Health check ($(date))"
 	is_gl && H info glinet - "$( cat /etc/glversion 2>/dev/null )"
-	[ ! -s "$YT_RAM.load" ] || H info netload - $(cat "$YT_RAM.load")
+	[ ! -s "$YT_RAM.load" ] || H info netload - $(cut -d" " -f1-5 "$YT_RAM.load")
 	health_conflict
 	if health_service; then
 		health_offload
@@ -2688,8 +2688,22 @@ sc_rate_tick()
 	done
 }
 
+# Keep static addresses and chains in the fingerprint. Ignore counters
+# and learned elements so traffic alone cannot force a rebuild.
+sc_live_sig()
+{
+	nft -s list table inet "$SC_T" > "$WORK/sc.live" 2>/dev/null || return 1
+	grep -q 'chain luci_screfuse' "$WORK/sc.live" || return 1
+	awk '$1=="set" {dynamic=($2~/^(gact|sca|scb|scopen|scslow)$/)}
+		dynamic && $1=="size" {sub(/[[:space:]]*# count.*/,"")}
+		dynamic && $1=="elements" {skip=1}
+		skip {if(index($0,"}")) skip=0; next}
+		{print}' "$WORK/sc.live" | md5sum | cut -c1-32
+}
+
 sc_apply()
 {
+	local spec live
 	local nets gnets e m r c devs gv n6 m6 k6 so o1 o2 o3 x6 soe sod
 	sc_migrate
 	if ! sc_wanted; then
@@ -2752,12 +2766,12 @@ sc_apply()
 	o1=; o2=; o3=
 	if [ -n "$so" ]; then
 		if nft list set inet $SC_T scopen >/dev/null 2>&1; then soe=$( sc_opened ); else soe=$( cat $SC_OPENED 2>/dev/null ); fi
-		soe=$( echo "$soe" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | sort -u | head -n 64 | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }' )
+		soe=$( echo "$soe" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' | sort -u | head -n 512 | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }' )
 		sod=; [ -n "$soe" ] && sod=" elements = { $soe }"
-		o1="set gact { type ipv4_addr; flags dynamic,timeout; timeout 45s; }
-		set sca { type ipv4_addr; flags dynamic,timeout; timeout 15s; }
-		set scb { type ipv4_addr; flags dynamic,timeout; timeout 90s; }
-		set scopen { type ipv4_addr; flags dynamic,timeout; timeout 7d;$sod }"
+		o1="set gact { type ipv4_addr; flags dynamic,timeout; size 512; timeout 45s; }
+		set sca { type ipv4_addr; flags dynamic,timeout; size 512; timeout 15s; }
+		set scb { type ipv4_addr; flags dynamic,timeout; size 512; timeout 90s; }
+		set scopen { type ipv4_addr; flags dynamic,timeout; size 512; timeout 7d;$sod }"
 		o2="ct direction reply meta length gt 1000 ct mark and $GV_G != 0 update @gact { ip daddr }
 		ct direction reply meta length gt 1000 ip saddr @google update @gact { ip daddr }
 		ip saddr @scopen ip daddr @cache update @scopen { ip saddr }"
@@ -2813,8 +2827,7 @@ $( echo "$devs" | while read -r e; do
 $k6
 		}"
 	fi
-	sc_fold
-	nft -f - <<-EOF || { echo "ERROR: the rules were not accepted"; return 1; }
+	cat > "$WORK/sc.rules" <<-EOF
 	table inet $SC_T
 	delete table inet $SC_T
 	table inet $SC_T {
@@ -2841,7 +2854,20 @@ $k6
 		}
 	}
 	EOF
-	echo "$( sc_now ) $( echo "$devs" | md5sum | cut -c1-32 )" > $SC_BUILT
+	# Only the learned contents of scopen can change without a rule change.
+	spec=$({
+		sed '/set scopen /s/ elements = {.*}//' "$WORK/sc.rules"
+		cut -d'|' -f1-4 "$SC_MODES"
+		c6_sig
+	} | md5sum | cut -c1-32)
+	if [ -s "$SC_BUILT" ] && [ "$(cut -d' ' -f3 "$SC_BUILT")" = "$spec" ]; then
+		live=$(sc_live_sig)
+		if [ -n "$live" ] && [ "$live" = "$(cut -d' ' -f4 "$SC_BUILT")" ]; then return 0; fi
+	fi
+	sc_fold
+	nft -f - < "$WORK/sc.rules" || { echo "ERROR: the rules were not accepted"; return 1; }
+	echo "$( sc_now ) $( echo "$devs" | md5sum | cut -c1-32 ) $spec $(sc_live_sig)" > "$WORK/sc.built"
+	mv "$WORK/sc.built" "$SC_BUILT"
 	awk -F'|' '{ print $1 "|" $2 "," $3 "," $4 }' $SC_MODES > $SC_KEYS 2>/dev/null
 	c6_sig > /tmp/zapret2.d/sc.c6
 	return 0
@@ -2936,7 +2962,7 @@ sc_tick()
 		return 0
 	fi
 	devs=$( pd_devices $SC_MODES | md5sum | cut -c1-32 )
-	if [ ! -s $SC_BUILT ] || [ "$( cut -d' ' -f2 $SC_BUILT )" != "$devs" ]; then
+	if [ ! -s $SC_BUILT ] || ! grep -qE "^[^ ]+ [^ ]+ [0-9a-f]{32} " "$SC_BUILT" || [ "$( cut -d' ' -f2 $SC_BUILT )" != "$devs" ]; then
 		sc_apply >/dev/null
 		echo "rebuilt for the devices"
 		return 0
@@ -3065,7 +3091,7 @@ load_sample()
 	ct=$(cat /proc/sys/net/netfilter/nf_conntrack_count 2>/dev/null)
 	max=$(cat /proc/sys/net/netfilter/nf_conntrack_max 2>/dev/null)
 	drops=$(awk '{n+=$6+$7} END{print n+0}' /proc/net/netfilter/nfnetlink_queue 2>/dev/null)
-	awk -v D="$YT_RAM.cpu" -v drops="${drops:-0}" -v ct="${ct:-0}" -v max="${max:-0}" '
+	awk -v now="$(date +%s)" -v D="$YT_RAM.cpu" -v drops="${drops:-0}" -v ct="${ct:-0}" -v max="${max:-0}" '
 		NR==1 {
 			for(i=2;i<=9;i++) total+=$i
 			idle=$5+$6
@@ -3079,7 +3105,7 @@ load_sample()
 			}
 			close(D)
 			printf "%.0f %.0f %.0f %.0f\n",total,idle,$8,drops > D
-			print cpu,soft,ct,max,(cpu+0>=85 || soft+0>=30 || (max && ct>=max*.85) || (a[1] && drops>a[4]) ? "reduced" : "normal")
+			print cpu,soft,ct,max,(cpu+0>=85 || soft+0>=30 || (max && ct>=max*.85) || (a[1] && drops>a[4]) ? "reduced" : "normal"),now
 			exit
 		}' /proc/stat > "$WORK/load"
 	mv "$WORK/load" "$YT_RAM.load"
@@ -3131,6 +3157,149 @@ yt_sample()
 		awk -v t="$now" 'NF==7 && $1<=t && t-$1<3600 && NR<=256' > "$WORK/history"
 	mv "$WORK/history" "$YT_RAM.history"
 }
+
+# A short-lived, local view of the existing sampler. Never export client IPs.
+yt_devices()
+{
+	[ -s "$YT_RAM.latest" ] || return 0
+	awk -v now="$(date +%s)" 'NF==8 && $1<=now && now-$1<=90 && ($5=="tcp" || $5=="udp") {
+		k=$2 "|" $5; n[k]++; rate[k]+=$4; low[k]+=$6; gaps[k]+=$8; age[k]=now-$1
+	} END {for(k in n) printf "%s|%d|%.0f|%d|%d|%d\n",k,n[k],rate[k],low[k],gaps[k],age[k]}' "$YT_RAM.latest" | sort
+}
+
+sc_capacity()
+{
+	awk '
+		$1=="set" {s=$2; used=limit=0; elems=0}
+		s~/^(gact|sca|scb|scopen|scslow)$/ {
+			if($1=="size") limit=$2+0
+			if($1=="elements") elems=1
+			if(elems) for(i=1;i<=NF;i++) if($i~/^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+,?$/) used++
+			if($1=="}" && !elems) {print "set|" s "|" used "|" limit; s=""}
+			if(index($0,"}")) elems=0
+		}'
+}
+
+# Compare only marks actually used in the same namespace. BusyBox awk
+# has no portable bitwise AND or hexadecimal conversion.
+pod_audit()
+{
+	awk '
+		function ipv4(ip, a) {split(ip,a,"[.]");return ((a[1]*256+a[2])*256+a[3])*256+a[4]}
+		function number(v, i,x) {
+			if(v!~/^0x/) return v+0
+			for(i=3;i<=length(v);i++) x=x*16+index("0123456789abcdef",substr(tolower(v),i,1))-1
+			return x
+		}
+		function overlaps(a,b) {
+			for(;a>0 && b>0;a=int(a/2)) {if(a%2 && b%2)return 1; b=int(b/2)}
+			return 0
+		}
+		function warn(reason,detail) {
+			if(!seen[reason,detail]++ && count++<12) print "risk|" reason "|" detail
+		}
+		FILENAME==ARGV[1] {
+			if($1=="table") {table=$3; chain=""}
+			if($1=="chain") chain=$2
+			id=table "/" chain
+			p=(tolower(id)~/podkop/)
+			if(!p && table!~/^zapret2(_|$)/ && !/Zapret2 DNS/) next
+			if(p) active=1
+			if(/hook / && /priority /) {
+				key=$0; sub(/^.*hook /,"",key); sub(/;.*/,"",key)
+				if(p) ph[key]=id; else zh[key]=id
+			}
+			if(/dport 53([^0-9]|$)/ && /redirect|dnat/) {if(p) dns=id; else zdns=id}
+			for(i=2;i<NF;i++) if($i=="mark" && ($(i-1)=="ct" || $(i-1)=="meta")) {
+				v=$(i+1)
+				if(v~/^(set|and|or|[&|]|==|!=)$/) v=$(i+2)
+				if(v!~/^(0x[0-9a-fA-F]+|[0-9]+)$/) continue
+				k=$(i-1) SUBSEP v
+				if(p) pm[k]=id; else zm[k]=id
+			}
+			if(!p && /tproxy/ && /0x10000000/) tg=1
+			next
+		}
+		FILENAME==ARGV[2] {
+			if($1=="dnsmasq") {warn("dns","dnsmasq / " $2); next}
+			if(tg && /lookup 251( |$)/ && !/fwmark 0x10000000\/0x10000000 /) warn("route","251")
+			if(tg && /lookup 251( |$)/ && /fwmark 0x10000000\/0x10000000 /) rule=1
+			if(tg && /^local (default|0[.]0[.]0[.]0\/0) dev lo/) route=1
+			if(tolower($0)~/lookup .*podkop/ && /fwmark /) for(i=1;i<NF;i++) if($i=="fwmark") {
+				split($(i+1),f,"/"); pm["meta",f[1]]="ip rule"
+			}
+			next
+		}
+		FILENAME==ARGV[3] {for(i=1;i<=NF;i++) excluded[tolower($i)]=1; next}
+		{for(i=1;i<=NF;i++) {
+			addr=tolower($i); sub(/\/32$/,"",addr)
+			if(addr in excluded) matchdev[addr]=1
+			else if(addr~/^[0-9.]+\/[0-9]+$/) {
+				split(addr,cidr,"/"); if(cidr[2]>32) continue
+				block=2^(32-cidr[2])
+				for(ip in excluded) if(ip~/^[0-9.]+$/ && int(ipv4(ip)/block)==int(ipv4(cidr[1])/block)) matchdev[ip]=1
+			}
+		}}
+		END {
+			for(i in pm) for(j in zm) {
+				split(i,a,SUBSEP); split(j,b,SUBSEP)
+				if(a[1]==b[1] && overlaps(number(a[2]),number(b[2]))) warn("mark",a[1] " " a[2] " / " b[2])
+			}
+			for(i in ph) if(i in zh) warn("chain",ph[i] " / " zh[i])
+			if(dns && zdns) warn("dns",dns " / " zdns)
+			if(tg && (!rule || !route)) warn("route","251")
+			for(ip in matchdev) hits++
+			if(hits) warn("device",hits)
+			print "pod|" (active?"active":"unknown")
+		}' "$WORK/nft" "$WORK/routes" "$WORK/excluded" "$WORK/poddevices"
+}
+
+network_monitor()
+{
+	local now pid servers proto proc=/proc/net/netfilter/nfnetlink_queue
+	now=$(date +%s)
+	echo "time|$now"
+	if ! pidof nfqws2 >/dev/null; then echo 'zap|stopped'
+	elif [ -r "$proc" ] && nft -t list table inet "${ZAPRET_NFT_TABLE:-zapret2}" > "$WORK/rules" 2>/dev/null; then
+		nfq_expected < "$WORK/rules" > "$WORK/expected"
+		awk 'FILENAME==ARGV[1] {q[$1]=1;next} {n++; if(!($1 in q)) missing++}
+			END{print "zap|" (n ? (missing?"missing":"ok"):"unknown") "|" missing+0 "|" n+0}' "$proc" "$WORK/expected"
+	else echo 'zap|unknown'; fi
+	yt_devices | cut -d'|' -f2- | sed 's/^/video|/'
+	if [ ! -f /etc/zapret2-luci/tg.on ]; then echo 'tg|off'
+	else
+		pid=$(cat /tmp/zapret2.d/tg.pid 2>/dev/null)
+		if echo "$pid" | grep -qE '^[0-9]+$' && grep -q 'tgws.uc' "/proc/$pid/cmdline" 2>/dev/null && nft list chain inet zapret2_luci_tg luci_tgnat >/dev/null 2>&1; then
+			awk -v now="$now" 'NR==1 {fresh=($1<=now && now-$1<90)}
+				$1=="health" {rate[$2]=$4} $1=="quality" && $13==1 {host=$2; t=$14}
+				END{print "tg|ok|" (fresh && t>0 && t<=now && now-t<90 ? rate[host]+0 : 0)}' /tmp/zapret2.d/tg.stat 2>/dev/null || echo 'tg|ok'
+		else echo 'tg|stopped'; fi
+	fi
+	if ! is_gl; then
+		if [ -s /tmp/zapret2.d/encrypted-dns.live ]; then
+			awk -F'|' -v now="$now" 'NR==1 {print "dns|" $2 "|" $3 "|" $4 "|" now-$1}' /tmp/zapret2.d/encrypted-dns.live
+		elif pidof dnsmasq >/dev/null; then echo 'dns|running'
+		else echo 'dns|unknown'; fi
+	fi
+	if [ -f /etc/config/podkop ]; then
+		if nft -t -y list ruleset > "$WORK/nft" 2>/dev/null || nft -t list ruleset > "$WORK/nft" 2>/dev/null; then
+			{ ip -4 rule show; ip -4 route show table 251; } > "$WORK/routes" 2>/dev/null
+			servers=$(uci -q get 'dhcp.@dnsmasq[0].server')
+			proto=$(cut -d'|' -f1 /etc/zapret2-luci/encrypted-dns.active 2>/dev/null)
+			case "$proto" in
+				doh|dot) echo "$servers" | grep -Eq '(^| )127[.]0[.]0[.]42(#53)?( |$)' && echo "dnsmasq $proto" >> "$WORK/routes" ;;
+			esac
+			uci -q get "$ZAPRET_CFG_SEC.DEV_EXCLUDE" > "$WORK/excluded"
+			uci -q show podkop | sed -nE '/\.(routing_excluded_ips|source_ip|source_ips|exclude_ip|exclude_ips|excluded_ips|fully_routed_ips|fully_routed_ips_list)=/s/^[^=]+=//p' | tr -d "'" > "$WORK/poddevices"
+			pod_audit
+		else echo 'pod|unknown'; fi
+	fi
+	if [ -s "$YT_RAM.load" ]; then
+		awk -v now="$now" '{print "load|" $5 "|" $1 "|" $2 "|" $3 "|" $4 "|" now-$6}' "$YT_RAM.load"
+	fi
+	nft list table inet "$SC_T" 2>/dev/null | sc_capacity
+}
+
 
 yt_quality()
 {
@@ -3776,6 +3945,8 @@ case "$1" in
 		yt_sample
 		rmdir "$YT_RAM.lock"
 		;;
+	monitor) network_monitor ;;
+	ytdevices) yt_devices ;;
 	ytquality) yt_quality ;;
 	ytflows) yt_flows ;;
 	ytload)

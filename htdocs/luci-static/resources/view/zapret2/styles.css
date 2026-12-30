@@ -49,3 +49,30 @@ textarea, .cbi-value textarea
     .z2-dns .cbi-value { display: block; }
     .z2-dns .cbi-value-title, .z2-dns .cbi-value-field { width: 100%; text-align: start; padding: .2rem 0; }
 }
+
+.z2-net { margin-block-start: .65rem; }
+.z2-net > div {
+    display: grid;
+    grid-template-columns: 7rem 8rem minmax(0, 1fr);
+    gap: .3rem .8rem;
+    padding: .55rem .65rem;
+    align-items: baseline;
+    overflow-wrap: anywhere;
+    border-block-start: 1px solid rgba(128,128,128,.25);
+}
+.z2-net strong::before {
+    content: "";
+    display: inline-block;
+    width: .56rem;
+    height: .56rem;
+    margin-inline-end: .45rem;
+    border-radius: 50%;
+    background: #89929b;
+}
+.z2-net [data-state="good"] strong::before { background: #198466; }
+.z2-net [data-state="warn"] strong::before { background: #d78a1c; }
+@media (max-width: 640px) {
+    .z2-net > div { grid-template-columns: 1fr 1fr; }
+    .z2-net strong { text-align: end; }
+    .z2-net span { grid-column: 1 / -1; }
+}

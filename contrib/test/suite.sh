@@ -1935,6 +1935,46 @@ grep '^@' /tmp/hl.log | cut -c1-120 | sed 's/^/    /'
 check "health runs to the end, findings as @level|code|fix" "[ $rc = 0 ] && grep -q '^### done' /tmp/hl.log && grep -qE '^@(ok|crit)\|(running|stopped|disabled|notable|norules|nobind)\|' /tmp/hl.log"
 echo '  300  1234     0 2 65531     0     0        5  1' > /tmp/nfq.proc; : > /tmp/nfq.empty
 check "health: a queue listed by the kernel = bound (the file has no size, its text is read); an empty list = not bound; no such file = not judged" "DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.proc $DG _nfqbound 300 && ! DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.proc $DG _nfqbound 44111 && ! DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.empty $DG _nfqbound && DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.none $DG _nfqbound && [ ! -s /proc/uptime ]"
+# r232: the dashboard never includes client IP addresses.
+(
+	WORK=/tmp/net232; mkdir -p "$WORK"; YT_RAM=$WORK/yt
+	sed -n '/^yt_devices()$/,/^}/p; /^pod_audit()$/,/^}/p; /^sc_capacity()$/,/^}/p' "$DG" > "$WORK/functions"
+	. "$WORK/functions"
+	now=$(date +%s)
+	cat > "$YT_RAM.latest" <<EOF
+$now 192.0.2.1 192.0.2.2 375000 tcp 1 0 1
+$now 192.0.2.1 192.0.2.3 125000 tcp 0 0 0
+$now 192.0.2.1 192.0.2.3 125000 udp 0 0 0
+$now 2001:db8::1 2001:db8::3 250000 udp 0 0 0
+1 192.0.2.4 192.0.2.2 125000 udp 0 0 0
+EOF
+	yt_devices > "$WORK/devices"
+	[ "$(wc -l < "$WORK/devices")" -eq 3 ] && grep -q '^192.0.2.1|tcp|2|500000|1|1|' "$WORK/devices" || exit 1
+	echo 192.0.2.1 > "$WORK/excluded"; echo 192.0.2.0/24 > "$WORK/poddevices"
+	echo '12: from all lookup 251' > "$WORK/routes"
+	cat > "$WORK/nft" <<EOF
+table inet zapret2 {
+ chain devmark {
+ type filter hook prerouting priority -150; policy accept;
+ meta mark set meta mark | 0x10000000 tproxy ip to 127.0.0.1:18488
+ udp dport 53 redirect to :1053
+ }
+}
+table inet podkop {
+ chain proxy {
+ type filter hook prerouting priority -150; policy accept;
+ meta mark set 0x10000001
+ udp dport 53 redirect to :5353
+ }
+}
+EOF
+	pod_audit > "$WORK/result"
+	for name in mark chain dns route device; do grep -q "^risk|$name|" "$WORK/result" || exit 1; done
+	sed -i 's/meta mark set 0x10000001/ct mark set 0x10000001/' "$WORK/nft"
+	if pod_audit | grep -q '^risk|mark|'; then exit 1; fi
+) && ok "network r232 regression" || bad "network r232 regression"
+
+
 # r231: exercise the installed helpers with deterministic counters and DNS.
 (
 	WORK=/tmp/net231
@@ -2130,6 +2170,8 @@ check "automatic again: tested once more; a device that went to Google even once
 echo 'aa:bb:cc:dd:ee:01|2|1|0|0|0|2|1' > /tmp/scc
 DIAG_SC_COUNTERS=/tmp/scc $DG skipcache tick > /tmp/sc.log 2>&1
 check "automatic: fewer than 6 refusals = no verdict yet" "$DG skipcache status | grep -q '^dev|aa:bb:cc:dd:ee:01|auto|auto|on|'"
+# Force a rebuild by simulating an external change to the live chain.
+nft add rule inet zapret2_luci_skipcache luci_screfuse counter
 DIAG_SC_COUNTERS=/tmp/scc $DG skipcache apply > /tmp/sc.log 2>&1
 DIAG_SC_COUNTERS=/tmp/scc $DG skipcache tick > /tmp/sc.log 2>&1
 check "automatic: the refusals counted before the table was built again are kept - 3 before and 3 after make the verdict" "$DG skipcache status | grep -q '^dev|aa:bb:cc:dd:ee:01|auto|auto|off|[0-9]*|refused 6 times, not one connection to Google'"
@@ -2712,6 +2754,9 @@ rm -f /tmp/zapret2-fastfail.rate /tmp/slow.nft /tmp/slow.sh
 printf '%s\n' '*|on|on|1||' > /etc/zapret2-luci/skipcache.modes
 gvx skipcache apply >/dev/null 2>&1
 nft add element inet zapret2_luci_skipcache scopen '{ 192.168.77.7 }'; gvx skipcache apply > /dev/null 2>&1
+nft add element inet zapret2_luci_skipcache sca '{ 192.0.2.3 }'
+gvx skipcache apply >/dev/null 2>&1
+check "same cache rules keep learned clients and report capacity" "nft list set inet zapret2_luci_skipcache sca | grep -q 192.0.2.3 && gvx monitor | grep -qx 'set|sca|1|512'"
 SO1=$(nft list set inet zapret2_luci_skipcache scopen 2>/dev/null | tr -s ' 	
 ' ' ')
 nft delete table inet zapret2_luci_skipcache 2>/dev/null; echo 192.168.77.8 > /etc/zapret2-luci/skipcache.opened; gvx skipcache apply > /dev/null 2>&1

@@ -395,6 +395,19 @@ return baseclass.extend({
                     buttons.forEach(b => b.disabled = true);
                     status.textContent = _('Measuring…');
                     try {
+                        if (mode === 'devices') {
+                            const rows = await read(['ytdevices']);
+                            status.style.overflowWrap = 'anywhere';
+                            status.textContent = rows ? [_('Last sample by device address. UDP/443 may be QUIC. HTTP versions are not verified.'),
+                                ...rows.split('\n').map(line => {
+                                    const [ip, proto, count, rate, slow, gaps, age] = line.split('|');
+                                    return ip + ' · ' + (proto == 'tcp' ? 'TCP' : 'UDP/443') + ' · ' +
+                                        _('%s Mbps').format((rate / 125000).toFixed(2)) + ' · ' +
+                                        _('Flows %s · slow %s · quiet intervals %s').format(count, slow, gaps) + ' · ' +
+                                        _('%s s ago').format(age);
+                                })].join('\n') : _('No video flows with byte counters available.');
+                            return;
+                        }
                         if (mode === 'quality') {
                             const rows = await read(['ytquality']);
                             status.textContent = rows ? rows.split('\n').map(s => {
@@ -480,7 +493,8 @@ return baseclass.extend({
                     button(_('1440p · 12 Mbps'), '1440'), ' ', button(_('4K · 25 Mbps'), '2160'), ' ',
                     button(_('Compare 6 and 15 MB on one connection'), 'pair'), ' ',
                     button(_('1–25 MB in both orders (up to 113 MB)'), 'matrix'), ' ',
-                    button(_('Video servers · last hour'), 'quality'), status
+                    button(_('Video servers · last hour'), 'quality'),
+                    button(_('TCP and QUIC by device'), 'devices'), status
                 ]);
             },
 

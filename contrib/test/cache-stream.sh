@@ -7,7 +7,7 @@ if [ "${1:-}" != --isolated ] || [ "$$" != 1 ]; then
     exec unshare -n -p -f --mount-proc --propagation private bash contrib/test/cache-stream.sh --isolated
 fi
 tmp=$(mktemp -d)
-trap 'rm -f "$tmp"/{nets,built,keys,modes,ready,go,listen,rules}; rmdir "$tmp"' EXIT
+trap 'rm -f "$tmp"/{nets,built,keys,modes,ready,go,listen,rules,sc.rules,sc.built,sc.live}; rmdir "$tmp"' EXIT
 for n in 1 2; do
     unshare -n sleep 60 &
     pid[$n]=$!
@@ -73,6 +73,7 @@ print('PASS cache switch preserves existing TCP and UDP and refuses new attempts
 PY
 client=$!
 wait_file ready
+WORK=$tmp
 SC_NETS=$tmp/nets SC_GNETS=/dev/null SC_MODES=$tmp/modes SC_BUILT=$tmp/built SC_KEYS=$tmp/keys SC_T=zapret2_luci_skipcache
 echo 192.0.2.0/24 > "$SC_NETS"
 touch "$SC_MODES"
@@ -87,9 +88,17 @@ c6_nets6(){ :; }
 c6_active(){ return 1; }
 sc_fold(){ :; }
 sc_now(){ date +%s; }
-sed -n '/^sc_apply()/,/^}/p' tools/root/usr/libexec/zapret2-luci/diag.sh | sed '/c6_sig >/d' > "$tmp/rules"
+c6_sig(){ echo off; }
+sed -n '/^sc_live_sig()/,/^}/p; /^sc_apply()/,/^}/p' tools/root/usr/libexec/zapret2-luci/diag.sh | sed '/c6_sig >/d' > "$tmp/rules"
 . "$tmp/rules"
 set +eu
 sc_apply || exit 1
+[ -n "$(cut -d' ' -f4 "$SC_BUILT")" ] || exit 1
+# A second apply must keep the original table and its rule handles.
+before=$(nft -a list table inet "$SC_T" | head -n 1)
+sc_apply || exit 1
+case "$before" in *"handle "*) ;; *) exit 1 ;; esac
+[ "$before" = "$(nft -a list table inet "$SC_T" | head -n 1)" ] || exit 1
+echo 'PASS identical cache rules keep the live table'
 touch "$tmp/go"
 wait "$client"

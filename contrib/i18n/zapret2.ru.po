@@ -3753,3 +3753,96 @@ msgstr "Для очереди %s присутствует правило авт�
 
 msgid "Median %s Mbps · low rate %s/%s · concurrent fast traffic %s · quiet intervals %s"
 msgstr "Медиана %s Мбит/с · низкая скорость %s/%s · одновременно с быстрым потоком %s · интервалы без ответа %s"
+
+msgid "No recent samples"
+msgstr "Свежих замеров нет"
+
+msgid "%s Mbps"
+msgstr "%s Мбит/с"
+
+msgid "OK"
+msgstr "Норма"
+
+msgid "No data"
+msgstr "Нет данных"
+
+msgid "Checking…"
+msgstr "Проверка…"
+
+msgid "Service stopped"
+msgstr "Служба остановлена"
+
+msgid "Queues connected %s/%s"
+msgstr "Подключено очередей %s/%s"
+
+msgid "Queue status unavailable"
+msgstr "Состояние очередей неизвестно"
+
+msgid "Slow flows %s · quiet intervals %s"
+msgstr "Медленных потоков %s · Интервалов без ответа %s"
+
+msgid "%s s ago"
+msgstr "%s с назад"
+
+msgid "Check relay and rules"
+msgstr "Проверьте ретранслятор и правила"
+
+msgid "Media · %s"
+msgstr "Медиа · %s"
+
+msgid "Check DNS routing"
+msgstr "Проверьте маршрут DNS"
+
+msgid "DNS check failed"
+msgstr "Ошибка проверки DNS"
+
+msgid "Plain DNS"
+msgstr "Обычный DNS"
+
+msgid "dnsmasq running · no probe"
+msgstr "dnsmasq работает · замеров нет"
+
+msgid "Mark overlap"
+msgstr "Пересечение меток"
+
+msgid "Same hook and priority"
+msgstr "Одинаковый хук и приоритет"
+
+msgid "Check routing table"
+msgstr "Проверьте таблицу маршрутизации"
+
+msgid "Shared device entries"
+msgstr "Совпадений устройств"
+
+msgid "Multiple DNS redirects"
+msgstr "Несколько перенаправлений DNS"
+
+msgid "No overlaps detected"
+msgstr "Пересечений не обнаружено"
+
+msgid "Podkop rules unavailable"
+msgstr "Правила Podkop недоступны"
+
+msgid "CPU %s%% · SoftIRQ %s%% · Conntrack %s/%s"
+msgstr "ЦП %s%% · SoftIRQ %s%% · Соединения %s/%s"
+
+msgid "Monitoring reduced"
+msgstr "Мониторинг ограничен"
+
+msgid "Router"
+msgstr "Роутер"
+
+msgid "Refresh monitor"
+msgstr "Обновить сводку"
+
+msgid "Network monitor"
+msgstr "Сетевой монитор"
+
+msgid "Last sample by device address. UDP/443 may be QUIC. HTTP versions are not verified."
+msgstr "Последний замер по адресу устройства. UDP/443 может быть QUIC. Версия HTTP не проверяется."
+
+msgid "Flows %s · slow %s · quiet intervals %s"
+msgstr "Потоков %s · Медленных %s · Интервалов без ответа %s"
+
+msgid "TCP and QUIC by device"
+msgstr "TCP и QUIC по устройствам"

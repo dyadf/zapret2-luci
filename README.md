@@ -11,6 +11,13 @@ automatic selection of DPI bypass strategies.
 
 Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## Changes in r232
+
+- **Lite mode → Network monitor.** Select a service to see details. Refresh on demand, on page load or after setup and repairs. DNS is hidden on GL.iNet. DNS time covers the route check. Grey indicates an inactive service or missing recent data.
+- **YouTube → Check video playback → TCP and QUIC by device.** View flow counts, summed mean rates, sustained slow flows and quiet intervals per client address for the last sample (up to 90 seconds old). Requires conntrack accounting and monitoring. UDP/443 suggests QUIC. These counters cannot identify HTTP versions. One device may have separate IPv4 and IPv6 rows.
+- **Podkop.** Read-only checks compare packet and connection marks, hook priorities, Telegram routing table 251, DNS redirection and overlapping client lists. Review matches before deciding whether there is a conflict.
+- **nftables.** Each of `gact`, `sca`, `scb` and `scopen` holds up to 512 addresses. The monitor warns at 80% capacity. Reapplying unchanged rules preserves counters and temporary entries.
+
 ## Changes in r231
 
 - **YouTube.** The 6/15 MB comparison shows the received portion, timeouts and first-byte timings. A separate manual test requests 1, 5, 10, 15 and 25 MB in both orders, up to 113 MB of video data. Check server IPs and connection reuse. Redirects and HTTP refusals do not count as media throughput.
