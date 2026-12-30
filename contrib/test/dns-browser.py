@@ -83,7 +83,41 @@ with sync_playwright() as pw:
             page.get_by_text(expected, exact=False).first.wait_for()
             assert upload.input_value() == ''
         assert not requests and page.evaluate('calls.length') == before
-        assert 'private' not in page.locator('details [role=status]').inner_text()
+        assert all('private' not in text for text in page.locator('details [role=status]').all_inner_texts())
+        page.evaluate("""() => {
+            const clock = performance.now.bind(performance);
+            let elapsed = 0;
+            performance.now = () => clock() + elapsed;
+            window.oldTimeout = window.setTimeout;
+            window.setTimeout = (fn, ms) => oldTimeout(fn, ms === 5000 ? 1 : ms);
+            window.oldExec = harness.deps.fs.exec;
+            let tx = 200, profile;
+            harness.deps.fs.exec = async (_, args) => {
+                if (args[0] === 'ytflows') {
+                    elapsed += 5000;
+                    tx++;
+                    return {code:0, stdout:[
+                        'tcp 10.1.1.2 4433 10.2.2.3 ' + tx + ' 99000',
+                        'tcp 10.1.1.2 4434 10.2.2.4 ' + tx + ' ' + (tx * 96 * 5120),
+                        'udp 10.1.1.2 4435 10.2.2.5 ' + tx + ' ' + (tx * 300 * 5120)
+                    ].join(String.fromCharCode(10))};
+                }
+                if (args[1] !== 'status') profile = args[1];
+                if (profile === 'pair') return {code:0, stdout:'pair 96.00 3.00'};
+                return {code:0, stdout:'done ' + profile + ' 45000000 6 1 1 35'};
+            };
+        }""")
+        page.get_by_text('Check for pauses (5 s)').click()
+        page.get_by_text('10.1.1.2 → 10.2.2.3').wait_for()
+        assert '10.2.2.4 · TCP' in page.locator('details [role=status]').last.inner_text()
+        assert '10.2.2.5 · UDP' in page.locator('details [role=status]').last.inner_text()
+        for label, profile in [('1440p · 12 Mbps', '1440'), ('4K · 25 Mbps', '2160')]:
+            page.get_by_text(label).click()
+            page.get_by_text(profile + ' p · Target reached in 6/12').wait_for()
+            page.get_by_text('Last error TLS (curl 35)').wait_for()
+        page.get_by_text('Compare 6 and 15 MB on one connection').click()
+        page.get_by_text('Large responses were slower').wait_for()
+        page.evaluate('() => {delete performance.now; window.setTimeout = oldTimeout; harness.deps.fs.exec = oldExec;}')
         page.on('dialog', lambda d: d.accept())
         page.evaluate(r"""([diagSrc, liteSrc]) => {
             const {deps, load} = window.harness;

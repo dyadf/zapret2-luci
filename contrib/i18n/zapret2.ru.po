@@ -3600,3 +3600,93 @@ msgstr "Не удалось прочитать журнал ошибок."
 
 msgid "All devices"
 msgstr "Все устройства"
+
+msgid "Device disconnected with data still queued"
+msgstr "Устройство отключилось при наличии данных в очереди"
+
+msgid "Possible cancellation after receiving data"
+msgstr "Возможна отмена загрузки после получения данных"
+
+msgid "Device disconnected. Cause unknown."
+msgstr "Устройство отключилось. Причина неизвестна."
+
+msgid "Running build r%s"
+msgstr "Работает версия r%s"
+
+msgid "Running build unknown"
+msgstr "Версия запущенного реле неизвестна"
+
+msgid "Update pending. Restart at idle or on the first check after %d s."
+msgstr "Обновление ожидает завершения соединений. Перезапуск при простое или при первой проверке через %d с."
+
+msgid "Slow responses after headers (under 128 KiB/s for 5 s or longer) %d · Longest %d s"
+msgstr "Медленные ответы после получения заголовков (менее 128 КиБ/с в течение 5 с и дольше) %d · Максимум %d с"
+
+msgid "Measuring…"
+msgstr "Идёт проверка…"
+
+msgid "No video flows with byte counters available."
+msgstr "Нет видеосоединений с доступными счётчиками байтов."
+
+msgid "Video flows with outgoing traffic over 5 s (%d)"
+msgstr "Видеосоединения с исходящим трафиком за 5 с (%d)"
+
+msgid "%s KiB/s · %s Mbps"
+msgstr "%s КиБ/с · %s Мбит/с"
+
+msgid "Responses of at least 1 MB and 5 s (%d) · Median %s Mbps · Range %s–%s Mbps"
+msgstr "Ответы от 1 МБ и 5 с (%d) · Медиана %s Мбит/с · Диапазон %s–%s Мбит/с"
+
+msgid "%s p · Target reached in %d/12 intervals · Under 64 KiB in %d · Total %d MB"
+msgstr "%sp · Цель достигнута в %d из 12 интервалов · Менее 64 КиБ в %d · Всего %d МБ"
+
+msgid "Test request failed (HTTP %s)"
+msgstr "Не удалось выполнить тестовый запрос (HTTP %s)"
+
+msgid "Measurement unavailable. No strategy changes made."
+msgstr "Измерение недоступно. Стратегия осталась прежней."
+
+msgid "Check for pauses (5 s)"
+msgstr "Проверить паузы (5 с)"
+
+msgid "One minute of video-only traffic using the active strategy. Synthetic targets, up to 90 or 188 MB."
+msgstr "Минутная проверка активной стратегии на видеопотоке без звука. Расчётная нагрузка до 90 или 188 МБ."
+
+msgid "1440p · 12 Mbps"
+msgstr "1440p · 12 Мбит/с"
+
+msgid "4K · 25 Mbps"
+msgstr "4K · 25 Мбит/с"
+
+msgid "Failed intervals %d · Last error %s (curl %d)"
+msgstr "Интервалов с ошибкой %d · Последняя ошибка %s (curl %d)"
+
+msgid "Transfer"
+msgstr "Передача данных"
+
+msgid "Timeout"
+msgstr "Истекло время ожидания"
+
+msgid "Sustained low rate for %s from %s · %s Mbps for at least 32 s."
+msgstr "Низкая скорость у %s с сервера %s · %s Мбит/с не менее 32 с."
+
+msgid "Same connection · 6 MB at %s Mbps · 15 MB at %s Mbps"
+msgstr "Одно соединение · 6 МБ со скоростью %s Мбит/с · 15 МБ со скоростью %s Мбит/с"
+
+msgid "Large responses were slower on this connection. The router cannot split HTTPS requests made by the player."
+msgstr "В этом соединении большой ответ загружался медленнее. Роутер не может разделить HTTPS-запрос плеера на части."
+
+msgid "Compare 6 and 15 MB on one connection"
+msgstr "Сравнить 6 и 15 МБ на одном соединении"
+
+msgid "Waiting for the packet handler."
+msgstr "Ожидание запуска обработчика пакетов."
+
+msgid "Retry at a sustained low rate"
+msgstr "Повтор при устойчиво низкой скорости"
+
+msgid "Auto uses ACKs already observed by wssize_fixer. On also observes ACKs without window changes and may increase CPU load. Only automatic device policies can retry the provider cache for two minutes."
+msgstr "«Авто» использует подтверждения TCP, которые уже обрабатывает wssize_fixer. «Вкл» отслеживает их и без изменения окна TCP, что может повысить нагрузку на процессор. Повторный доступ к кэшу провайдера на две минуты возможен только для устройств с режимом кэша «Авто»."
+
+msgid "On."
+msgstr "Включено."

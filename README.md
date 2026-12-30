@@ -28,6 +28,16 @@ Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
   For t.me and Telegram Web, use a [Go server or Cloudflare Worker](relay/README.md).
   The Telegram page explains how to set up a Worker or host the Go relay on Oracle Cloud or Google Cloud. Google Cloud includes 1 GB of monthly outbound transfer, while a public IPv4 address costs about $3.65/month. The router checkpoints monthly usage every six hours.
 
+  From r230 the Telegram status includes the running relay build. Changed code activates when idle or on the first check after ten minutes, which may interrupt open connections. Server selection and the backup delay use recent quality samples per LAN IP.
+
+  **YouTube → Check video playback** compares byte counters five seconds apart. A pause can also be normal buffering. The optional one-minute tests exercise the current strategy with 12 and 25 Mbps targets for 1440p and 4K, using up to 90 and 188 MB respectively. The local HAR report flags slow transfers after headers.
+
+  **Compare 6 and 15 MB on one connection** requests two overlapping video ranges starting at byte zero (up to 21 MB). The comparison requires two partial responses on the same connection. It cannot identify who sets the rate.
+
+  Auto uses ACKs already queued by wssize_fixer. On also observes ACKs independently of window changes and may raise CPU usage. The watcher flags sustained rates of 1.8–4 Mbps for at least 32 seconds. Under Auto, the minute check can allow new TCP connections from that device to the provider cache for two minutes if cache names are available. Established connections stay on the original server. The player decides whether to retry via the cache. An HTTPS router cannot resize the requests made by the player.
+
+  When started from r230 the updater prefetches signed recovery packages. Automatic updates wait when recovery files cannot be verified. Manual updates can still proceed but may need internet access to roll back.
+
   Upgrading from r189 or r192 backs up settings and checks the migration. Full includes zapret2 v1.0.9. Full and Tools require `stunnel` and `ca-bundle`. Starting with r222, the plugin refreshes OpenWrt package lists before installing a newer version. It does not upgrade unrelated LuCI packages. Use the [migration guide](relay/README.md) to keep the old key and switch one host at a time.
 - **Devices** - exclude a device from the bypass or give it a strategy of its own.
 - **Diagnostics** - sites, DNS, TCP 16-20, YouTube.
@@ -78,7 +88,7 @@ TLS, Google and QUIC default to five final checks each. Discord voice and voice 
 
 ## YouTube TCP window
 
-Open **YouTube → YouTube TCP window**. This requires zapret2 1.0.9 or later, the watcher, the small window and flow offloading disabled. **Off** leaves the watcher running without changing the TCP window. After a successful small-window test, **Auto** alternates between `wssize` and `wssize_fixer` on new video connections. It compares the first eight seconds of at least ten qualifying downloads per method. The fixer wins with at least 25% more data on average and a reply rate within 15 percentage points of the baseline or higher. Otherwise the router uses `wssize`.
+Open **YouTube → YouTube TCP window**. This requires zapret2 1.0.9 or later, the packet handler and flow offloading disabled. **Off** disables scaling only. Turn off Small window too to disable all window rewrites. A manual scaling method takes priority over Small window. Once the small-window test ends or if Small window is disabled, **Auto** alternates between `wssize` and `wssize_fixer` on new video connections. It compares the first eight seconds of at least ten qualifying downloads per method. The fixer wins with at least 25% more data on average and a reply rate within 15 percentage points of the baseline or higher. Otherwise the router uses `wssize`.
 
 Pick either method to override the test. Switching methods restarts zapret2 if the watcher is running. Returning to **Auto** reuses the saved result.
 

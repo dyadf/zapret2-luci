@@ -1958,6 +1958,34 @@ check "stock OpenWrt: no GL.iNet finding, offloading off" "! grep -q glinet /tmp
 rm -rf /tmp/ytfx; mkdir -p /tmp/ytfx
 echo '10.1.2.3 => testisp-abc1 (10.1.2.0/24)' > /tmp/ytfx/map
 echo '{"url":"https://rr2---sn-tsta-x1.googlevideo.com/videoplayback?expire=1&mn=sn-tsta-x1%2Csn-tstb&ms=au"}' > /tmp/ytfx/player
+# No public video, credentials or minute-long sleeps in this fixture.
+(
+	sed -n '/^yt_pair()$/,/^}/p; /^yt_load()$/,/^}/p' "$DG" > /tmp/yt-load.sh
+	. /tmp/yt-load.sh
+	sc_api() { echo '{"streamingData":{"adaptiveFormats":[{"itag":140,"url":"https://invalid/"},{"itag":136,"url":"https://rr1---sn-test.googlevideo.com/videoplayback?fake"}]}}'; }
+	sleep() { :; }
+	curl() {
+		case "$*" in *"https://rr1---sn-test.googlevideo.com/videoplayback?fake") ;; *) exit 2 ;; esac
+		case "$*" in
+			*redirect_url*) return 0 ;;
+			*--next*)
+				echo "206 1 6000000 0.5 192.0.2.44"
+				echo "206 $reconnected 3750000 10 192.0.2.44"
+				return 28 ;;
+		esac
+		if [ -n "$redirect" ]; then echo "302 0"; return 35; fi
+		if [ -n "$slow" ]; then echo "206 1024"; return 28; fi
+		while [ "$1" != --max-filesize ] && [ "$#" -gt 0 ]; do shift; done
+		echo "206 $2"
+	}
+	[ "$(yt_load 1440)" = "done 1440 90000000 12 0 0 0" ] &&
+	[ "$(yt_load 2160)" = "done 2160 187500000 12 0 0 0" ] &&
+	[ "$(slow=1 yt_load 1440)" = "done 1440 12288 0 12 12 28" ] &&
+	[ "$(redirect=1 yt_load 1440)" = "done 1440 0 0 12 12 35" ] &&
+	[ "$(reconnected=0 yt_load pair)" = "pair 96.00 3.00" ] &&
+	[ "$(reconnected=1 yt_load pair)" = unavailable ] &&
+	! yt_load 1080
+) && ok "video-only load targets, stalled ranges and invalid mode" || bad "video load check"
 cp /etc/hosts /tmp/hosts.yt
 for i in 1 2 3; do echo "$STUB_IP rr$i---sn-tsta-x1.googlevideo.com"; echo "$STUB_SILENT rr$i---sn-tstb.googlevideo.com"; done >> /etc/hosts
 echo "$STUB_IP www.youtube.com" >> /etc/hosts
@@ -2486,17 +2514,17 @@ echo '74.125.104.0/24' > /tmp/ffn.test; [ -f /etc/zapret2-luci/fastfail.nets ] &
 cp /tmp/ffn.test /etc/zapret2-luci/fastfail.nets
 rm -f /etc/zapret2-luci/fastfail.winon /etc/zapret2-luci/fastfail.winoff
 ffc_out > /tmp/ffc.log
-check "small window off by default: no switch file = the watcher starts without it, the status says off" "grep -q 'ff_watch:t=1500\$' /tmp/ffc.log && ! grep -q 'win=' /tmp/ffc.log && $DG fastfail status | grep -qx 'winsw|off'"
+check "small window off by default: no switch file = the watcher starts without it, the status says off" "grep -q 'ff_watch:t=1500:.*:scaleonly=1:ws=' /tmp/ffc.log && ! grep -q ':ab=' /tmp/ffc.log && $DG fastfail status | grep -qx 'winsw|off'"
 $DG fastfail win on >/dev/null 2>&1
 ffc_out > /tmp/ffc.log
-check "TCP window off survives daemon restart and keeps the watcher" "$DG fastfail method off && $DG fastfail status | grep -qx 'method|off' && ffc_out > /tmp/ffc-off.log && grep -q 'ff_watch:t=1500$' /tmp/ffc-off.log && ! grep -Eq 'win=|ff_window|packets gt 6' /tmp/ffc-off.log"
+check "TCP scaling off preserves the independent small window and watcher" "$DG fastfail method off && $DG fastfail status | grep -qx 'method|off' && ffc_out > /tmp/ffc-off.log && grep -q 'ff_watch:t=1500:win=2:ab=40' /tmp/ffc-off.log && ! grep -Eq ':ws=|ff_window' /tmp/ffc-off.log"
 check "TCP window auto restores testing" "$DG fastfail method auto && ffc_out > /tmp/ffc.log"
 check "fastfail small window: no verdict yet - the Lua tests it on 40 connections, the devices' first packets are queued" "grep -q 'ff_watch:t=1500:win=2:ab=40:winnets=74.125.104.0/24\$' /tmp/ffc.log && grep -q 'rule .*tcp dport 443 .*ct original packets 1-6 queue' /tmp/ffc.log"
 echo 'off 9 20 10 20' > /tmp/zapret2-fastfail.win
 cp /usr/share/zapret2-luci/fastfail.custom $FFCT
 $DG fastfail mode others on >/dev/null 2>&1; $DG tick > /tmp/fft.log 2>&1
 ffc_out > /tmp/ffc.log
-check "fastfail small window: the tick keeps the verdict 'off'; the status shows it with its numbers; then no small window and no device rule" "[ \"\$(cat $FFW)\" = 'off 9 20 10 20' ] && $DG fastfail status | grep -qx 'win|off|9|20|10|20' && grep -q 'ff_watch:t=1500\$' /tmp/ffc.log && ! grep -q 'win=' /tmp/ffc.log"
+check "fastfail small window: the tick keeps the verdict 'off'; the status shows it with its numbers; then only independent TCP scaling" "[ \"\$(cat $FFW)\" = 'off 9 20 10 20' ] && $DG fastfail status | grep -qx 'win|off|9|20|10|20' && grep -q 'ff_watch:t=1500:.*:scaleonly=1:ws=' /tmp/ffc.log && ! grep -q ':ab=' /tmp/ffc.log"
 echo 'on 9 10 4 10' > /tmp/zapret2-fastfail.win; $DG tick > /tmp/fft.log 2>&1; ffc_out > /tmp/ffc.log
 check "fastfail small window: a verdict 'on' - for every connection, no test" "grep -q 'ff_watch:t=1500:win=2:wv=on:winnets=74.125.104.0/24:ws=1:wsn=10 --lua-desync=ff_window:wsize=2:scale=6\$' /tmp/ffc.log && grep -q 'ct original packets 1-6' /tmp/ffc.log"
 rm -f /etc/zapret2-luci/fastfail.ws109 /etc/zapret2-luci/fastfail.wsoff /tmp/zapret2-fastfail.ws /tmp/zapret2-fastfail.wsab
@@ -2512,10 +2540,14 @@ check "window scaling: not used with flow offloading in the firewall (the router
 uci set firewall.@defaults[0].flow_offloading=0; uci commit firewall
 echo 'on 1 1 1 1 9 1 9 1' > /etc/zapret2-luci/fastfail.ws109; echo x > /tmp/zapret2-fastfail.wsab
 rm -f $FFCT; $DG fastfail wintest > /tmp/ff.log 2>&1
-check "fastfail small window: test it again - both verdicts forgotten, the status says it is being tested" "[ ! -f $FFW ] && [ ! -f /tmp/zapret2-fastfail.win ] && [ ! -f /etc/zapret2-luci/fastfail.ws109 ] && [ ! -f /tmp/zapret2-fastfail.wsab ] && $DG fastfail status | grep -qx 'win|test|0|0|0|0' && ! $DG fastfail status | grep -q '^ws|' && ! $DG fastfail scale off >/dev/null 2>&1"
+check "fastfail small window: test it again - scaling verdict and samples preserved" "[ ! -f $FFW ] && [ ! -f /tmp/zapret2-fastfail.win ] && [ -s /etc/zapret2-luci/fastfail.ws109 ] && [ -s /tmp/zapret2-fastfail.wsab ] && $DG fastfail status | grep -qx 'win|test|0|0|0|0' && ! $DG fastfail scale off >/dev/null 2>&1"
+rm -f /etc/zapret2-luci/fastfail.ws109 /tmp/zapret2-fastfail.wsab /tmp/zapret2-fastfail.ws
 echo 'on 9 10 4 10' > $FFW
 $DG fastfail win off > /tmp/ff.log 2>&1; rc=$?; ffc_out > /tmp/ffc.log
-check "small window switched off by hand: the watcher starts without it although the verdict is 'on'; the status says so" "[ $rc = 0 ] && [ ! -f /etc/zapret2-luci/fastfail.winon ] && grep -q 'ff_watch:t=1500\$' /tmp/ffc.log && ! grep -q 'win=' /tmp/ffc.log && $DG fastfail status | grep -qx 'winsw|off'"
+check "small window switched off by hand: the watcher starts without it although the verdict is 'on'; the status says so" "[ $rc = 0 ] && [ ! -f /etc/zapret2-luci/fastfail.winon ] && grep -q 'ff_watch:t=1500:.*:scaleonly=1:ws=' /tmp/ffc.log && ! grep -q ':ab=' /tmp/ffc.log && $DG fastfail status | grep -qx 'winsw|off'"
+check "manual fixer still runs without the small window" "$DG fastfail method wssize_fixer && ffc_out | grep -q ':ws=on --lua-desync=ff_window'"
+check "independent rate monitoring without any window rewrite" "$DG fastfail method off && $DG fastfail rate on && ffc_out > /tmp/rate-on.log && grep -q ':rate=on:ratenets=' /tmp/rate-on.log && grep -q 'packets gt 6' /tmp/rate-on.log && ! grep -q ':win=' /tmp/rate-on.log"
+check "rate off stops extra queueing, invalid mode rejected" "$DG fastfail rate off && ! ffc_out | grep -q 'packets gt 6' && ! $DG fastfail rate wrong && $DG fastfail rate auto && $DG fastfail method auto"
 $DG fastfail win on > /tmp/ff.log 2>&1; rc=$?; ffc_out > /tmp/ffc.log
 check "small window switched on again: its verdict 'on' in force again; a value nobody knows refused" "[ $rc = 0 ] && [ -f /etc/zapret2-luci/fastfail.winon ] && grep -q 'ff_watch:t=1500:win=2:wv=on:winnets=74.125.104.0/24:ws=1:wsn=10 --lua-desync=ff_window:wsize=2:scale=6\$' /tmp/ffc.log && $DG fastfail status | grep -qx 'winsw|on' && ! $DG fastfail win maybe >/dev/null 2>&1"
 rm -f $FFW /etc/zapret2-luci/fastfail.winon
@@ -2593,6 +2625,27 @@ check "cache by name: the cache switch refuses and counts every cache by its mar
 grep -E 'scopen|@gact' /tmp/gvc.nft | sed 's/^[[:space:]]*/    /' | cut -c1-170
 check "stuck player: where the cache is refused the table notes Google's video data per device and opens the cache to a device that still knocks 15 s after its first refusal with no such data (first refusal noted, later one accepted and counted, kept open while it uses the cache)" "grep -q 'set scopen' /tmp/gvc.nft && grep -q 'ct direction reply meta length > 1000 ct mark & 0x00200000 != 0x00000000 update @gact { ip daddr }' /tmp/gvc.nft && grep -qE '(tcp flags & \\(syn \\| ack\\) == syn|tcp flags syn / syn,ack) ip saddr != @scb add @sca \\{ ip saddr \\} add @scb \\{ ip saddr \\}' /tmp/gvc.nft && grep -qE 'ip saddr @scb ip saddr != @sca ip saddr != @gact add @scopen \\{ ip saddr \\} counter packets 0 bytes 0 accept comment \"\\*\\|op\"' /tmp/gvc.nft && grep -q 'ip saddr @scopen ip daddr @cache update @scopen { ip saddr }' /tmp/gvc.nft && grep -q 'ip saddr @scopen ip daddr @cache counter packets 0 bytes 0 accept' /tmp/gvc.nft && gvx skipcache status | grep -qx 'open|on|0|0|0'"
 check "stuck player: the opening rule stands before the refusal" "awk '/add @scopen/ { a = NR } /reject with tcp reset comment \"\\*\\|rt\"/ && !b { b = NR } END { exit !(a && b && a < b) }' /tmp/gvc.nft"
+check "manual cache refusal ignores rate hints" "! grep -q '@scslow' /tmp/gvc.nft"
+printf '%s\n' '*|auto|on|1||' 'aa:bb:cc:dd:ee:01|on|on|1||' 'aa:bb:cc:dd:ee:02|auto|on|1||' > /etc/zapret2-luci/skipcache.modes
+gvx skipcache apply >/dev/null 2>&1
+nft list chain inet zapret2_luci_skipcache luci_screfuse > /tmp/slow.nft
+check "automatic cache retry is scoped to new client connections after explicit device policy" "awk '/ct state established return/ {a=NR} /ee:01.*reject/ {b=NR} /ee:01.*@scslow/ {bad=1} /ee:02.*@scslow/ && !c {c=NR} /ee:02.*reject/ && !d {d=NR} END {exit !(!bad && a && a<b && b<c && c<d)}' /tmp/slow.nft"
+(
+	sed -n '/^sc_rates()$/,/^}/p; /^sc_rate_tick()$/,/^}/p' "$DG" > /tmp/slow.sh
+	. /tmp/slow.sh
+	pd_now() { echo 1200; }
+	c6_active() { return 1; }
+	zap_log() { :; }
+	FF_CD=/tmp/slow.sh SC_T=zapret2_luci_skipcache SC_HIDDEN=/tmp/slow.hidden SC_NOOPEN=/tmp/slow.disabled
+	ff_rate_mode() { echo on; }
+	printf '%s\n' '1190 192.168.77.6 74.125.104.231 375000' '900 192.168.77.5 74.125.104.231 375000' '1190 999.1.1.1 74.125.104.231 375000' > /tmp/zapret2-fastfail.rate
+	[ "$(sc_rates | wc -l)" = 1 ] || exit 1
+	sc_rate_tick
+	nft list set inet "$SC_T" scslow | grep -q '192.168.77.6'
+) && ok "slow video: timed entry only for the affected device" || bad "slow video timed cache retry"
+rm -f /tmp/zapret2-fastfail.rate /tmp/slow.nft /tmp/slow.sh
+printf '%s\n' '*|on|on|1||' > /etc/zapret2-luci/skipcache.modes
+gvx skipcache apply >/dev/null 2>&1
 nft add element inet zapret2_luci_skipcache scopen '{ 192.168.77.7 }'; gvx skipcache apply > /dev/null 2>&1
 SO1=$(nft list set inet zapret2_luci_skipcache scopen 2>/dev/null | tr -s ' 	
 ' ' ')
@@ -2891,6 +2944,7 @@ $DG skipcache hide on > /dev/null 2>&1
 $DG fastfail item win off > /tmp/ff.log 2>&1; rc=$?
 FI1=$($DG fastfail status | grep '^self|'); DIAG_TEST_HOUR=04 $DG tick > /dev/null 2>&1; rm -f /tmp/zapret2.d/ff.night
 check "speed-up: in Automatic one function is put by hand (small window off) - it stays so over the minute step, the status names it, the others stay automatic" "[ $rc = 0 ] && grep -qx win /etc/zapret2-luci/fastfail.hand && [ ! -f /etc/zapret2-luci/fastfail.winon ] && [ -f /etc/zapret2-luci/fastfail.synon ] && echo '$FI1' | grep -q '^self|on|.*|win\$'"
+check "ending cut handshakes off leaves SYN handling and scaling in place" "$DG fastfail item watcher off && ffc_out > /tmp/independent.log && grep -q ':syn=.*:cut=off' /tmp/independent.log && grep -q ':scaleonly=1:ws=' /tmp/independent.log && $DG fastfail item watcher auto"
 $DG fastfail item hide auto > /tmp/ff.log 2>&1; rc=$?
 check "speed-up: hiding the names of the cache is one of the automatic functions - given back to the router it is automatic" "[ $rc = 0 ] && grep -qx auto /etc/zapret2-luci/skipcache.hide && grep -qx win /etc/zapret2-luci/fastfail.hand"
 $DG fastfail item win auto > /tmp/ff.log 2>&1; rc=$?
@@ -3237,6 +3291,18 @@ echo "================ [t+$(( $(date +%s) - T0 ))s] 28. the plugin updates itsel
 		! grep -qx update "$SU_WORK/calls" || exit 1
 	done
 ) && ok "refresh lists once before upgrade, tolerate unavailable feeds and skip refresh on downgrade" || bad "package list refresh"
+(
+	sed -n '/^check_health()$/,/^}/p' "$SU" > /tmp/health-test.sh
+	. /tmp/health-test.sh
+	baseline="route dnsmasq dns"
+	say() { :; }
+	sleep() { :; }
+	check_link() { [ "$1" != dns ] && return 0; attempts=$((attempts+1)); [ "$attempts" -ge "$ready" ]; }
+	attempts=0; ready=3
+	check_health && [ "$attempts" = 3 ] || exit 1
+	attempts=0; ready=6
+	! check_health && [ "$attempts" = 4 ]
+) && ok "post-update DNS recovery and persistent loss" || bad "post-update health checks"
 SUC=$(su_inst); SUN=${SUC%-r*}-r$(( ${SUC##*-r} + 1 ))
 check "selfupdate: manual by default after install" "! grep -q zapret2-luci-selfupdate /etc/crontabs/root && $SU status | grep -q '^auto|off|'"
 rm -f /etc/zapret2-luci/selfupdate.*; rm -rf /tmp/zapret2.d/su
@@ -3265,6 +3331,7 @@ check "selfupdate: a release signed with the second key of the package is accept
 check "selfupdate: the address of the releases cannot be given through the environment; its files live in a directory only root can enter, a link in its place is replaced" "! grep -q '^check|[0-9]*|$SUN|' /tmp/su6e.log && [ '$SUMODE' = 'drwx------' ] && [ '$SUL' = 'drwx------' ] && [ ! -e /etc/log ]"
 check "selfupdate: a file that does not match the checksum of the release is not installed, a release without the package file neither, nothing while a selection runs; nothing left in /tmp" "[ $rc6 = 34 ] && grep -q 'does not match the signed checksum' /tmp/su6.log && [ $rc7 = 31 ] && [ $rc8 = 11 ] && [ \"\$(su_inst)\" = $SUC ] && [ ! -e /tmp/zapret2.d/su/work ] && [ ! -e /tmp/zapret2.d/su/run ] && [ ! -e /tmp/zapret2.d/su/pid ]"
 SUBRK=v$SUN; su_as ok auto; rc9=$?; SUBRK=
+check "selfupdate: previous signed packages are cached before installation" "grep -q 'Verified local recovery packages for $SUC' /tmp/zapret2.d/su/log"
 tail -n 5 /tmp/zapret2.d/su/log | cut -c1-170 | sed 's/^/    /'
 SK=$(su_line skip); SI=$(su_inst); su_as ok auto; rc10=$?
 check "selfupdate: a release that fails its check after the install is taken back - the previous version is installed again and that release is not installed by itself any more" "[ $rc9 = 21 ] && [ '$SI' = $SUC ] && [ '$SK' = 'skip|$SUN' ] && [ $rc10 = 0 ] && $SU status | grep -qE '^last\|0\|[0-9]+\|$SUC\|$SUN\|skip\$' && [ \"\$(su_inst)\" = $SUC ] && [ -x $LUCI/autotune.sh ]"
@@ -3485,6 +3552,18 @@ check "telegram: upgrade preserves open media socket, relay, DNS set and Worker 
 echo changed > /tmp/zapret2.d/tg.sha256
 TXAFTER=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 8281 20 8192 upgrade 2>&1)
 check "telegram: changed code waits for open media socket, relay, DNS set and Worker route" "[ '$TXAFTER' = 'raw:127.0.0.1:18488: same' ] && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" = '$TG_BEFORE' ] && [ -f /tmp/zapret2.d/tg.upgrade ] && nft list set inet zapret2_luci_tg wks4 | grep -q 192.0.2.77 && ip rule list | grep -q 'lookup 251'"
+(
+	sed -n '/^tg_remaining()$/,/^}/p' "$TGS" > /tmp/grace.sh
+	. /tmp/grace.sh
+	TG_PENDING=/tmp/tg-grace-start
+	TG_GRACE=600
+	tg_now() { echo 1200; }
+	echo 1100 > "$TG_PENDING"
+	[ "$(tg_remaining)" = 500 ] || exit 1
+	echo 599 > "$TG_PENDING"
+	[ "$(tg_remaining)" -le 0 ]
+) && ok "telegram: bounded restart even if busy" || bad "telegram upgrade deadline"
+check "telegram: runtime reports build and bounded upgrade grace" "$TGS status | grep -qE '^runtime[|][0-9]+[|][1-6][0-9][0-9]$'"
 $TGS tick >/dev/null 2>&1
 check "telegram: once idle the new code starts without losing DNS entries or routing" "[ ! -e /tmp/zapret2.d/tg.upgrade ] && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" != '$TG_BEFORE' ] && sha256sum -c /tmp/zapret2.d/tg.sha256 && nft list set inet zapret2_luci_tg wks4 | grep -q 192.0.2.77 && ip rule list | grep -q 'lookup 251'"
 check "telegram: with a Worker the data center of an address is still found through the public domains (only there a wrong data center says 'no such key')" "[ '$TW3' = 'dc4: same' ] && grep -qE '^tr\|[1-9]' /tmp/tg-st3.log"

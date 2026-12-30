@@ -15,9 +15,21 @@ if command -v apk >/dev/null; then
 else
 	pm=opkg
 fi
+# Serialize Lite and Full hooks. A dead owner must not block a later install.
+lock=/tmp/zapret2.d/dnsmasq-install
+if ! mkdir "$lock" 2>/dev/null; then
+	owner=$(cat "$lock/pid" 2>/dev/null)
+	case "$owner" in ''|*[!0-9]*) exit 0 ;; esac
+	kill -0 "$owner" 2>/dev/null && exit 0
+	rm -f "$lock/pid"
+	rmdir "$lock" && mkdir "$lock" || exit 0
+fi
+echo $$ > "$lock/pid"
+unlock() { rm -f "$lock/pid"; rmdir "$lock"; }
+trap unlock EXIT
 work=$(mktemp -d /tmp/z2-dns.XXXXXX) || exit 1
 cd "$work" || exit 1
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "$work"; unlock' EXIT
 
 prepare() {
 	if [ "$pm" = apk ]; then
@@ -33,21 +45,45 @@ prepare() {
 	fi
 }
 
+dns_ready() {
+	/etc/init.d/dnsmasq running || return 1
+	[ "$probe" = 0 ] || nslookup -type=A -timeout=3 localhost 127.0.0.1 >/dev/null 2>&1
+}
+
 restore_config() {
+	local changed=0
 	for path in /etc/config/dhcp /etc/dnsmasq.conf; do
 		[ -f "${path##*/}.save" ] || continue
-		cmp -s "${path##*/}.save" "$path" || cp -p "${path##*/}.save" "$path" || return 1
+		cmp -s "${path##*/}.save" "$path" && continue
+		changed=1
+		cp -p "${path##*/}.save" "$path" || return 1
 	done
 	if [ "$enabled" = 0 ]; then /etc/init.d/dnsmasq disable; else /etc/init.d/dnsmasq enable; fi
 	if [ "$running" = 0 ]; then /etc/init.d/dnsmasq stop; return 0; fi
+	# Package hooks may already have started the replacement.
+	if [ "$changed" = 0 ]; then
+		for delay in 1 1; do dns_ready && return 0; sleep "$delay"; done
+	fi
 	/etc/init.d/dnsmasq restart || return 1
-	sleep 2
-	/etc/init.d/dnsmasq running
+	for delay in 1 1 2 2; do sleep "$delay"; dns_ready && return 0; done
+	return 1
 }
 
 install_full() {
 	if [ "$pm" = apk ]; then
-		apk --wait 120 --cache-dir "$work" --cache-packages --cache-predownload add dnsmasq-full
+		# Retry interrupted predownloads only while the original resolver is intact.
+		for delay in 5 15 0; do
+			apk --wait 120 --cache-dir "$work" --cache-packages --cache-predownload add dnsmasq-full >apk-install.log 2>&1
+			rc=$?
+			cat apk-install.log
+			[ "$rc" -ne 0 ] || return 0
+			[ "$delay" -ne 0 ] &&
+				grep -Eq 'Connection aborted|Connection timed out|wget: exited with error 4' apk-install.log &&
+				grep -qx dnsmasq /etc/apk/world &&
+				! has_sets || return 1
+			echo "Retrying dnsmasq-full download in $delay seconds"
+			sleep "$delay"
+		done
 	else
 		opkg remove dnsmasq || return 1
 		opkg --cache "$work" install dnsmasq-full
@@ -72,6 +108,8 @@ for delay in 5 15 0; do
 	sleep "$delay"
 	has_sets && exit 0
 done
+probe=0
+nslookup -type=A -timeout=3 localhost 127.0.0.1 >/dev/null 2>&1 && probe=1
 enabled=0
 running=0
 /etc/init.d/dnsmasq enabled && enabled=1
@@ -89,5 +127,5 @@ else
 	opkg remove dnsmasq-full
 	opkg install ./dnsmasq_*.ipk
 fi
-restore_config || { trap - EXIT; echo "Recovery files in $work"; }
+restore_config || { trap unlock EXIT; echo "Recovery files in $work"; }
 exit 1

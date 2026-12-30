@@ -19,7 +19,7 @@ String.prototype.format = function(...a) { let i = 0; return this.replace(/%[sd%
 let sent = null, loadOut = '';
 const fs = { exec: async (c, a) => {
     if (a[0] === 'load') return { code: 0, stdout: loadOut };
-    if (a[1] === 'method' || a[1] === 'mode' || a[1] === 'master' || a[1] === 'wintest' || a[1] === 'win' || a[1] === 'syn' || a[1] === 'self' || a[1] === 'item' ||(a[0] === 'skipcache' && a[1] === 'open') || ((a[0] === 'pin' || a[0] === 'ytauto' || a[0] === 'gvn') && a[1] !== 'status')) sent = a;
+    if (a[1] === 'rate' || a[1] === 'method' || a[1] === 'mode' || a[1] === 'master' || a[1] === 'wintest' || a[1] === 'win' || a[1] === 'syn' || a[1] === 'self' || a[1] === 'item' ||(a[0] === 'skipcache' && a[1] === 'open') || ((a[0] === 'pin' || a[0] === 'ytauto' || a[0] === 'gvn') && a[1] !== 'status')) sent = a;
     return { code: 0, stdout: '' };
 } };
 const ui = { createHandlerFn: (c, f) => f, showModal: () => {}, hideModal: () => {}, addNotification: () => {} };
@@ -40,6 +40,15 @@ const btn = (n, label) => all(n, x => x.tag === 'button' && text(x) === label)[0
         response: { status, content: { size: bytes.length, encoding: 'base64', text: Buffer.from(bytes).toString('base64') } }
     });
     const report = (...entries) => y.playbackReport({ log: { entries } });
+    const slow = { ...entry(206, [1,2]), timings:{ receive:6100 } };
+    if (!report(slow).includes('Slow responses') || report(slow).includes('private')) fail('slow video');
+    slow.timings.receive = 20;
+    if (report(slow).includes('Slow responses')) fail('fast video');
+    if (y.flowSnapshot('tcp 10.1.1.2 4567 10.2.2.3 500 65536').size !== 1 || y.flowSnapshot('').size) fail('flow accounting');
+    const long = [[22723000,59890], [24500000,66000], [18550000,48710]].map(([size, receive]) => ({
+        ...entry(200, []), response:{status:200, bodySize:size, content:{size}}, timings:{receive}
+    }));
+    if (!report(...long).includes('Median 3.04 Mbps · Range 2.97–3.05 Mbps')) fail('1440p sustained throughput');
     const reject = entry(200, [47, 2, 8, 0, 58, 4, 8, 3, 16, 10]);
     if (!report(reject).includes('rejected the player') || report(reject).includes('private')) fail('stream rejection or privacy');
     for (const bytes of [[58, 2, 8, 2], [58, 4, 8, 3], [47, 4, 58, 2, 8, 3], [58, 192]]) {
@@ -62,8 +71,8 @@ const btn = (n, label) => all(n, x => x.tag === 'button' && text(x) === label)[0
     const R = t => y.ytBox.children.find(n => n.attrs && n.attrs['class'] === 'cbi-value' && flat(n).trim().indexOf(t) === 0) || fail('no row "' + t + '"');
     y.showYT(SC, FF);
     let rows = y.ytBox.children.filter(n => n.attrs['class'] === 'cbi-value');
-    if (rows.length !== 6) fail('switch lines: ' + rows.length);
-    const TITLES = [ 'Provider\'s cache', 'Quick end of cut handshakes', 'Small window', 'YouTube TCP window', 'Quick end of a silent connection', 'YouTube check after a restart' ];
+    if (rows.length !== 7) fail('switch lines: ' + rows.length);
+    const TITLES = [ 'Provider\'s cache', 'Quick end of cut handshakes', 'Small window', 'YouTube TCP window', 'Retry at a sustained low rate', 'Quick end of a silent connection', 'YouTube check after a restart' ];
     TITLES.forEach((t, i) => { if (flat(rows[i]).trim().indexOf(t) !== 0) fail('row ' + i + ' is not "' + t + '": ' + flat(rows[i])); });
     let l0 = flat(rows[0]), l1 = flat(rows[1]);
     if (!/Automatic\. Without the cache: tv\. With the cache: phone\./.test(l0)) fail('cache line: ' + l0);
@@ -107,7 +116,7 @@ const btn = (n, label) => all(n, x => x.tag === 'button' && text(x) === label)[0
     sent = null; await btn(R('Small window'), 'Off').onclick();
     if (!sent || sent.join(' ') !== 'fastfail item win off') fail('small window off sent: ' + (sent || []).join(' '));
     y.showYT(SC, FF + '\nwin|on|9|10|4|10\nwinsw|off');
-    if (!/Off: the watcher runs without it/.test(flat(R('Small window'))) || btn(R('Small window'), 'Test the small window again')) fail('win switched off line: ' + flat(R('Small window')));
+    if (!/Off\./.test(flat(R('Small window'))) || btn(R('Small window'), 'Test the small window again')) fail('win switched off line: ' + flat(R('Small window')));
     sent = null; await btn(R('Small window'), 'On').onclick();
     if (!sent || sent.join(' ') !== 'fastfail item win on') fail('small window on sent: ' + (sent || []).join(' '));
     y.showYT(SC, FF + '\nwin|on|9|10|4|10\nwinsw|on\nws|on|9|10|8|10|2100|10|900|10\nwssw|on');
@@ -122,8 +131,11 @@ const btn = (n, label) => all(n, x => x.tag === 'button' && text(x) === label)[0
     }
     y.showYT(SC, FF + '\nmethod|off\nwin|on|9|10|4|10\nwinsw|on\nws|on|9|10|8|10|2100|10|900|10');
     if (/Selected|Measured connections/.test(flat(R('YouTube TCP window'))) ||
-        !flat(R('Small window')).includes('YouTube TCP window · Off') ||
-        btn(R('Small window'), 'Test the small window again')) fail('off still shows window test');
+        !btn(R('Small window'), 'Test the small window again')) fail('TCP switch disabled independent small window');
+    y.showYT(SC, FF + '\ncut|off\nmethod|wssize_fixer\nwinsw|off\nrate|auto');
+    if (!/Off\./.test(flat(R('Quick end of cut handshakes'))) || !/wssize_fixer/.test(flat(R('YouTube TCP window')))) fail('independent TCP controls');
+    sent = null; await btn(R('Retry at a sustained low rate'), 'On').onclick();
+    if (!sent || sent.join(' ') !== 'fastfail rate on') fail('rate mode');
     y.showYT(SC, FF + '\nwin|on|9|10|4|10\nwinsw|on\nwssw|offload');
     if (!/Window scaling: not used, flow offloading is on/.test(flat(R('YouTube TCP window')))) fail('offloading');
     y.showYT(SC, FF);
@@ -137,10 +149,10 @@ const btn = (n, label) => all(n, x => x.tag === 'button' && text(x) === label)[0
     y.showYT(SC, FF + '\nsynsw|on\nsyn|20|0|1');
     if (!/It switched itself off until zapret2 restarts: 20 silent connections refused and no device got data after one\./.test(flat(R('Quick end of a silent connection')))) fail('syn self-off line: ' + flat(R('Quick end of a silent connection')));
     y.showYT(SC, 'ff|off\nnets|74.125.104.0/24\ndefault|off\nsynsw|on');
-    if (!/On, but the watcher is off: it works with the watcher\./.test(flat(R('Quick end of a silent connection')))) fail('syn without the watcher: ' + flat(R('Quick end of a silent connection')));
+    if (!/Waiting for the packet handler\./.test(flat(R('Quick end of a silent connection')))) fail('syn without the watcher: ' + flat(R('Quick end of a silent connection')));
     y.showYT(SC + '\nopen|on|1|3', FF);
     rows = y.ytBox.children.filter(n => n.attrs['class'] === 'cbi-value');
-    if (rows.length !== 7) fail('switch lines with the stuck player row: ' + rows.length);
+    if (rows.length !== 8) fail('switch lines with the stuck player row: ' + rows.length);
     if (!/^Cache for a stuck player .*On\. The cache is open now for 1 devices; opened 3 times so far\./.test(flat(rows[1]).trim())) fail('stuck player line: ' + flat(rows[1]));
     if (!/^Provider's cache/.test(flat(rows[0]).trim()) || !/^Quick end of cut handshakes/.test(flat(rows[2]).trim())) fail('the rows around the stuck player: ' + flat(rows[0]) + ' / ' + flat(rows[2]));
     sent = null; await btn(rows[1], 'Off').onclick();
@@ -150,8 +162,8 @@ const btn = (n, label) => all(n, x => x.tag === 'button' && text(x) === label)[0
     if (y.ytBox.children.some(n => /^YouTube speed-up/.test(flat(n).trim()))) fail('a group row for the speed-up');
     y.showYT(SC + '\nopen|on|1|3', FF + '\nself|on');
     rows = y.ytBox.children.filter(n => n.attrs['class'] === 'cbi-value');
-    if (rows.length !== 7) fail('rows in the automatic mode: ' + rows.map(flat).join(' / '));
-    for (const t of [ 'Cache for a stuck player', 'Quick end of cut handshakes', 'Small window', 'YouTube TCP window', 'Quick end of a silent connection' ])
+    if (rows.length !== 8) fail('rows in the automatic mode: ' + rows.map(flat).join(' / '));
+    for (const t of [ 'Cache for a stuck player', 'Quick end of cut handshakes', 'Small window', 'YouTube TCP window', 'Retry at a sustained low rate', 'Quick end of a silent connection' ])
         if (!/positive/.test(btn(R(t), 'Auto').attrs['class']) || /positive/.test(btn(R(t), t == 'YouTube TCP window' ? 'wssize' : 'On').attrs['class'])) fail('automatic is not marked: ' + t);
     if (y.ytBox.children.some(n => n.tag === 'details' && /What the router decided/.test(flat(n.children[0])))) fail('a fold over the functions');
     sent = null; await btn(R('Quick end of a silent connection'), 'On').onclick();

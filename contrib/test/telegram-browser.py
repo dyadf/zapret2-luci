@@ -24,7 +24,7 @@ with sync_playwright() as pw:
           };
           String.prototype.format = function(...args) { return this.replace(/%[sd]/g,()=>args.shift()); };
           const calls = window.calls = [];
-          const status = ['state|on','sock|ok','relay|running','nft|ok','worker|alpha.test|ok',
+          const status = ['state|on','sock|ok','relay|running','runtime|229|240','nft|ok','worker|alpha.test|ok',
             'worker|beta.test|down','quality|alpha.test|10|9|80|155|1000000|123|456|70|60|1|1',
             'health|alpha.test|86|204800|2|8|7|1|1','wkcl|alpha.test|client|6','device|192.0.2.42|2|9|1|3|800|65536|1|1','race|3|1',
             'deverr|192.0.2.42|error-c|5|1700000000|104|8192|private.test',
@@ -48,6 +48,8 @@ with sync_playwright() as pw:
           document.body.append(view.render({tg:status}));
         }""",src)
         assert page.evaluate("calls.length") == 0
+        assert 'Running build r229' in page.locator('body').text_content()
+        assert '240 s' in page.locator('body').text_content()
         assert 'Media score 86/100' in page.locator('body').text_content()
         assert 'Ping replies 7/8' in page.locator('body').text_content()
         page.get_by_text('App connections by device',exact=True).click()
@@ -65,6 +67,7 @@ with sync_playwright() as pw:
         assert not page.evaluate("calls.some(a=>a[0]=='errors')")
         page.get_by_text('Telegram error log',exact=True).click()
         page.get_by_text('Last data arrived 21 ms before the error',exact=True).wait_for()
+        assert 'data still queued' in page.locator('body').text_content()
         assert page.get_by_text('No data received',exact=True).is_visible()
         page.get_by_label('Filter by device').select_option('192.0.2.42')
         assert not page.get_by_text('No data received',exact=True).count()

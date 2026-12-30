@@ -11,7 +11,42 @@ tar xOf bundle/root/usr/share/zapret2-luci/bundle/*tar.gz zapret2-v1.0.9/binarie
 chmod 755 "$tmp/nfqws2"
 cat "$src/fastfail.lua" > "$tmp/window.lua"
 cat >> "$tmp/window.lua" <<'LUA'
-writefile = function() end
+local reported
+writefile = function(path, data) if path == "/tmp/zapret2-fastfail.rate" then reported=data end end
+local function stream(rate, gap)
+	reported=nil
+	local r={client="192.0.2.4",server="198.51.100.5",start=0,last=0,bytes=0,samples=0,ack=4294900000}
+	for t=1,32 do
+		if not gap or t%8>2 then ff_rate(r,(r.ack+rate)%4294967296,t) end
+		if t<32 then assert(not reported) end
+	end
+	return reported
+end
+assert(not stream(375000,true))
+assert(not stream(2000000,false))
+assert(not stream(10000,false))
+assert(stream(375000,false)=="32 192.0.2.4 198.51.100.5 375000\n")
+print("PASS plateau: 3 Mbps, wrap, gaps, idle traffic and fast transfers")
+
+-- Exercise the observer without the stock window functions or any live packets.
+TH_SYN, TH_ACK = 2, 16
+bitand = function(v, mask) return math.floor(v / mask) % 2 * mask end
+ntop = function(ip) return ip end
+dis_ipsrc = function(d) return d.src end
+dis_ipdst = function(d) return d.dst end
+local function observed(mode, method, server)
+	local state = { ff_method=method }
+	local d = { src="192.0.2.4", dst=server, tcp={ th_flags=TH_SYN } }
+	local args = { rate=mode, ratenets=mode == "on" and "198.51.100.0/24" or nil }
+	ff_watch(nil, { outgoing=true, dis=d, arg=args, track={ lua_state=state } })
+	return state.ff_rate
+end
+assert(observed("on",nil,"198.51.100.5"))
+assert(not observed("on",nil,"203.0.113.1"))
+assert(not observed("off","wssize_fixer","198.51.100.5"))
+assert(observed(nil,"wssize_fixer","198.51.100.5"))
+assert(not observed(nil,"wssize","198.51.100.5"))
+
 timer_set = function(k, cb, ms, once, arg)
 	assert(ms == 22000 and cb == "ff_wsbytes" and arg.late)
 end

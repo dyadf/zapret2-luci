@@ -1790,6 +1790,9 @@ gvn_cleanup()
 	return 0
 }
 
+FF_CUTOFF=/etc/zapret2-luci/fastfail.cutoff
+FF_RATE=/etc/zapret2-luci/fastfail.ratemode
+ff_rate_mode() { if [ -f "$FF_RATE" ]; then cat "$FF_RATE"; else echo auto; fi; }
 FF_STAT=/tmp/zapret2-fastfail.stat
 FF_SRC=/usr/share/zapret2-luci
 FF_LUA=/etc/zapret2-luci/lua/fastfail.lua
@@ -2072,6 +2075,7 @@ ff_win_keep()
 ff_self_take()
 {
 	local d=
+	ff_hand watcher || [ ! -f "$FF_CUTOFF" ] || { rm -f "$FF_CUTOFF"; d=1; }
 	ff_hand win || [ -f $FF_WINON ] || { : > $FF_WINON; d=1; }
 	ff_hand syn || [ -f $FF_SYNON ] || { : > $FF_SYNON; rm -f $FF_SYNST; d=1; }
 	if ! ff_hand open && [ -f $SC_NOOPEN ]; then rm -f $SC_NOOPEN $SC_OPENV $SC_OPENW; sc_apply >/dev/null 2>&1; fi
@@ -2102,10 +2106,9 @@ ff_self_step()
 		zap_log "YouTube speed-up (automatic): zapret2 restarted at night to apply what was decided"
 		return 0
 	fi
-	ff_hand win && return 0
 	# Refresh a saved comparison only in the automatic maintenance window.
 	if [ "$(ff_method)" = auto ] && [ -f "$FF_CD" ] && [ -s "$FF_WS" ] &&
-		[ "$(cut -d' ' -f1 "$FF_WIN" 2>/dev/null)" = on ] && ff_night && ! ff_offload_on; then
+		ff_night && ! ff_offload_on; then
 		at=$(date -r "$FF_WS" +%s 2>/dev/null) || return 0
 		if [ $(( $(pd_now) - at )) -ge "$FF_RETEST" ] && [ -z "$(yt_busy)" ]; then
 			mv "$FF_WS" "$FF_WS.previous" || return 0
@@ -2116,6 +2119,7 @@ ff_self_step()
 			return 0
 		fi
 	fi
+	ff_hand win && return 0
 	[ -s $FF_WIN ] && [ "$( cut -d' ' -f1 $FF_WIN )" = off ] || return 0
 	at=$( date -r $FF_WIN +%s 2>/dev/null ) || return 0
 	[ $(( $( pd_now ) - at )) -ge $FF_RETEST ] 2>/dev/null && ff_night || return 0
@@ -2328,6 +2332,21 @@ do_fastfail()
 		refresh)
 			ff_refresh; return $?
 			;;
+		rate)
+			case "$2" in auto|on|off) ;; *) return 2 ;; esac
+			local old_rate
+			old_rate=$(ff_rate_mode)
+			[ "$old_rate" != "$2" ] || return 0
+			mkdir -p "$(dirname "$FF_RATE")" || return 1
+			if [ "$2" = auto ]; then rm -f "$FF_RATE"
+			else echo "$2" > "$FF_RATE.new" && mv "$FF_RATE.new" "$FF_RATE" || return 1; fi
+			if [ -f "$FF_CD" ] && ! ff_restart; then
+				if [ "$old_rate" = auto ]; then rm -f "$FF_RATE"; else echo "$old_rate" > "$FF_RATE"; fi
+				return 1
+			fi
+			rm -f /tmp/zapret2-fastfail.rate
+			nft flush set inet "$SC_T" scslow 2>/dev/null || :
+			;;
 		method)
 			case "$2" in auto|wssize|wssize_fixer|off) ;; *) return 2 ;; esac
 			[ "$2" = auto ] || [ "$2" = off ] || ff_has_fixer || { echo "ERROR: zapret2 1.0.9+"; return 2; }
@@ -2344,7 +2363,7 @@ do_fastfail()
 			[ "$2" != auto ] || rm -f "$FF_METHOD"
 			;;
 		wintest)
-			rm -f $FF_WIN $FF_WINT $FF_AB $FF_WS $FF_WST $FF_WSAB
+			rm -f $FF_WIN $FF_WINT $FF_AB
 			if [ -f "$FF_CD" ]; then ff_restart || return 1; echo "the small window is tested again (zapret2 restarted)"
 			else echo "the small window is tested again when the watcher runs"; fi
 			;;
@@ -2372,7 +2391,7 @@ do_fastfail()
 				on)
 					rm -f $FF_BYHAND $FF_HAND $FF_TRY $FF_HOLD $FF_WHYC $FF_PEND $FF_NIGHT
 					mkdir -p "$( dirname $FF_SELF )"; pd_now > $FF_SELF
-					if [ -f "$FF_METHOD" ]; then rm -f "$FF_METHOD"; [ ! -f "$FF_CD" ] || : > "$FF_PEND"; fi
+					if [ -f "$FF_METHOD" ] || [ -f "$FF_RATE" ]; then rm -f "$FF_METHOD" "$FF_RATE"; [ ! -f "$FF_CD" ] || : > "$FF_PEND"; fi
 					ff_self_take
 					if [ -f $FF_PEND ]; then rm -f $FF_PEND; ff_restart || return 1; fi
 					if [ -f "$FF_CD" ]; then ff_dev_apply >/dev/null; else ff_auto >/dev/null 2>&1; fi
@@ -2412,7 +2431,10 @@ do_fastfail()
 			case "$2" in
 				open)    do_skipcache open "$3" ;;
 				hide)    do_skipcache hide "$3" ;;
-				watcher) do_fastfail master "$3" ;;
+				watcher)
+					if [ "$3" = off ]; then : > "$FF_CUTOFF"; else rm -f "$FF_CUTOFF"; fi
+					if [ -f "$FF_CD" ]; then ff_restart
+					elif [ "$3" = on ]; then do_fastfail master on; fi ;;
 				*)       do_fastfail "$2" "$3" ;;
 			esac
 			;;
@@ -2491,6 +2513,8 @@ do_fastfail()
 			else echo "win|test|0|0|0|0"; fi
 			echo "method|$(ff_method)"
 			ff_has_fixer || echo "legacy|1"
+			echo "rate|$(ff_rate_mode)"
+			if [ -f "$FF_CUTOFF" ]; then echo "cut|off"; else echo "cut|on"; fi
 			if [ -f $FF_WINON ]; then echo "winsw|on"; else echo "winsw|off"; fi
 			if [ -f $FF_SYNON ]; then echo "synsw|on"; else echo "synsw|off"; fi
 			[ -s $FF_SYNST ] && echo "syn|$( head -n 1 $FF_SYNST | tr " " "|" )"
@@ -2569,6 +2593,40 @@ sc_migrate()
 
 sc_wanted() { [ "$( pd_others $SC_MODES )" != off ] || grep -qE '^[^*][^|]*\|(on|auto)\|' $SC_MODES 2>/dev/null; }
 
+# Only an automatic cache policy may grant a temporary retry. Explicit
+# device rules take precedence, including a manual refusal under Auto.
+sc_rate_rule()
+{
+	[ -n "$gv" ] && [ "$(pd_mode "$SC_MODES" "$1")" = auto ] || return 0
+	echo "		$2 ip saddr @scslow ip daddr @cache tcp dport 443 counter accept"
+	echo "		$2 ip saddr @scslow ct mark and $GV_C != 0 tcp dport 443 counter accept"
+}
+
+sc_rates()
+{
+	[ -s /tmp/zapret2-fastfail.rate ] || return 0
+	awk -v now="$(pd_now)" '
+		function ip(s, a,i) {
+			if(split(s,a,".")!=4) return 0
+			for(i=1;i<=4;i++) if(a[i]!~/^[0-9]+$/ || length(a[i])>3 || a[i]+0>255) return 0
+			return 1
+		}
+		NR<=16 && NF==4 && $1~/^[0-9]+$/ && now>=$1 && now-$1<90 &&
+		ip($2) && ip($3) && $4~/^[0-9]+$/ && $4>=225000 && $4<=500000 {print $1,$2,$3,$4}
+	' /tmp/zapret2-fastfail.rate
+}
+
+sc_rate_tick()
+{
+	local at client server rate
+	[ -s /tmp/zapret2-fastfail.rate ] && [ -f "$FF_CD" ] && [ ! -f "$SC_HIDDEN" ] && [ "$(ff_rate_mode)" != off ] || return 0
+	c6_active && return 0
+	sc_rates | while read -r at client server rate; do
+		nft add element inet "$SC_T" scslow "{ $client timeout 2m }" >/dev/null 2>&1 || continue
+		zap_log "YouTube: sustained $rate B/s from $server for $client. Two-minute cache retry subject to device policy"
+	done
+}
+
 sc_apply()
 {
 	local nets gnets e m r c devs gv n6 m6 k6 so o1 o2 o3 x6 soe sod
@@ -2607,6 +2665,7 @@ sc_apply()
 	r=$( echo "$devs" | while read -r e; do
 		m=$( pd_match "$e" ); [ -n "$m" ] || continue
 		if [ "$( pd_state $SC_MODES "$e" )" = on ]; then
+			sc_rate_rule "$e" "$m"
 			[ -n "$so" ] && echo "		$m ip daddr @cache tcp dport 443 tcp flags & (syn | ack) == syn ip saddr != @scb add @sca { ip saddr } add @scb { ip saddr }"
 			[ -n "$so" ] && echo "		$m ip daddr @cache tcp dport 443 tcp flags & (syn | ack) == syn ip saddr @scb ip saddr != @sca ip saddr != @gact add @scopen { ip saddr } counter accept comment \"$e|op\""
 			echo "		$m ip daddr @cache tcp dport 443 counter reject with tcp reset comment \"$e|rt\""
@@ -2644,6 +2703,8 @@ sc_apply()
 		o3="ip saddr @scopen ip daddr @cache meta l4proto { tcp, udp } th dport 443 ct original packets 10 counter comment \"open|od\"
 		ip saddr @scopen ip daddr @cache counter accept comment \"open|oa\""
 	fi
+	[ -z "$gv" ] || o1="$o1
+		set scslow { type ipv4_addr; flags timeout; timeout 2m; size 64; }"
 	n6=; m6=; k6=
 	x6=$( c6_nets6 )
 	if [ -n "$x6" ]; then
@@ -2834,6 +2895,12 @@ sc_tick()
 		echo "rebuilt: the video servers by name $( [ -n "$g" ] && echo are || echo "are not" ) known"
 		return 0
 	fi
+	if [ -n "$g" ] && [ "$(ff_rate_mode)" != off ]; then
+		if ! nft list set inet "$SC_T" scslow >/dev/null 2>&1; then
+			sc_apply >/dev/null || return 1
+		fi
+		sc_rate_tick
+	fi
 	# Rebuild pre-r227 rules once. A change of cache policy must never
 	# reset existing downloads or interrupt established QUIC sessions.
 	if ! nft list chain inet $SC_T luci_screfuse 2>/dev/null | grep -q 'ct state established return'; then
@@ -2885,6 +2952,94 @@ sc_get()
 	t=$( echo "${out#* }" | awk '{ sub(",", "."); printf "%d", $1 * 1000 }' )
 	case "$code" in 200|206) [ "$t" -gt 0 ] && [ "$t" -le $((SC_WAIT * 1000)) ] && ok=1 ;; esac
 	echo "$ok ${t:-0} ${code:-000}" > "$2"
+}
+
+# Snapshot only known video destinations. Read-only even if accounting is off.
+yt_flows()
+{
+	[ -r /proc/net/nf_conntrack ] || return 0
+	{ nft list set inet "$GVN_T" gvdns4 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+'
+	  awk '{print $2}' "$YT_ISP" "$YT_NODES" 2>/dev/null
+	} > "$WORK/hosts"
+	[ -s "$WORK/hosts" ] || return 0
+	awk 'NR==FNR {known[$1]=1; next}
+	/ ESTABLISHED | udp / {
+		k=0; a=b=-1
+		for(i=1;i<=NF;i++) {
+			if ($i ~ /^src=/) k++
+			split($i,x,"=")
+			if(k==1 && x[1] ~ /^(src|dst|sport|dport)$/) f[x[1]]=x[2]
+			if(x[1]=="bytes") {if(k==1) a=x[2]; else b=x[2]}
+		}
+		if (f["dst"] in known && f["dport"]==443 && a>=0 && b>=65536) {
+			print $3,f["src"],f["sport"],f["dst"],a,b
+			if(++n>=128) exit
+		}
+	}' "$WORK/hosts" /proc/net/nf_conntrack
+}
+
+# Compare the same offset and URL. Only a reused connection with two 206
+# responses can support a size comparison. Keep signed URLs out of results.
+yt_pair()
+{
+	local url="$1" redirect fmt
+	redirect=$(curl -4 -s -A "$IOS_UA" --max-time 5 --max-filesize 1024 -r 0-1023 \
+		-o /dev/null -w '%{redirect_url}' "$url" 2>/dev/null)
+	if [ -n "$redirect" ]; then
+		echo "$redirect" | grep -Eq '^https://rr[0-9]+---sn-[a-z0-9-]+\.googlevideo\.com/videoplayback\?[^[:space:]]+$' ||
+			{ echo unavailable; return 1; }
+		url=$redirect
+	fi
+	fmt='%{http_code} %{num_connects} %{size_download} %{time_total} %{remote_ip}\n'
+	set -- -4 -s -A "$IOS_UA" --max-time 10 --connect-timeout 4 -o /dev/null -w "$fmt"
+	curl "$@" --max-filesize 6000000 -r 0-5999999 "$url" --next \
+		"$@" --max-filesize 15000000 -r 0-14999999 "$url" 2>/dev/null |
+		awk 'NR==1 {ip=$5}
+		{gsub(",",".",$4); seconds=$4+0; if($1!=206 || $5!=ip || seconds<=0 || $3<=0) bad=1
+		 if(NR==1 && $3!=6000000) bad=1
+		 if(NR==2 && ($2!=0 || ($3!=15000000 && seconds<9.9))) bad=1
+		 if(seconds>0) rate[NR]=$3*8/1000000/seconds}
+		END {if(NR!=2 || bad) print "unavailable"; else printf "pair %.2f %.2f\n", rate[1], rate[2]}'
+}
+
+# One minute on the active strategy, video-only ranges, no playback URL in logs.
+yt_load()
+{
+	local profile="$1" rc cap url offset errors=0 last=0 i=0 start elapsed sample code bytes total=0 good=0 bad=0
+	case "$profile" in 1440) cap=7500000 ;; 2160) cap=15625000 ;; pair) ;; *) return 2 ;; esac
+	url=$(sc_api player aqz-KE-bpKQ | jsonfilter -e '@.streamingData.adaptiveFormats[@.itag=137 || @.itag=136 || @.itag=135].url' 2>/dev/null |
+		grep -E '^https://rr[0-9]+---sn-[a-z0-9-]+\.googlevideo\.com/videoplayback\?[^[:space:]]+$' | head -n1)
+	[ -n "$url" ] || { echo unavailable; return 1; }
+	if [ "$profile" = pair ]; then yt_pair "$url"; return $?; fi
+	while [ "$i" -lt 12 ]; do
+		start=$(date +%s)
+		offset=$((i % 3 * cap))
+		sample=$(curl -4 -sL --proto-redir =https --max-redirs 3 -A "$IOS_UA" \
+			--max-time 5 --max-filesize "$cap" -r "$offset-$((offset+cap-1))" \
+			-o /dev/null -w '%{http_code} %{size_download}' "$url" 2>/dev/null)
+		rc=$?
+		set -- $sample
+		code=$1; bytes=$2
+		# A failed redirect target leaves the previous HTTP 302 in curl.
+		# Preserve the transport error and continue the remaining samples.
+		case "$rc" in
+			0) case "$code" in 200|206) ;; *) echo "http $code"; return 1 ;; esac ;;
+			63) echo unavailable; return 1 ;;
+			*)
+				errors=$((errors+1)); last=$rc
+				case "$code" in 200|206) ;; *) bytes=0 ;; esac
+				;;
+		esac
+		case "$bytes" in ''|*[!0-9]*) echo unavailable; return 1 ;; esac
+		if [ "$rc" = 0 ] && [ "$bytes" -lt "$cap" ]; then echo unavailable; return 1; fi
+		total=$((total + bytes))
+		if [ "$bytes" -ge "$cap" ]; then good=$((good+1)); fi
+		if [ "$bytes" -lt 65536 ]; then bad=$((bad+1)); fi
+		i=$((i+1))
+		elapsed=$(($(date +%s)-start))
+		if [ "$elapsed" -ge 0 ] && [ "$elapsed" -lt 5 ]; then sleep $((5-elapsed)); fi
+	done
+	echo "done $profile $total $good $bad $errors $last"
 }
 
 sc_measure()
@@ -3004,6 +3159,7 @@ do_skipcache()
 			sc_hide_status
 			c6_status
 			sc_open_status
+			sc_rates | head -n 1 | awk '{print "plateau|" $2 "|" $3 "|" $4}'
 			if sc_is_on; then echo "sc|on"; else echo "sc|off"; fi
 			[ -s $SC_NETS ] && echo "nets|$( tr '\n' ',' < $SC_NETS | sed 's/,$//' )"
 			[ -s $YT_ISP ] && echo "found|$( awk '{ printf "%s%s", (NR > 1 ? "," : ""), $1 }' $YT_ISP )"
@@ -3368,6 +3524,19 @@ case "$1" in
 esac
 
 case "$1" in
+	ytflows) yt_flows ;;
+	ytload)
+		dir=/tmp/zapret2.d/ytload
+		mkdir -p "$dir"
+		if [ "$2" = status ]; then cat "$dir/state" 2>/dev/null; exit 0; fi
+		case "$2" in 1440|2160|pair) ;; *) exit 2 ;; esac
+		if ! mkdir "$dir/lock" 2>/dev/null; then
+			find "$dir/lock" -mmin +3 | grep -q . || exit 0
+			rmdir "$dir/lock" && mkdir "$dir/lock" || exit 0
+		fi
+		echo running > "$dir/state"
+		( yt_load "$2" > "$dir/new"; mv "$dir/new" "$dir/state"; rmdir "$dir/lock" ) </dev/null >/dev/null 2>&1 &
+		;;
 	health)
 		do_health
 		;;

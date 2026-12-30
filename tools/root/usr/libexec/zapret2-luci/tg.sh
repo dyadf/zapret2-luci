@@ -11,6 +11,8 @@ TG_UC=/usr/share/zapret2-luci/tgws.uc
 TG_PID=/tmp/zapret2.d/tg.pid
 TG_HASH=/tmp/zapret2.d/tg.sha256
 TG_PENDING=/tmp/zapret2.d/tg.upgrade
+TG_BUILD=/tmp/zapret2.d/tg.build
+TG_GRACE=600
 TG_STAT=/tmp/zapret2.d/tg.stat
 TG_EVENTS=$TG_STAT.events
 TG_ARGS=/tmp/zapret2.d/tg.args
@@ -554,7 +556,7 @@ $( [ $ex = 1 ] && printf '\t\tchain luci_tgtp {\n\t\t\ttype filter hook prerouti
 tg_stop()
 {
 	if tg_alive; then tg_sample; kill "$( cat $TG_PID )" 2>/dev/null; fi
-	rm -f $TG_PID $TG_ARGS $TG_STAT $TG_HASH $TG_PENDING
+	rm -f $TG_PID $TG_ARGS $TG_STAT $TG_HASH $TG_PENDING $TG_BUILD
 	[ "$1" = keep ] || rm -f "$TG_POOL"
 }
 
@@ -579,6 +581,21 @@ tg_has_clients()
 	' - /proc/net/tcp
 }
 
+tg_remaining()
+{
+	local start now
+	now=$(tg_now)
+	start=$(cat "$TG_PENDING" 2>/dev/null)
+	case "$start" in ''|*[!0-9]*|0*|???????????*) echo 0; return ;; esac
+	[ "$start" -le "$now" ] || { echo 0; return; }
+	echo $((start + TG_GRACE - now))
+}
+
+tg_pending()
+{
+	[ -s "$TG_PENDING" ] || tg_now > "$TG_PENDING"
+}
+
 tg_start()
 {
 	local args="$TG_LISTEN X18488 Lf=$TG_LEARNED P=$TG_UPORT" d ip
@@ -596,14 +613,16 @@ tg_start()
 	while read -r d ip; do [ -n "$ip" ] && args="$args D=$d@$ip"; done < $TG_UP
 	if tg_alive && [ "$( sed 's/@[0-9.,]*//g' $TG_ARGS 2>/dev/null )" = "$( echo "$args" | sed 's/@[0-9.,]*//g' )" ]; then
 		[ -f "$TG_PENDING" ] || return 0
-		tg_has_clients && return 0
+		tg_pending
+		if tg_has_clients && [ "$(tg_remaining)" -gt 0 ]; then return 0; fi
 	fi
 	tg_stop keep
 	echo "$args" > $TG_ARGS
 	sha256sum "$TG_UC" > "$TG_HASH" || rm -f "$TG_HASH"
 	start-stop-daemon -S -b -m -p $TG_PID -x /usr/bin/ucode -- "$TG_UC" $TG_STAT $args
 	sleep 1
-	tg_alive
+	tg_alive || return 1
+	cat /www/luci-static/resources/view/zapret2/build-tools.txt > "$TG_BUILD" 2>/dev/null || :
 }
 
 tg_site_list() { cat $TG_SITES $TG_AUTO 2>/dev/null | tr 'A-Z' 'a-z' | while read -r d; do tg_valid "$d" && echo "$d"; done | sort -u | head -n 96; }
@@ -695,6 +714,14 @@ tg_status()
 	echo "state|$( [ -f $TG_ON ] && echo on || echo off )"
 	echo "sock|$( tg_sock && echo ok || echo missing )"
 	echo "relay|$( tg_alive && echo running || echo stopped )"
+	if tg_alive; then
+		local remaining=-1
+		if [ -f "$TG_PENDING" ]; then
+			remaining=$(tg_remaining)
+			[ "$remaining" -ge 0 ] || remaining=0
+		fi
+		echo "runtime|$(cat "$TG_BUILD" 2>/dev/null)|$remaining"
+	fi
 	if tg_nft_ok; then
 		echo "nft|ok|$( nft list chain inet $TG_T luci_tgnat 2>/dev/null | sed -n 's/.*counter packets \([0-9]*\).*/\1/p' | head -n 1 )"
 	else
@@ -769,7 +796,7 @@ case "$1" in
 		tg_migrate || exit 1
 		if [ -f "$TG_ON" ] && tg_alive; then
 			if [ ! -s "$TG_HASH" ] || [ "$(sha256sum "$TG_UC")" != "$(cat "$TG_HASH")" ]; then
-				: > "$TG_PENDING"
+				tg_pending
 			else
 				rm -f "$TG_PENDING"
 			fi

@@ -648,7 +648,7 @@ seconds, ignoring transfers below 128 KiB. After at least ten samples per arm th
 fixer wins if it gains at least 25% on average and loses at most 15 percentage points
 of reply rate. The saved verdict in `fastfail.ws109` is separate from the previous
 scaling experiment. `diag.sh fastfail method auto|wssize|wssize_fixer|off` controls the
-override stored in `fastfail.method`. Off suppresses window changes and comparisons while keeping the watcher active. A full Lite setup returns to Auto.
+override stored in `fastfail.method`. Off disables scaling independently of the simple window. A forced scaling method takes priority on the same SYN. With the simple window disabled, scaleonly skips any legacy rewrite when scaling is unavailable. The cut switch gates only the TLS timer. SYN timers remain independent. A full Lite setup returns to Auto.
 
 **YouTube page**: the cache switch and the quick end
 with its small window, per device. The YouTube check that finds their servers stays on Diagnostics.
@@ -1317,6 +1317,52 @@ that received at least 64 KiB. It cannot identify files or operating systems. An
 exports omit LAN addresses. To test the delayed handshake locally, run
 `unshare -nm --propagation private python3 contrib/test/telegram-race.py ROOTFS25`
 as root with the prepared 25.12.5 test root containing the socket module.
+
+In r230, `runtime|build|remaining` reports the build at process start (empty for
+older processes), and -1 when no change is pending. The first changed-code
+upgrade records the time in RAM. The minute tick can restart a busy relay
+after 600 seconds. Normal restarts preserve the last 64 events. The device
+profile holds at most 16 worker records per peer. Five minutes of inactivity
+reset rate, upgrade latency and the moving quality estimate. The backup waits
+750 ms without a history, then 300–1000 ms, with 300 ms after a lost race.
+Client resets do not penalize a worker. Cancellation hints are heuristic.
+
+`diag.sh ytflows` reads up to 128 identified IPv4 video flows with at least
+64 KiB received and existing conntrack byte counters. LuCI compares the same
+tuple twice, five seconds apart. Each flow with outbound traffic
+includes the measured receive rate and transport, even when the receive
+counter stops. The HAR summary reports the median and range of individual
+response rates for transfers of at least 1 MB over at least five seconds.
+Concurrent requests may overlap, so their rates are not added together. It never enables accounting. Offload and idle
+players can skew results. `diag.sh ytload 1440|2160` uses twelve 5-second
+video-only range requests via the active router path. The profile names are
+throughput targets, independent of the source resolution. No codecs are
+decoded. HTTP refusal ends the test. Transport errors count against the
+target, and the last curl code is exposed via `ytload status`.
+
+The optional `diag.sh ytload pair` test uses a video-only format and requests
+the first 6 and 15 decimal MB via the same curl process. It accepts a partial
+second sample at the ten-second deadline. It rejects a new connection, a
+changed address or a non-206 response. Rates include time to first byte.
+This is a range test, not a replay of a browser SABR request.
+
+With fastfail rate auto, only flows already queued for wssize_fixer are observed. On queues ACKs independently on the selected subnets. Off disables observation and clears temporary retries. ACK progress is sampled
+in four consecutive windows of at least eight seconds. A gap of three
+seconds resets the streak. Samples must be 225000–500000 B/s and within
+15% of the moving mean. A report is rate-limited per flow for five minutes.
+The last 16 device hints in /tmp/zapret2-fastfail.rate expire logically
+after 90 seconds. No URL, headers or content are logged. The minute job
+adds an IPv4 client to the two-minute scslow set when the normal cache
+fallback is available. The exception only applies in Auto and precedes
+the cache refusal, after the established-flow return and any explicit
+device override. It never resets connections or alters DNS. Active IPv6
+relay or hidden cache names suppress the temporary exception.
+
+The r230 updater probes previously available DNS resolution, IPv4 default
+route, dnsmasq, rpcd and uhttpd after package verification. It retries after
+2, 4 and 8 seconds, then checks the previous release after recovery.
+The rollback cache covers plugin packages only. The first upgrade *to* r230
+still runs the installed version of the updater.
 
 In r229 each app peer has a bounded set of error counters with the latest occurrence
 per reason. The local row is `deverr|ip|reason|count|unix_time|code|rx_bytes|server`.

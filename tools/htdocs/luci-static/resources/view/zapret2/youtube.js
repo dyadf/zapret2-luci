@@ -74,7 +74,7 @@ return baseclass.extend({
                 this.lastFF = fftxt;
                 if (!/(^|\n)default\|/.test(sctxt || '')) sc.def = 'auto';
                 let ffon = ff.kv.ff == 'on', fst = (ff.kv.stat || '').split('|').map(x => +x || 0);
-                let ffdef = ff.def == 'off' ? 'off' : 'on';
+                let ffdef = ff.kv.cut == 'off' || ff.def == 'off' ? 'off' : 'on';
                 let active = (e) => { let c = sc.cnt[e], d = ff.fdev[e]; return (c && (c[0] + c[1] + c[3]) > 0) || (d && d[2] > 0); };
                 let own = (e, p) => { let d = p.devs.find(x => x.id == e); return d && d.own != '-'; };
                 let ffEx = (e) => ff.devs.some(d => d.id == e && d.own == 'off');
@@ -96,9 +96,9 @@ return baseclass.extend({
                 let ffLine;
                 let wv = (ff.kv.win || '').split('|'), wn = wv.slice(1).map(x => +x || 0), winsw = ff.kv.winsw == 'on' ? 'on' : 'off', winLine;
                 if (winsw == 'off')
-                    winLine = _('Off: the watcher runs without it, every connection at full speed.');
+                    winLine = _('Off.');
                 else if (!ffon)
-                    winLine = _('On: it works while the quick end runs.');
+                    winLine = _('Waiting for the packet handler.');
                 else
                     winLine = (wv[0] == 'on' ? _('On: it helps - answered with it %d of %d, without it %d of %d.')
                         : wv[0] == 'off' ? _('On, but not used: it did not help - answered with it %d of %d, without it %d of %d.')
@@ -106,24 +106,24 @@ return baseclass.extend({
                 const method = ff.kv.method || 'auto';
                 const sv = (ff.kv.ws || '').split('|'), sn = sv.slice(1).map(Number);
                 const manual = method == 'wssize' || method == 'wssize_fixer';
-                if (method == 'off') winLine = _('YouTube TCP window') + ' · ' + _('Off');
+                const rateMode = ff.kv.rate || 'auto';
                 let methodLine = method == 'off' ? _('Off')
                     : ff.kv.legacy ? _('Requires zapret2 1.0.9 or later.')
-                    : !ffon || winsw != 'on' ? _('Waiting for the watcher and small window.')
+                    : !ffon ? _('Waiting for the packet handler.')
                     : ff.kv.wssw == 'offload' ? _('Window scaling: not used, flow offloading is on.')
                     : manual ? method
-                    : wv[0] != 'on' ? _('Waiting for a positive small-window test.')
+                    : winsw == 'on' && wv[0] != 'on' && wv[0] != 'off' ? _('Waiting for a positive small-window test.')
                     : sv[0] == 'on' || sv[0] == 'off'
                         ? _('Selected %s.').format(sv[0] == 'on' ? 'wssize_fixer' : 'wssize') + ' ' +
                             _('First 8 s, KB') + ' · wssize_fixer ' + sn[4] + ' / wssize ' + sn[6]
                         : _('Measured connections') + ' · wssize_fixer ' + (sn[5] || 0) + '/10 · wssize ' + (sn[7] || 0) + '/10';
-                if (!manual && method == 'auto' && sn.length >= 18 && ffon && winsw == 'on' && ff.kv.wssw != 'offload') {
+                if (!manual && method == 'auto' && sn.length >= 18 && ffon && ff.kv.wssw != 'offload') {
                     const sample = i => _('%s KiB (%s) · short %s · quiet %s · gaps %s').format(
                         sn[i + 1] ? sn[i] : '—', sn[i + 1], sn[i + 2], sn[i + 3], sn[i + 4]);
                     methodLine += ' · ' + _('Median over 8–30 s') + ' · wssize_fixer ' + sample(8) + ' / wssize ' + sample(13);
                 }
                 if (manual && !ff.kv.legacy && ffon && winsw == 'on' && ff.kv.wssw != 'offload') winLine = _('Manual selection') + ' · ' + method;
-                if (ffon)
+                if (ffon && ffdef != 'off')
                     ffLine = (fst[6] ? _('Running, but it stopped ending handshakes until zapret2 restarts: %d ended and not one repeat got an answer.').format(fst[2])
                         : _('On, running.') + ' ' + _('Handshakes ended so far: %d of %d.').format(fst[2], fst[0]) + ' ' + _('A repeat got its answer %d times.').format(fst[3]))
                         + (exList.length ? ' ' + _('Excluded: %s.').format(exList.join(', ')) : '');
@@ -152,6 +152,10 @@ return baseclass.extend({
                     : op[0] == 'nogain' ? _('Automatic: off - the cache was opened %d times and no video came from it to such a device. Tested again on %s.').format(+op[2] || 0, new Date((+op[1] + 604800) * 1000).toLocaleDateString())
                     : op[0] == 'noname' ? _('Not used: it needs the video servers by name (dnsmasq with nftset).') : _('On. The cache is open now for %d devices; opened %d times so far.').format(+op[1] || 0, +op[2] || 0) + ' ' + _('Connections of such devices that got video from the cache: %d.').format(+op[3] || 0);
                 if (sc.def != 'off' && v6[0]) scLine += ' ' + v6Line;
+                if (sc.kv.plateau) {
+                    const [client, server, rate] = sc.kv.plateau.split('|');
+                    scLine += ' ' + _('Sustained low rate for %s from %s · %s Mbps for at least 32 s.').format(client, server, (+rate * 8 / 1000000).toFixed(2));
+                }
                 let hdf = (sc.kv.hide || '').split('|'), hd = hdf[0] || '', hdMode = hdf[1] || (hd == 'off' ? 'off' : 'on');
                 let gn = (sc.kv.gain || '').split('|'), gnDate = new Date((+gn[1] + 604800) * 1000).toLocaleDateString();
                 let hdLine = hd == 'off' ? _('Off.')
@@ -182,16 +186,21 @@ return baseclass.extend({
                     pick('watcher', ffdef), blind));
                 tgt.appendChild(row(_('Small window'), _('A part of the quick end: the first packets of a device to these servers announce a receive window of 2 bytes (and no window scaling), so the filter sees too little of the server\'s answer to tell it is TLS. When on, it is tested on the first 40 connections (half with it, half without) and used only when it helped.'),
                     winLine, E('span', { 'style': 'display: inline-flex; gap: .5em; flex-wrap: wrap;' }, [ pick('win', winsw) ].concat(
-                        method == 'auto' && hand.includes('win') && ffon && winsw == 'on' && (wv[0] == 'on' || wv[0] == 'off') ? [ (() => { let b = E('button', { 'class': tools.BTN.action }, _('Test the small window again')); b.onclick = ui.createHandlerFn(this, () => this.winTest()); return b; })() ] : [ ]))));
+                        !manual && hand.includes('win') && ffon && winsw == 'on' && (wv[0] == 'on' || wv[0] == 'off') ? [ (() => { let b = E('button', { 'class': tools.BTN.action }, _('Test the small window again')); b.onclick = ui.createHandlerFn(this, () => this.winTest()); return b; })() ] : [ ]))));
                 const methods = tools.seg(this, method, m => this.setItem('method', m), !ff.kv.legacy,
                     [ 'auto', 'wssize', 'wssize_fixer', 'off' ], { wssize: 'wssize', wssize_fixer: 'wssize_fixer' });
                 methods.style.flexWrap = 'wrap';
                 tgt.appendChild(row(_('YouTube TCP window'),
                     _('Auto compares at least 10 connections per method. With 5 sustained transfers each it also compares the next 22 seconds. Gaps of 3 seconds can include player pauses. Manual mode skips the test.'),
                     methodLine, methods));
+                tgt.appendChild(row(_('Retry at a sustained low rate'),
+                    _('Auto uses ACKs already observed by wssize_fixer. On also observes ACKs without window changes and may increase CPU load. Only automatic device policies can retry the provider cache for two minutes.'),
+                    rateMode == 'off' ? _('Off.') : !ffon ? _('Waiting for the packet handler.')
+                        : rateMode == 'auto' ? _('Automatic.') : _('On.'),
+                    tools.seg(this, rateMode, m => this.setItem('rate', m), true, [ 'auto', 'on', 'off' ])));
                 let sy = (ff.kv.syn || '').split('|').map(x => +x || 0), synsw = ff.kv.synsw == 'on' ? 'on' : 'off';
                 let synLine = synsw == 'off' ? _('Off: a connection that gets no answer waits until the player gives it up (about 5 seconds).')
-                    : !ffon ? _('On, but the watcher is off: it works with the watcher.')
+                    : !ffon ? _('Waiting for the packet handler.')
                     : sy[2] ? _('It switched itself off until zapret2 restarts: %d silent connections refused and no device got data after one.').format(sy[0])
                     : _('On. Silent connections refused: %d; data came to the device within 4 seconds after one: %d times.').format(sy[0], sy[1]);
                 tgt.appendChild(row(_('Quick end of a silent connection'), _('A part of the quick end. Some connections to the video servers filtered by address get no answer at all (it depends on the source port and the server): the player waits about 5 seconds, gives the request up and repeats it on a new connection, which usually answers. When on, the watcher refuses such a connection for the device after 0.35 seconds without an answer (an answer normally comes in 0.05), so the repeat starts in 1-2 seconds. Only these servers; it switches itself off when 20 refusals brought no data after any of them. Switching it restarts zapret2.'),
@@ -259,9 +268,9 @@ return baseclass.extend({
 
             setItem: async function(item, mode)
             {
-                let rs = ((item == 'win' || item == 'syn' || item == 'method') && /^ff\|on$/m.test(this.lastFF || '')) || (item == 'watcher' && mode != 'off');
+                let rs = ((item == 'win' || item == 'syn' || item == 'method' || item == 'rate') && /^ff\|on$/m.test(this.lastFF || '')) || (item == 'watcher');
                 if (rs && !confirm(_('zapret2 may restart now (a few seconds without bypass for everybody). Go on?'))) return;
-                let res = await L.resolveDefault(fs.exec(tools.diagPath, item == 'method' ? [ 'fastfail', item, mode ] : [ 'fastfail', 'item', item, mode ]), null);
+                let res = await L.resolveDefault(fs.exec(tools.diagPath, (item == 'method' || item == 'rate') ? [ 'fastfail', item, mode ] : [ 'fastfail', 'item', item, mode ]), null);
                 if (!res || res.code != 0)
                     ui.addNotification(null, E('p', { }, ((res && (res.stdout || res.stderr)) || _('The router did not answer.')).trim()));
                 return this.loadYT();
@@ -309,6 +318,8 @@ return baseclass.extend({
             {
                 const entries = data && data.log && data.log.entries;
                 if (!Array.isArray(entries)) throw new Error();
+                let slow = 0, longest = 0;
+                const rates = [];
                 let count = 0, rejected = 0, denied = 0, limited = 0, failed = 0, small = 0;
                 for (const e of entries) {
                     if (!e || !e.request || !e.response || e.request.method === 'OPTIONS') continue;
@@ -318,6 +329,17 @@ return baseclass.extend({
                         url.pathname !== '/videoplayback') continue;
                     const r = e.response, body = r.content;
                     count++;
+                    const receive = e.timings && e.timings.receive;
+                    if ((r.status === 200 || r.status === 206) && body && body.size > 0 &&
+                        Number.isFinite(receive) && receive >= 5000) {
+                        const bytes = r.bodySize > 0 ? r.bodySize : body.size;
+                        if (bytes >= 1000000 && Number.isFinite(bytes))
+                            rates.push(bytes * 8 / receive / 1000);
+                        if (bytes * 1000 / receive < 131072) {
+                            slow++;
+                            longest = Math.max(longest, receive);
+                        }
+                    }
                     if (r.status === 403) denied++;
                     else if (r.status === 429) limited++;
                     else if (r.status === 0 || r.status >= 500) failed++;
@@ -333,7 +355,103 @@ return baseclass.extend({
                 if (rejected) advice = _('YouTube rejected the player verification. Reload in a regular browser with JavaScript enabled. Check extensions and site data before changing TCP settings.');
                 else if (limited) advice = _('YouTube limited requests. Pause retries and try later.');
                 else if (denied) advice = _('YouTube denied some requests. Reload the video to refresh the session.');
+                if (rates.length) {
+                    rates.sort((a,b) => a - b);
+                    const mid = Math.floor(rates.length / 2);
+                    const median = (rates[mid] + rates[Math.floor((rates.length - 1) / 2)]) / 2;
+                    advice += '\n' + _('Responses of at least 1 MB and 5 s (%d) · Median %s Mbps · Range %s–%s Mbps')
+                        .format(rates.length, median.toFixed(2), rates[0].toFixed(2), rates[rates.length - 1].toFixed(2));
+                }
+                if (slow) advice += '\n' + _('Slow responses after headers (under 128 KiB/s for 5 s or longer) %d · Longest %d s').format(slow, Math.round(longest / 1000));
                 return summary + '\n' + advice;
+            },
+
+            flowSnapshot: function(text)
+            {
+                const flows = new Map();
+                for (const line of text.trim().split('\n')) {
+                    const [proto, client, port, host, sent, received] = line.split(' ');
+                    if (+received >= 65536 && +sent >= 0)
+                        flows.set([proto,client,port,host].join(' '), { sent:+sent, received:+received, client, host });
+                }
+                return flows;
+            },
+
+            loadPanel: function()
+            {
+                const status = E('p', { role:'status', style:'white-space:pre-line' });
+                const buttons = [];
+                const read = async args => {
+                    const res = await fs.exec(tools.diagPath, args);
+                    if (res.code) throw new Error();
+                    return (res.stdout || '').trim();
+                };
+                const pause = () => new Promise(resolve => setTimeout(resolve, 5000));
+                const run = async mode => {
+                    buttons.forEach(b => b.disabled = true);
+                    status.textContent = _('Measuring…');
+                    try {
+                        if (mode === 'flows') {
+                            const before = this.flowSnapshot(await read(['ytflows']));
+                            const started = performance.now();
+                            await pause();
+                            const after = this.flowSnapshot(await read(['ytflows']));
+                            const seconds = Math.max(0.001, (performance.now() - started) / 1000);
+                            const hits = [];
+                            for (const [key, a] of before) {
+                                const b = after.get(key);
+                                if (!b || b.sent <= a.sent || b.received < a.received) continue;
+                                const rate = (b.received - a.received) / seconds / 1024;
+                                hits.push(a.client + ' → ' + a.host + ' · ' + key.split(' ')[0].toUpperCase() +
+                                    ' · ' + _('%s KiB/s · %s Mbps').format(rate.toFixed(1), (rate * 8192 / 1000000).toFixed(2)));
+                            }
+                            status.textContent = !before.size || !after.size ? _('No video flows with byte counters available.') :
+                                _('Video flows with outgoing traffic over 5 s (%d)').format(hits.length) + '\n' + hits.join('\n');
+                            return;
+                        }
+                        await read(['ytload', mode]);
+                        for (let i = 0; i < 18 && status.isConnected; i++) {
+                            await pause();
+                            const [state, profile, bytes, good, bad, errors, last] = (await read(['ytload','status'])).split(' ');
+                            if (state === 'running') continue;
+                            if (state === 'pair') {
+                                status.textContent = _('Same connection · 6 MB at %s Mbps · 15 MB at %s Mbps').format(profile, bytes);
+                                if (+profile >= 12 && +bytes < +profile / 3)
+                                    status.textContent += '\n' + _('Large responses were slower on this connection. The router cannot split HTTPS requests made by the player.');
+                                return;
+                            }
+                            if (state === 'done') {
+                                status.textContent = _('%s p · Target reached in %d/12 intervals · Under 64 KiB in %d · Total %d MB').format(profile, +good, +bad, Math.round(bytes / 1000000));
+                                if (+errors) {
+                                    const reason = { 6:'DNS', 7:'TCP', 28:_('Timeout'), 35:'TLS', 60:'TLS' };
+                                    status.textContent += '\n' + _('Failed intervals %d · Last error %s (curl %d)').format(+errors, reason[last] || _('Transfer'), +last);
+                                }
+                                return;
+                            }
+                            if (state === 'http') {
+                                status.textContent = _('Test request failed (HTTP %s)').format(profile);
+                                return;
+                            }
+                            break;
+                        }
+                        throw new Error();
+                    } catch (_) {
+                        status.textContent = _('Measurement unavailable. No strategy changes made.');
+                    } finally {
+                        buttons.forEach(b => b.disabled = false);
+                    }
+                };
+                const button = (label, mode) => {
+                    const b = E('button', { type:'button', 'class':'cbi-button', click:() => run(mode) }, label);
+                    buttons.push(b);
+                    return b;
+                };
+                return E('div', {}, [
+                    button(_('Check for pauses (5 s)'), 'flows'),
+                    E('p', {}, _('One minute of video-only traffic using the active strategy. Synthetic targets, up to 90 or 188 MB.')),
+                    button(_('1440p · 12 Mbps'), '1440'), ' ', button(_('4K · 25 Mbps'), '2160'), ' ',
+                    button(_('Compare 6 and 15 MB on one connection'), 'pair'), status
+                ]);
             },
 
             playbackPanel: function()
@@ -359,7 +477,7 @@ return baseclass.extend({
                 return E('details', { 'class': 'cbi-section' }, [
                     E('summary', { style: 'cursor:pointer' }, label),
                     E('p', {}, _('In browser developer tools open Network, reproduce the stall and export a HAR with content. Select the file here. It stays in this browser. Do not share it as it may contain private data.')),
-                    file, result,
+                    file, result, this.loadPanel(),
                 ]);
             },
 

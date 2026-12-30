@@ -2075,7 +2075,17 @@ job_dns()
 	local all rsv
 	: > $AT_DIR/dns; : > $AT_DIR/resolve
 	[ "${AUTOTUNE_DNS:-1}" = 0 ] && return 0
-	all=$( awk -F'|' '($2 == "tls" || $2 == "quic") { n = split($3, a, ","); for (i = 1; i <= n; i++) if (a[i] !~ /^cdn:/ && !s[a[i]]++) printf "%s%s", (k++ ? "," : ""), a[i] }' $AT_DIR/pdoms )
+	# Check the DNS of address-filtered hosts too. A bad DNS answer can
+	# itself explain why the neutral precheck could not reach that address.
+	all=$( awk -F'|' '
+		function add(list, a,n,i) {
+			n = split(list, a, ",")
+			for (i = 1; i <= n; i++) if (a[i] != "" && a[i] !~ /^cdn:/ && !s[a[i]]++)
+				printf "%s%s", (k++ ? "," : ""), a[i]
+		}
+		FILENAME == P && $1 == "#pre" && $3 == "addr" { add($4) }
+		FILENAME != P && ($2 == "tls" || $2 == "quic") { add($3) }
+	' P=$AT_DIR/pre $AT_DIR/pdoms $AT_DIR/pre )
 	[ -n "$all" ] || return 0
 	stage "DNS check"
 	"$EXE_DIR/diag.sh" dnsv "$all" > $AT_DIR/dns.raw 2>/dev/null

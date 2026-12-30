@@ -108,6 +108,12 @@ return baseclass.extend({
                         const info = [new Date(+at * 1000).toLocaleString(), ip + ':' + port];
                         if (+code) info.push((kind == 'ws-close' ? 'WebSocket ' : 'errno ') + code);
                         if (host != '-') info.push(host);
+                        if (kind === 'error-c') {
+                            if (+queued > 0) info.push(_('Device disconnected with data still queued'));
+                            else if (+bytes > 0 && +gap >= 0 && +gap < 1500)
+                                info.push(_('Possible cancellation after receiving data'));
+                            else info.push(_('Device disconnected. Cause unknown.'));
+                        }
                         if (+backup) info.push(_('Backup server'));
                         list.appendChild(E('div', {style:'padding:.5em 0;border-bottom:1px solid #8884'}, [
                             E('strong', {}, labels[kind] || kind),
@@ -235,6 +241,11 @@ return baseclass.extend({
                 else if (relay && nft) { text = _('Relay running'); color = '#2ea256'; }
                 else if (!ups.length) { text = _('On, but no Cloudflare domain answers now. It is tried again every minute.'); color = '#c60'; }
                 else { text = _('On, but the relay is not running. It is started again within a minute.'); color = '#c60'; }
+                const runtime = get('runtime');
+                if (relay && runtime.length === 3) {
+                    text += ' · ' + (runtime[1] ? _('Running build r%s').format(runtime[1]) : _('Running build unknown'));
+                    if (+runtime[2] >= 0) text += ' · ' + _('Update pending. Restart at idle or on the first check after %d s.').format(+runtime[2]);
+                }
                 this.stateLine.textContent = text;
                 this.stateLine.style.color = color;
 

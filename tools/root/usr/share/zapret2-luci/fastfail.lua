@@ -209,6 +209,46 @@ local function ff_innets(ip, list)
 	return false
 end
 
+-- Observe ACK progress on packets already queued for window correction.
+-- A fast initial burst, short clip or idle player must not count as a plateau.
+local recent = {}
+local function ff_rate(r, ack, now)
+	local delta = (ack - r.ack) % 4294967296
+	if delta == 0 or delta >= 2147483648 then return end
+	local gap = now - r.last
+	r.last, r.ack = now, ack
+	if gap < 0 or gap >= 3 then
+		r.start, r.bytes, r.samples = now, 0, 0
+		return
+	end
+	r.bytes = r.bytes + delta
+	local elapsed = now - r.start
+	if elapsed < 8 then return end
+	local rate = math.floor(r.bytes / elapsed)
+	r.start, r.bytes = now, 0
+	if rate < 225000 or rate > 500000 then
+		r.samples = 0
+		return
+	end
+	if r.samples == 0 or math.abs(rate - r.mean) > r.mean * 0.15 then
+		r.samples, r.mean = 1, rate
+		return
+	end
+	r.samples = r.samples + 1
+	r.mean = math.floor((r.mean * 3 + rate) / 4)
+	if r.samples < 4 or now < (r.nextReport or 0) then return end
+	r.nextReport = now + 300
+	local row = string.format("%d %s %s %d", now, r.client, r.server, r.mean)
+	local rows, keep = {row}, {{client=r.client, at=now, row=row}}
+	for _, entry in ipairs(recent) do
+		if entry.client ~= r.client and now - entry.at < 90 and #rows < 16 then
+			rows[#rows + 1], keep[#keep + 1] = entry.row, entry
+		end
+	end
+	recent = keep
+	pcall(writefile, "/tmp/zapret2-fastfail.rate", table.concat(rows, "\n") .. "\n")
+end
+
 local function ff_win(desync)
 	local dis = desync.dis
 	local win = tonumber(desync.arg.win)
@@ -224,7 +264,6 @@ local function ff_win(desync)
 		w.last = now
 		if bitand(flags, TH_ACK) ~= 0 then w.ack = dis.tcp.th_ack end
 	end
-	-- Each connection keeps its original arm, even after the verdict.
 	if desync.track and desync.track.lua_state.ff_method then return end
 	if desync.arg.winnets and not ff_innets(ntop(dis_ipdst(dis)), desync.arg.winnets) then return end
 	if desync.arg.wfile then FFW.wfile = desync.arg.wfile end
@@ -256,7 +295,7 @@ local function ff_win(desync)
 			return
 		end
 	end
-	if not FFW.win[key] then return end
+	if desync.arg.scaleonly or not FFW.win[key] then return end
 	local st = FFW.conn[key]
 	if st and st.answered then return end
 	if bitand(flags, TH_SYN) ~= 0 then
@@ -301,12 +340,36 @@ function ff_window(ctx, desync)
 	if method == "wssize" then return wssize(ctx, desync) end
 end
 
+-- Observe ACKs independently of which (if any) window rewrite ran.
+local function ff_observe(desync)
+	if not desync.track or desync.arg.rate == "off" then return end
+	local state, dis = desync.track.lua_state, desync.dis
+	local flags = dis.tcp.th_flags
+	if bitand(flags, TH_SYN) ~= 0 then
+		if not state.ff_rate and (state.ff_method == "wssize_fixer" or
+			(desync.arg.ratenets and ff_innets(ntop(dis_ipdst(dis)), desync.arg.ratenets))) then
+			state.ff_rate = { client=ntop(dis_ipsrc(dis)), server=ntop(dis_ipdst(dis)), bytes=0, samples=0 }
+		end
+		return
+	end
+	local r = state.ff_rate
+	if not r or bitand(flags, TH_ACK) == 0 then return end
+	local now = os.time()
+	if not r.ack then
+		r.ack, r.last, r.start = dis.tcp.th_ack, now, now
+	else
+		ff_rate(r, dis.tcp.th_ack, now)
+	end
+end
+
 function ff_watch(ctx, desync)
 	local dis = desync.dis
 	if not dis.tcp then return end
 	if desync.outgoing then
 		ff_syn(desync)
-		return ff_win(desync)
+		local verdict = ff_win(desync)
+		ff_observe(desync)
+		return verdict
 	end
 	local stat = desync.arg.stat or "/tmp/zapret2-fastfail.stat"
 	if desync.arg.dev then FFW.devfile = desync.arg.dev end
@@ -368,7 +431,7 @@ function ff_watch(ctx, desync)
 			FFW.last[st.pair] = nil
 		end
 		ff_stat(stat)
-	elseif not st.acked and bitand(flags, TH_ACK) ~= 0 and dis.tcp.th_ack ~= st.base then
+	elseif desync.arg.cut ~= "off" and not st.acked and bitand(flags, TH_ACK) ~= 0 and dis.tcp.th_ack ~= st.base then
 		st.acked = true
 		FFW.watched = FFW.watched + 1
 		ff_dev(st.dev).watched = ff_dev(st.dev).watched + 1

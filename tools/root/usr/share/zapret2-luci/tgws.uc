@@ -20,7 +20,7 @@ function device(ip) {
 		if (oldest < 0) return null;
 		splice(devices, oldest, 1);
 	}
-	let d = { ip, errors: {}, active: 0, opened: 0, failed: 0, retries: 0, maxMs: 0, rx: 0, bulk: 0, wins: 0, last: now() };
+	let d = { ip, routes: {}, errors: {}, active: 0, opened: 0, failed: 0, retries: 0, maxMs: 0, rx: 0, bulk: 0, wins: 0, last: now() };
 	push(devices, d);
 	return d;
 }
@@ -215,18 +215,52 @@ function average(old, sample) { return old ? int((old * 3 + sample) / 4) : sampl
 
 // Only retain recent bulk destinations, never message data.
 let bulk = [], picked = {};
-function score(u, kind) {
+// One sample per device and configured worker, expiring after five minutes.
+function route(d, u, t) {
+	if (!d || !u || !u.wk) return null;
+	let r = d.routes[u.domain];
+	if (!r || t - r.at > 300000)
+		r = d.routes[u.domain] = { at: t, quality: 75 };
+	return r;
+}
+
+function outcome(c, ok) {
+	let r = route(c.dev, c.up, now());
+	if (r) {
+		r.at = now();
+		r.quality = average(r.quality, ok ? 100 : 0);
+	}
+}
+
+function delay_ms(c, t) {
+	let r = route(c.dev, c.up, t);
+	let ms = (r && r.ms) || c.up.latency;
+	if (r && (r.quality < 60 || r.late)) return 300;
+	if (!ms) return HEDGE_MS;
+	let delay = int(ms * 1.5) + 100;
+	return delay < 300 ? 300 : (delay > 1000 ? 1000 : delay);
+}
+
+function score(u, kind, dev) {
 	let p = u.profiles[kind];
 	let rate = p.rate, first = p.first || u.first;
 	// Fresh download measurements also inform new MTProto destinations.
 	if (kind != 'site' && u.profiles.media.at && now() - u.profiles.media.at < 300000)
 		rate = u.profiles.media.rate;
 	else if (kind == 'media') rate = 0;
+	let r = route(dev, u, now());
+	if (r && r.rate) rate = r.rate;
 	let weight = kind == 'media' ? 45 : (kind == 'app' ? 20 : 35);
 	let success = (u.n + 1.0) / (u.attempts + 1);
-	return int(weight * (rate ? rate / (rate + 1250000.0) : 0.5) + 25 * success
+	let base = int(weight * (rate ? rate / (rate + 1250000.0) : 0.5) + 25 * success
 		+ (50 - weight) * 500 / (500 + (first || 500)) + 15 * (u.n + 1) / (u.n + u.failures + 1)
 		+ 10 * 250 / (250 + (u.latency || 250)));
+	if (!r) return base;
+	let rank = base + int((r.quality - 75) / 3);
+	if (r.ms) rank -= int(12 * r.ms / (400 + r.ms));
+	// A quick handshake cannot compensate for a measured slow media path.
+	if (kind == 'media' && r.rate && r.rate < 500000) rank -= 10;
+	return rank < 0 ? 0 : rank;
 }
 
 function received(c, n) {
@@ -240,6 +274,7 @@ function received(c, n) {
 	if (!u.wk) return;
 	let t = now(), p = u.profiles[c.mt ? 'app' : 'site'];
 	if (!c.firstAt) {
+		outcome(c, true);
 		c.firstAt = c.sampleAt = t;
 		c.sampleBytes = 0;
 		let ms = t - c.t0 + 1;
@@ -252,6 +287,7 @@ function received(c, n) {
 	// contain several packets and span at least a quarter second.
 	if (c.lastRx && t - c.lastRx > 1500) {
 		c.sampleAt = t; c.sampleBytes = 0;
+		if (c.media && c.waiting && t - c.waiting > 1500) outcome(c, false);
 		u.gaps = (u.gaps ?? 0) + 1;
 	}
 	c.lastRx = t;
@@ -269,6 +305,11 @@ function received(c, n) {
 		p.rate = p.at && t - p.at > 300000 ? rate : average(p.rate, rate);
 		p.at = t;
 		u.rate = average(u.rate, rate);
+		let r = route(c.dev, u, t);
+		if (r && c.media) {
+			r.rate = average(r.rate, rate);
+			outcome(c, true);
+		}
 		c.sampleBytes = 0; c.sampleAt = t;
 	}
 }
@@ -397,7 +438,7 @@ function ended(c, why) {
 			let known = match(c.cc, /^(1000-eof|1011-(connect|read|write)|10(0[0-9]|1[0-5]))($|-)/);
 			reason = known ? 'server-' + known[1] : 'server-close';
 		}
-		if (why == 'stall' || why == 'error-u' || why == 'bad-frame' || index(reason, 'server-1011') == 0) c.up.failures++;
+		if (why == 'stall' || why == 'error-u' || why == 'bad-frame' || index(reason, 'server-1011') == 0) { c.up.failures++; outcome(c, false); }
 		c.up.closes[reason] = (c.up.closes[reason] ?? 0) + 1;
 	}
 	if (why != 'client' && why != 'idle' && (c.dn ?? 0) > big) big = c.dn;
@@ -481,7 +522,7 @@ function upstream(c, t) {
 		for (let i = 0; i < length(WKS); i++) {
 			let idx = (start + i) % length(WKS), x = WKS[idx];
 			if (x == c.exclude || !worker_ready(x, t)) continue;
-			let rank = x.domain == preferred ? 200 : score(x, kind);
+			let rank = x.domain == preferred ? 200 : score(x, kind, c.dev);
 			// Occasionally sample a recovered or unused route on a new connection.
 			if (!preferred && stat.opened && stat.opened % 20 == 0 && x != WKS[start] && (!x.last || t - x.last > 60000)) rank = 120;
 			if (rank > best + (u ? 3 : 0)) { best = rank; pick = idx; u = x; }
@@ -524,9 +565,9 @@ function upstream(c, t) {
 // Race only the WebSocket upgrade. Only the owner holds the MTProto bytes.
 function hedge(c, t) {
 	if (c.hedged || !c.mt || !c.raw || c.tries != 1 || length(WKS) < 2 ||
-	    t - c.t0 < HEDGE_MS || racing >= MAX_RACES) return;
+	    t - c.t0 < delay_ms(c, t) || racing >= MAX_RACES) return;
 	c.hedged = true;
-	let a = { exclude: c.up, raw: true, mt: true, ip: c.ip, rhost: c.rhost, rport: c.rport, tries: 0 };
+	let a = { dev: c.dev, exclude: c.up, raw: true, mt: true, ip: c.ip, rhost: c.rhost, rport: c.rport, tries: 0 };
 	if (!upstream(a, t)) return;
 	c.alt = a;
 	c.tries++;
@@ -556,6 +597,7 @@ function connected(c) {
 }
 
 function retry(c, t, soft, failure) {
+	if (!soft) outcome(c, false);
 	if (c.dev) c.dev.retries++;
 	if (c.alt) {
 		if (!soft) c.up.bad = t + BAD_MS;
@@ -789,17 +831,25 @@ while (true) {
 			let result = handshake(a, ev);
 			if (!result) continue;
 			if (result < 0) {
-				if (alt) { a.up.bad = t + BAD_MS; cancel_backup(c); }
+				if (alt) { outcome(a, false); a.up.bad = t + BAD_MS; cancel_backup(c); }
 				else retry(c, t, false, 'handshake');
 				continue;
 			}
 			if (alt) {
 				// The slow primary is cancelled before any payload is written.
 				c.up.attempts--;
+				let slow = route(c.dev, c.up, t);
+				if (slow) { slow.late = true; slow.at = t; }
 				promote(c);
 			}
 			else if (c.alt) { c.alt.up.attempts--; cancel_backup(c); }
 			connected(c);
+			let routeSample = route(c.dev, c.up, t);
+			if (routeSample) {
+				routeSample.late = false;
+				routeSample.ms = average(routeSample.ms, t - c.t0 + 1);
+				routeSample.at = t;
+			}
 			if (c.dev && !c.opened) {
 				c.dev.opened++;
 				if (t - c.ti > c.dev.maxMs) c.dev.maxMs = t - c.ti;
