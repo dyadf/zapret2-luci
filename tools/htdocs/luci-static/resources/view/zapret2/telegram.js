@@ -70,17 +70,21 @@ return baseclass.extend({
                 return _('%d B').format(n);
             },
 
-            showWorkerStatuses: function(workers, endings)
+            errorLabels: function()
             {
-                let expanded = new Set(Array.from(this.wkStatusBox.querySelectorAll('details[open]'), el => el.dataset.worker));
-                this.clear(this.wkStatusBox);
-                let reasons = {
+                return {
                     client: _('Closed by the device'),
                     idle: _('Idle timeout'),
                     stall: _('Worker did not answer two Pings. Temporarily paused.'),
                     'no-payload': _('Tunnel is open but Telegram did not send any data.'),
                     'error-c': _('Device socket error'),
                     'error-u': _('Worker socket error'),
+                    'setup': _('Connection setup failed'),
+                    'unavailable': _('No upstream connection available'),
+                    'handshake': _('Connection or WebSocket handshake failed'),
+                    'connect-timeout': _('TCP connection timed out'),
+                    'upgrade-timeout': _('WebSocket handshake timed out'),
+                    'ws-close': _('Unexpected WebSocket closure'),
                     'bad-frame': _('Invalid WebSocket frame'),
                     'server-tcp': _('TCP closed without a WebSocket close frame'),
                     'server-close': _('WebSocket closed'),
@@ -89,6 +93,87 @@ return baseclass.extend({
                     'server-1011-read': _('Worker could not read from the destination'),
                     'server-1011-write': _('Worker could not write to the destination')
                 };
+            },
+
+            errorLog: function()
+            {
+                const list = E('div', {style:'max-height:24em;overflow:auto;overflow-wrap:anywhere'});
+                const filter = E('select', {'class':'cbi-input-select', 'aria-label':_('Filter by device')});
+                const labels = this.errorLabels();
+                let events = [];
+                const draw = () => {
+                    list.replaceChildren();
+                    for (const [,at,ip,port,kind,code,host,duration,bytes,gap,queued,backup] of events) {
+                        if (filter.value && filter.value != ip) continue;
+                        const info = [new Date(+at * 1000).toLocaleString(), ip + ':' + port];
+                        if (+code) info.push((kind == 'ws-close' ? 'WebSocket ' : 'errno ') + code);
+                        if (host != '-') info.push(host);
+                        if (+backup) info.push(_('Backup server'));
+                        list.appendChild(E('div', {style:'padding:.5em 0;border-bottom:1px solid #8884'}, [
+                            E('strong', {}, labels[kind] || kind),
+                            E('div', {}, info.join(' · ')),
+                            E('div', {}, _('Elapsed %d ms · Received %s · Queued for device %s').format(+duration,this.size(+bytes),this.size(+queued))),
+                            E('div', {}, +gap < 0 ? _('No data received') : _('Last data arrived %d ms before the error').format(+gap))
+                        ]));
+                    }
+                    if (!events.length) list.textContent = _('No recent errors.');
+                };
+                filter.addEventListener('change', draw);
+                const fold = tools.fold(_('Telegram error log'), [
+                    E('p', {}, _('Last 64 errors across devices. The log stays in RAM until the router restarts.')),
+                    filter, list
+                ], false);
+                let request = 0;
+                this.refreshErrors = async () => {
+                    if (!fold.open) return;
+                    const id = ++request;
+                    const res = await L.resolveDefault(fs.exec(TG, ['errors']), null);
+                    if (id != request || !fold.open) return;
+                    if (!res || res.code) {
+                        list.textContent = _('Failed to read the error log.');
+                        filter.disabled = true;
+                        return;
+                    }
+                    events = (res.stdout || '').split(NL).map(l => l.split('|'))
+                        .filter(r => r.length == 12 && r[0] == 'tgevent').reverse();
+                    const selected = filter.value;
+                    const ips = new Set(events.map(r => r[2]));
+                    filter.replaceChildren(E('option', {value:''}, _('All devices')));
+                    for (const ip of ips) filter.appendChild(E('option', {value:ip}, ip));
+                    filter.disabled = !ips.size;
+                    if (ips.has(selected)) filter.value = selected;
+                    draw();
+                };
+                fold.addEventListener('toggle', this.refreshErrors);
+                return fold;
+            },
+
+            deviceErrors: function(rows, expanded)
+            {
+                if (!rows.length) return '';
+                const labels = this.errorLabels();
+                const total = rows.reduce((sum, r) => sum + Number(r[3]), 0);
+                const items = rows.sort((a,b) => +b[4] - +a[4]).map(r => {
+                    const [, ,kind,count,at,code,bytes,host] = r;
+                    const detail = [new Date(+at * 1000).toLocaleString()];
+                    if (+code) detail.push((kind == 'ws-close' ? 'WebSocket ' : 'errno ') + code);
+                    if (host != '-') detail.push(host);
+                    detail.push(_('Received %s').format(this.size(+bytes)));
+                    return E('div', { 'style':'margin:.5em 0' }, [
+                        E('strong', {}, (labels[kind] || kind) + ' × ' + count),
+                        E('div', {}, _('Last occurrence: %s').format(detail.join(' · ')))
+                    ]);
+                });
+                const fold = tools.fold(_('Connection errors (%d)').format(total), items, expanded);
+                fold.dataset.peer = rows[0][1];
+                return fold;
+            },
+
+            showWorkerStatuses: function(workers, endings)
+            {
+                let expanded = new Set(Array.from(this.wkStatusBox.querySelectorAll('details[open]'), el => el.dataset.worker));
+                this.clear(this.wkStatusBox);
+                const reasons = this.errorLabels();
                 workers.forEach(f => {
                     let host = f[1], ok = f[2] == 'ok';
                     let status = [host, ' — ', E('span', { 'style': 'color: ' + (ok ? '#2ea256' : '#c60') },
@@ -154,7 +239,9 @@ return baseclass.extend({
                 this.stateLine.style.color = color;
 
                 this.clear(this.statBox);
+                const expanded = new Set(Array.from(this.deviceBox.querySelectorAll('details[open]'), el => el.dataset.peer));
                 this.clear(this.deviceBox);
+                const errors = lines.filter(r => r[0] == 'deverr' && r.length == 8);
                 const peers = lines.filter(r => r[0] == 'device' && r.length == 10);
                 const race = get('race');
                 if (race.length)
@@ -167,7 +254,8 @@ return baseclass.extend({
                         E('strong', {}, ip),
                         E('div', {}, _('Active %d · Opened %d · Failed %d · Retries %d').format(+active,+opened,+failed,+retries)),
                         E('div', {}, _('Longest setup %d ms · Backup wins %d').format(+max,+wins)),
-                        E('div', {}, _('Received %s · Connections with at least 64 KiB received: %d').format(this.size(+rx),+bulk))
+                        E('div', {}, _('Received %s · Connections with at least 64 KiB received: %d').format(this.size(+rx),+bulk)),
+                        this.deviceErrors(errors.filter(e => e[1] == ip), expanded.has(ip))
                     ]));
                 }
                 if (on && st.length) {
@@ -254,7 +342,10 @@ return baseclass.extend({
 
             refresh: function()
             {
-                return L.resolveDefault(fs.exec(TG, [ 'status' ]), null).then(res => this.show((res && res.stdout) || ''));
+                return Promise.all([
+                    L.resolveDefault(fs.exec(TG, [ 'status' ]), null).then(res => this.show((res && res.stdout) || '')),
+                    this.refreshErrors()
+                ]);
             },
 
             act: function(args)
@@ -461,6 +552,7 @@ return baseclass.extend({
                             tools.btnRow(compare), comparison,
                             E('p',{},_('Compare sends 32 KiB per server. The choice applies to new connections.')),
                             tools.fold(_('App connections by device'), [this.deviceBox], false),
+                            this.errorLog(),
                             tools.fold(_('Connection details'), [this.statBox, this.listLine, tools.btnRow(this.btn_check), this.chkBox], false),
                             graph
                         ]),

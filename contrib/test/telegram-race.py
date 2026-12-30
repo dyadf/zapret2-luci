@@ -1,11 +1,13 @@
 """Run with unshare -nm --propagation private python3 contrib/test/telegram-race.py ROOTFS25."""
 from concurrent.futures import ThreadPoolExecutor
 import contextlib
+import errno
 import os
 from pathlib import Path
 import socket
 import shutil
 import sys
+import struct
 import subprocess
 import tempfile
 import time
@@ -125,7 +127,64 @@ def check(root, delays, winner, speed_test=False, two_peers=False):
                            if row.startswith('health ')), stats
             else:
                 assert 'device 127.0.0.9 0 0 1 1 ' in stats, stats
+                assert 'deverr 127.0.0.9 upgrade-timeout 1 ' in stats, stats
             print('PASS', delays, 'winner', winner, 'seconds', round(elapsed, 2), flush=True)
+        finally:
+            proc.terminate()
+            proc.wait()
+
+
+def reset_series(root):
+    # A reset on an established LAN connection and an orderly close on another.
+    (root/'tmp/workers').write_text('wk0.test 127.77.0.1 testsecret\n')
+    with socket.create_server(('127.77.0.1', 18843)) as listener:
+        listener.settimeout(4)
+        proc = subprocess.Popen(['chroot', str(root), '/usr/bin/ucode', '/tmp/tgws.uc',
+                                 '/tmp/stats', 'L18482=2', 'Wf=/tmp/workers', 'W=0', 'TLS'])
+        try:
+            time.sleep(.2)
+            for i in range(6):
+                ip = '127.0.0.9' if i < 5 else '127.0.0.10'
+                with socket.create_connection(('127.0.0.1', 18482), timeout=4,
+                                              source_address=(ip, 0)) as client:
+                    client.sendall(HELLO)
+                    upstream, _ = listener.accept()
+                    with upstream:
+                        upstream.settimeout(4)
+                        request = b''
+                        while not request.endswith(b'\r\n\r\n'):
+                            part = upstream.recv(4096)
+                            assert part
+                            request += part
+                        upstream.sendall(UPGRADE)
+                        assert upstream.recv(70)
+                        upstream.sendall(b'\x82\x01A')
+                        assert client.recv(1) == b'A'
+                        if i < 5:
+                            client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
+                                              struct.pack('ii', 1, 0))
+                        client.close()
+                        assert upstream.recv(1) == b''
+            for _ in range(100):
+                stats = (root/'tmp/stats').read_text()
+                if 'cl wk-client 1\n' in stats:
+                    break
+                time.sleep(.1)
+            assert 'cl wk-error-c 5\n' in stats and 'cl wk-client 1\n' in stats, stats
+            errors = [line.split() for line in stats.splitlines() if line.startswith('deverr ')]
+            assert len(errors) == 1, stats
+            row = errors[0]
+            assert row[1:4] == ['127.0.0.9', 'error-c', '5'] and int(row[4]) > 0, stats
+            assert row[5:] == [str(errno.ECONNRESET), '1', 'wk0.test'], stats
+            event_file = root/'tmp/stats.events'
+            assert event_file.stat().st_mode & 0o777 == 0o600
+            events = [line.split('|') for line in event_file.read_text().splitlines()]
+            assert len(events) == 5 and len({r[3] for r in events}) == 5, events
+            for event in events:
+                assert len(event) == 12 and event[2] == '127.0.0.9' and int(event[3]) > 0
+                assert event[4:7] == ['error-c', str(errno.ECONNRESET), 'wk0.test']
+                assert int(event[9]) >= 0 and event[10:] == ['0','0']
+            print('PASS five LAN resets and one orderly close', row, flush=True)
         finally:
             proc.terminate()
             proc.wait()
@@ -148,10 +207,19 @@ if __name__ == '__main__':
         (root/'dev').mkdir(exist_ok=True)
         if not (root/'dev/urandom').exists():
             subprocess.run(['mknod', str(root/'dev/urandom'), 'c', '1', '9'], check=True)
+        reset_series(root)
+        # Fill the ring and verify eviction and restart retention on the next failure.
+        log = root/'tmp/stats.events'
+        log.write_text(''.join(f'tgevent|{i}|127.0.0.8|42|stall|0|test|0|0|-1|0|0\n'
+                               for i in range(64)))
         check(root, [2, 0], 2)
         check(root, [1.2, 1], 1)
         check(root, [-1.1, .6], 2)
         check(root, [1.4, -.1], 1)
         check(root, [4], None)
+        rows = log.read_text().splitlines()
+        assert len(rows) == 64 and rows[0].startswith('tgevent|1|'), rows[:2]
+        assert '|upgrade-timeout|' in rows[-1] and 'testsecret' not in log.read_text()
+        print('PASS log rotation and retention', flush=True)
         check(root, [0], 1, two_peers=True)
         check(root, [0, 0], 2, speed_test=True)

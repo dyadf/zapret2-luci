@@ -3516,6 +3516,8 @@ TSLOW=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e1
 TBACK=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a STALL 89 20 2>&1)
 sleep 6; $TGS status > /tmp/tg-switch-status.log
 check "telegram: a silent Worker is cooled down and the next app connection goes through the backup" "[ '$TSLOW' = closed ] && [ '$TBACK' = '$TX1' ] && grep -q '^wkcl|tgwk.test|stall|1$' /tmp/tg-switch-status.log && grep -q '^wkcl|tgwk2.test|client|1$' /tmp/tg-switch-status.log"
+check "telegram: log includes the stalled peer and Worker without authorization data" "$TGS errors > /tmp/tgevents && grep -qE '^tgevent[|][0-9]+[|]127[.]0[.]0[.]1[|][0-9]+[|]stall[|]0[|]tgwk[.]test[|]' /tmp/tgevents && ! grep -qiE 'Bearer|suitekey' /tmp/tgevents"
+check "telegram: stall belongs to the local app peer" "grep -qE '^deverr[|]127[.]0[.]0[.]1[|]stall[|]1[|][0-9]+[|]0[|]0[|]tgwk[.]test$' /tmp/tg-switch-status.log"
 check "telegram: quality and selection history without authorization headers" "grep -q '^quality|tgwk2.test|1|1|' /tmp/tg-switch-status.log && grep -q '^change|.*|tgwk2.test|app' /tmp/tg-switch-status.log && ! grep -qiE 'Bearer|suitekey' /tmp/tg-switch-status.log"
 $TGS limit 10; $TGS tick >/dev/null 2>&1
 check "telegram: RAM samples and monthly limit" "$TGS history | grep -Eq '^[0-9]+[|]' && $TGS status | grep -Eq '^month[|][0-9]+[|]10$' && ! $TGS limit abc"

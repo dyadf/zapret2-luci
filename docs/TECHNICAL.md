@@ -1318,6 +1318,27 @@ exports omit LAN addresses. To test the delayed handshake locally, run
 `unshare -nm --propagation private python3 contrib/test/telegram-race.py ROOTFS25`
 as root with the prepared 25.12.5 test root containing the socket module.
 
+In r229 each app peer has a bounded set of error counters with the latest occurrence
+per reason. The local row is `deverr|ip|reason|count|unix_time|code|rx_bytes|server`.
+The code is a numeric socket error for error-c (device) or error-u (upstream),
+a WebSocket close code for ws-close, or zero when unavailable. The bytes are for
+that connection. No free-form close reason or message content is stored. Normal
+device closes, idle expiry, WebSocket 1000/1001 and successful retries are excluded.
+Setup failures also appear in the existing failed counter. Do not add the two totals.
+The rows expire with their peer or when the relay restarts. A client socket error
+alone does not establish that playback failed or that a user cancelled a transfer.
+
+The collapsed Telegram error log uses `tg.sh errors` to read the last 64 failures across
+devices. The existing remote command `tg status` also returns the last five. The format is
+`tgevent|unix_time|ip|source_port|reason|code|server|elapsed_ms|rx_bytes|gap_ms|queued_bytes|backup`.
+Elapsed time starts at the first upstream attempt. The gap measures time since the last
+payload from upstream (-1 means none). Queued bytes are still in the relay's client-bound
+buffer and exclude the kernel queue. A backup flag of 1 means the parallel socket was
+promoted. The router writes a private snapshot to `/tmp/zapret2.d/tg.stat.events` during
+the five-second statistics cycle, only after changes. A sudden relay restart may lose
+unsaved events. Saved events survive a relay restart and are cleared by reboot or cleanup.
+The log contains LAN IPs, ports and server names. It is not part of anonymous export.
+
 The Telegram page shows full byte totals and counts closed connections by Worker hostname and reason.
 The same counts are available in `tg.sh status` as `wkcl|<hostname>|<reason>|<count>`. They distinguish
 client closures, idle timeouts, socket errors and WebSocket closures. Socket error numbers are shown when

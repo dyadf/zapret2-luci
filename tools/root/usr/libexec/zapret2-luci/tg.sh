@@ -12,6 +12,7 @@ TG_PID=/tmp/zapret2.d/tg.pid
 TG_HASH=/tmp/zapret2.d/tg.sha256
 TG_PENDING=/tmp/zapret2.d/tg.upgrade
 TG_STAT=/tmp/zapret2.d/tg.stat
+TG_EVENTS=$TG_STAT.events
 TG_ARGS=/tmp/zapret2.d/tg.args
 TG_UP=/tmp/zapret2.d/tg.up
 TG_CHK=/tmp/zapret2.d/tg.chk
@@ -712,7 +713,7 @@ tg_status()
 	echo "list|$( awk '!/^#/ { n++ } END { print n + 0 }' $TG_LIST 2>/dev/null )|$s"
 	[ -s $TG_UP ] && awk '{ print "up|" $1 "|" $2 }' $TG_UP
 	if [ -s $TG_STAT ]; then
-		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%s|%s|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 } $1 == "device" || $1 == "race" || $1 == "why" || $1 == "hs" || $1 == "tr" || $1 == "raw" || $1 == "pl" || $1 == "cl" || $1 == "quality" || $1 == "health" || $1 == "change" || $1 == "wkcl" || $1 == "big" { gsub(/ /, "|"); print }' $TG_STAT
+		awk -v N="$( tg_now )" 'NR == 1 { printf "stat|%d|%d|%d|%d|%s|%s|%d|%d\n", $2, $3, $4, $5, $6, $7, $8, N - $1 } $1 == "dc" { print "dc|" $2 "|" $3 } $1 == "device" || $1 == "deverr" || $1 == "race" || $1 == "why" || $1 == "hs" || $1 == "tr" || $1 == "raw" || $1 == "pl" || $1 == "cl" || $1 == "quality" || $1 == "health" || $1 == "change" || $1 == "wkcl" || $1 == "big" { gsub(/ /, "|"); print }' $TG_STAT
 	fi
 	[ -s $TG_SITES ] && sed 's/^/site|/' $TG_SITES
 	[ -s $TG_AUTO ] && sed 's/^/autosite|/' $TG_AUTO
@@ -726,6 +727,11 @@ tg_status()
 case "$1" in
 	status)
 		tg_status
+		# A short tail for the existing restricted remote status command.
+		[ ! -s "$TG_EVENTS" ] || tail -n 5 "$TG_EVENTS"
+		;;
+	errors)
+		[ ! -s "$TG_EVENTS" ] || tail -n 64 "$TG_EVENTS"
 		;;
 	on)
 		mkdir -p /etc/zapret2-luci; : > $TG_ON
@@ -918,7 +924,7 @@ case "$1" in
 	clean)
 		tg_nft_down; tg_stop; tg_tls_stop; tg_calls_gone
 		for d in $( tg_dirs ); do [ -f "$d/$TG_SDROP" ] && { rm -f "$d/$TG_SDROP"; tg_dns_restart; }; done
-		rm -f $TG_UP $TG_CHK $TG_WKRUN $TG_HIST $TG_MONTH /tmp/zapret2.d/tg.err; rmdir $TG_LOCK 2>/dev/null
+		rm -f "$TG_EVENTS" "$TG_EVENTS.new" $TG_UP $TG_CHK $TG_WKRUN $TG_HIST $TG_MONTH /tmp/zapret2.d/tg.err; rmdir $TG_LOCK 2>/dev/null
 		;;
 	*)
 		echo "usage: tg.sh status|on|off|domain <name[,name]|->|worker <address[,address]|->|workercode|sites <name[,name]|->|check|relearn|tick"

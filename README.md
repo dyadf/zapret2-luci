@@ -23,6 +23,8 @@ Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 - **YouTube** - the provider's cache, quick end of cut handshakes with a small window.
 - **Telegram** on OpenWrt 24.10 or later works without device configuration. Calls are unsupported.
   In r228, a slow app connection can try a second configured Worker after 750 ms. Only the first successful tunnel receives application data. The Telegram page groups connection times, retries and received bytes by LAN IP. These addresses stay out of anonymous reports.
+  In r229, expand **App connections by device** and then **Connection errors** for a LAN IP to see error counts and the last occurrence for each reason. The details stay collapsed by default and are excluded from anonymous reports.
+  Open **Telegram error log** and select a device to see individual failures. Use Refresh after reproducing the issue. The last 64 app errors stay in RAM until reboot. The log contains LAN addresses and server names. Keep it private.
   For t.me and Telegram Web, use a [Go server or Cloudflare Worker](relay/README.md).
   The Telegram page explains how to set up a Worker or host the Go relay on Oracle Cloud or Google Cloud. Google Cloud includes 1 GB of monthly outbound transfer, while a public IPv4 address costs about $3.65/month. The router checkpoints monthly usage every six hours.
 

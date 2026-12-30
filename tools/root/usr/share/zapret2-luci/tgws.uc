@@ -20,7 +20,7 @@ function device(ip) {
 		if (oldest < 0) return null;
 		splice(devices, oldest, 1);
 	}
-	let d = { ip, active: 0, opened: 0, failed: 0, retries: 0, maxMs: 0, rx: 0, bulk: 0, wins: 0, last: now() };
+	let d = { ip, errors: {}, active: 0, opened: 0, failed: 0, retries: 0, maxMs: 0, rx: 0, bulk: 0, wins: 0, last: now() };
 	push(devices, d);
 	return d;
 }
@@ -233,6 +233,7 @@ function received(c, n) {
 	if (c.dev) {
 		c.dev.rx += n;
 		c.dev.last = now();
+		c.lastDownload = c.dev.last;
 		if ((c.dn ?? 0) < 65536 && (c.dn ?? 0) + n >= 65536) c.dev.bulk++;
 	}
 	let u = c.up;
@@ -274,16 +275,49 @@ function received(c, n) {
 
 function worker_ready(u, t) { return t >= (u.bad ?? 0) && t >= (u.stalledUntil ?? 0); }
 
+// Keep a short RAM-only log across relay restarts. Coalesce bursts into
+// one atomic write per stats interval and keep old rows out of the counters.
+const EVENTS = STAT + '.events';
+let events = [], dirtyEvents = false;
+if (STAT) {
+	let log = fs.open(EVENTS, 'r');
+	if (log) {
+		for (let line = log.read('line'); line; line = log.read('line')) {
+			if (!match(line, /^tgevent\|[0-9]+\|[0-9.]+\|[0-9]+\|[a-z-]+\|[0-9]+\|[A-Za-z0-9.-]+\|[0-9]+\|[0-9]+\|-?[0-9]+\|[0-9]+\|[01]\n$/)) continue;
+			push(events, line);
+			if (length(events) > 64) shift(events);
+		}
+		log.close();
+	}
+}
+
+function save_events() {
+	if (!dirtyEvents) return;
+	let f = fs.open(EVENTS + '.new', 'w', 0600);
+	if (!f) return;
+	let data = join('', events);
+	let complete = f.write(data) == length(data);
+	f.close();
+	if (complete && fs.rename(EVENTS + '.new', EVENTS)) dirtyEvents = false;
+}
+
 function save() {
 	if (!STAT) return;
+	save_events();
 	let f = fs.open(STAT + '.new', 'w');
 	if (!f) return;
 	let live = length(filter(conns, x => !x.dead && x.st == 'relay'));
 	f.write(sprintf('%d %d %d %d %d %s %s %d\n', time(), stat.accepted, stat.opened, stat.failed, stat.refused, '' + stat.up, '' + stat.down, live));
 	f.write(sprintf('race %d %d\n', races, backupWins));
 	devices = filter(devices, d => d.active || now() - d.last < 1800000);
-	for (let d in devices)
+	for (let d in devices) {
 		f.write(sprintf('device %s %d %d %d %d %d %s %d %d\n', d.ip, d.active, d.opened, d.failed, d.retries, d.maxMs, '' + d.rx, d.bulk, d.wins));
+		for (let kind in d.errors) {
+			let e = d.errors[kind];
+			f.write(sprintf('deverr %s %s %d %d %d %s %s\n',
+				d.ip, kind, e.count, e.at, e.code, '' + e.rx, e.route));
+		}
+	}
 	for (let k in bydc) f.write(sprintf('dc %s %d\n', k, bydc[k]));
 	f.write(sprintf('why %d %d %d %d %d %d\n', why.short, why.tls, why.http, why.tag, why.test, why.nodc));
 	f.write(sprintf('hs %d %d %d %d\n', stat.hsn, stat.hsn ? int(stat.hsms / stat.hsn) : 0, stat.hsmax, stat.retries));
@@ -312,14 +346,34 @@ function cancel_backup(c) {
 	racing--;
 }
 
-function drop(c) {
+// One bounded bucket per reason. Never retain free-form WebSocket close text.
+function device_error(c, kind, code) {
+	if (!c.dev) return;
+	let errors = c.dev.errors;
+	errors[kind] = {
+		count: (errors[kind] ? errors[kind].count : 0) + 1,
+		at: time(), code: code > 0 ? code : 0, rx: c.dn ?? 0,
+		route: c.up ? c.up.domain : '-'
+	};
+	let e = errors[kind], t = now();
+	push(events, sprintf('tgevent|%d|%s|%d|%s|%d|%s|%d|%s|%d|%d|%d\n',
+		e.at, c.ip, c.peerPort, kind, e.code, e.route, t - c.ti, '' + e.rx,
+		c.lastDownload ? t - c.lastDownload : -1, length(c.ubuf), c.backup ? 1 : 0));
+	if (length(events) > 64) shift(events);
+	dirtyEvents = true;
+}
+
+function drop(c, failure) {
 	if (c.dead) return;
 	c.dead = true;
 	cancel_backup(c);
 	if (c.dev) {
 		c.dev.active--;
 		c.dev.last = now();
-		if (!c.opened) c.dev.failed++;
+		if (!c.opened) {
+			c.dev.failed++;
+			device_error(c, failure || 'setup', 0);
+		}
 	}
 	if (c.c) c.c.close();
 	if (c.u) c.u.close();
@@ -329,6 +383,13 @@ function ended(c, why) {
 	if (c.dead || c.st != 'relay') return drop(c);
 	let k = (c.raw ? (c.mt ? 'wk-' : 'site-') : 'pub-') + why;
 	cls[k] = (cls[k] ?? 0) + 1;
+	if (why == 'error-c' || why == 'error-u' || why == 'stall' ||
+	    why == 'no-payload' || why == 'bad-frame' || why == 'server-tcp')
+		device_error(c, why, c.sockerr);
+	else if (c.cc && why == 'server-' + c.cc) {
+		let code = +substr(c.cc, 0, 4);
+		if (code != 1000 && code != 1001) device_error(c, 'ws-close', code);
+	}
 	if (c.up && c.up.wk) {
 		let reason = why;
 		if (why == 'error-u' && c.sockerr > 0 && c.sockerr < 256) reason += '-' + c.sockerr;
@@ -494,7 +555,7 @@ function connected(c) {
 	}
 }
 
-function retry(c, t, soft) {
+function retry(c, t, soft, failure) {
 	if (c.dev) c.dev.retries++;
 	if (c.alt) {
 		if (!soft) c.up.bad = t + BAD_MS;
@@ -513,7 +574,7 @@ function retry(c, t, soft) {
 		if (c.up.wk) wnext = (wnext + 1) % length(WKS); else next = (next + 1) % length(ups);
 	}
 	stat.retries++;
-	if (c.tries >= TRIES || !upstream(c, t)) { stat.failed++; drop(c); }
+	if (c.tries >= TRIES || !upstream(c, t)) { stat.failed++; drop(c, failure); }
 }
 
 function unframe(c) {
@@ -566,7 +627,7 @@ function start(c, t) {
 		if (c.dev) c.dev.active++;
 	}
 	if (length(WKS) && !c.raw && !c.nowk && DCIP['' + c.dc]) { c.raw = true; c.mt = true; c.rhost = DCIP['' + c.dc]; c.rport = 443; }
-	if (!upstream(c, t)) { stat.failed++; drop(c); }
+	if (!upstream(c, t)) { stat.failed++; drop(c, 'unavailable'); }
 }
 
 function nodc(c) { why.nodc++; stat.refused++; drop(c); }
@@ -716,7 +777,8 @@ while (true) {
 			stat.accepted++;
 			if (length(filter(conns, x => !x.dead)) >= connectionLimit) { a.close(); stat.failed++; continue; }
 			a.setopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1);
-			push(conns, { c: a, ip: (a.peername() || {}).address, odst: w.l.exact ? a.sockname() : null, u: null, st: 'init', craw: '', cbuf: '', ubuf: '', rbuf: '', t0: t, seen: t, tries: 0, ldc: w.l.dc, pport: w.l.pool, inf: null, raw: false, mt: false, nowk: false, rhost: '', rport: 0, trial: false, got: false, next: false, keep: '', dc: 0, ceof: false, ueof: false, dead: false, hdr: false });
+			let peer = a.peername() || {};
+			push(conns, { c: a, ip: peer.address, peerPort: peer.port, odst: w.l.exact ? a.sockname() : null, u: null, st: 'init', craw: '', cbuf: '', ubuf: '', rbuf: '', t0: t, seen: t, tries: 0, ldc: w.l.dc, pport: w.l.pool, inf: null, raw: false, mt: false, nowk: false, rhost: '', rport: 0, trial: false, got: false, next: false, keep: '', dc: 0, ceof: false, ueof: false, dead: false, hdr: false });
 			continue;
 		}
 		let c = w.c;
@@ -728,7 +790,7 @@ while (true) {
 			if (!result) continue;
 			if (result < 0) {
 				if (alt) { a.up.bad = t + BAD_MS; cancel_backup(c); }
-				else retry(c, t);
+				else retry(c, t, false, 'handshake');
 				continue;
 			}
 			if (alt) {
@@ -757,7 +819,9 @@ while (true) {
 			continue;
 		}
 		if (ev & (socket.POLLERR | socket.POLLNVAL)) {
-			if (w.side == 'u' && c.st == 'relay') c.sockerr = c.u.getopt(socket.SOL_SOCKET, socket.SO_ERROR);
+			// SO_ERROR is cleared by reading it. Capture it on the affected socket before close.
+			let end = w.side == 'c' ? c.c : c.u;
+			c.sockerr = end.getopt(socket.SOL_SOCKET, socket.SO_ERROR);
 			ended(c, 'error-' + w.side);
 			continue;
 		}
@@ -841,10 +905,10 @@ while (true) {
 			else if (t - c.t0 > INIT_MS) { why.short++; stat.refused++; drop(c); }
 			continue;
 		}
-		if (c.st == 'conn') { if (t - c.t0 > CONN_MS) retry(c, t, true); continue; }
+		if (c.st == 'conn') { if (t - c.t0 > CONN_MS) retry(c, t, true, 'connect-timeout'); continue; }
 		if (c.st != 'relay') {
 			if (c.alt && c.alt.st == 'conn' && t - c.alt.t0 > CONN_MS) cancel_backup(c);
-			if (t - c.t0 >= (tls && c.up.wk ? WORKER_MS : UP_MS)) retry(c, t);
+			if (t - c.t0 >= (tls && c.up.wk ? WORKER_MS : UP_MS)) retry(c, t, false, 'upgrade-timeout');
 			else hedge(c, t);
 			continue;
 		}

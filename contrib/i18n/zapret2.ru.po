@@ -3546,3 +3546,57 @@ msgstr "Получено %s · Соединений с загрузкой от 6
 
 msgid "App connections by device"
 msgstr "Подключения приложений по устройствам"
+
+msgid "Connection setup failed"
+msgstr "Не удалось установить соединение"
+
+msgid "No upstream connection available"
+msgstr "Нет доступного подключения к серверу"
+
+msgid "Connection or WebSocket handshake failed"
+msgstr "Ошибка подключения или согласования WebSocket"
+
+msgid "TCP connection timed out"
+msgstr "Истекло время подключения по TCP"
+
+msgid "WebSocket handshake timed out"
+msgstr "Истекло время согласования WebSocket"
+
+msgid "Unexpected WebSocket closure"
+msgstr "Неожиданное закрытие WebSocket"
+
+msgid "Received %s"
+msgstr "Получено %s"
+
+msgid "Last occurrence: %s"
+msgstr "Последний случай — %s"
+
+msgid "Connection errors (%d)"
+msgstr "Ошибки соединения (%d)"
+
+msgid "Filter by device"
+msgstr "Фильтр по устройству"
+
+msgid "Elapsed %d ms · Received %s · Queued for device %s"
+msgstr "Прошло %d мс · Получено %s · В очереди к устройству %s"
+
+msgid "No data received"
+msgstr "Ответных данных не было"
+
+msgid "Last data arrived %d ms before the error"
+msgstr "Последние данные пришли за %d мс до ошибки"
+
+msgid "No recent errors."
+msgstr "Недавних ошибок нет."
+
+msgid "Telegram error log"
+msgstr "Журнал ошибок Telegram"
+
+msgid "Last 64 errors across devices. The log stays in RAM until the router restarts."
+msgstr "Последние 64 ошибки всех устройств. Журнал хранится в оперативной памяти до перезагрузки роутера."
+
+msgid "Failed to read the error log."
+msgstr "Не удалось прочитать журнал ошибок."
+
+msgid "All devices"
+msgstr "Все устройства"
