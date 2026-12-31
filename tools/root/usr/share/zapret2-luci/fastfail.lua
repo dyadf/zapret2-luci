@@ -365,6 +365,19 @@ end
 function ff_watch(ctx, desync)
 	local dis = desync.dis
 	if not dis.tcp then return end
+	local flags = dis.tcp.th_flags
+	if bitand(flags, TH_RST) ~= 0 or bitand(flags, TH_FIN) ~= 0 then
+		local key = desync.outgoing and
+			(ntop(dis_ipsrc(dis)) .. ":" .. dis.tcp.th_sport .. ">" .. ntop(dis_ipdst(dis)) .. ":" .. dis.tcp.th_dport) or ff_key(dis)
+		-- A closing FIN can carry the first response or the final download ACK.
+		local fin = bitand(flags, TH_RST) == 0
+		local response = fin and not desync.outgoing and #dis.payload > 0
+		if not response and FFW.conn[key] then FFW.conn[key].done = true end
+		if FFW.syn[key] then FFW.syn[key].answered = true end
+		if FFW.ws[key] then FFW.ws[key].closed = true end
+		if fin and desync.outgoing then ff_win(desync) end
+		if not response then return end
+	end
 	if desync.outgoing then
 		ff_syn(desync)
 		local verdict = ff_win(desync)
@@ -374,7 +387,6 @@ function ff_watch(ctx, desync)
 	local stat = desync.arg.stat or "/tmp/zapret2-fastfail.stat"
 	if desync.arg.dev then FFW.devfile = desync.arg.dev end
 	if desync.arg.cutmax then FFW.cutmax = tonumber(desync.arg.cutmax) end
-	local flags = dis.tcp.th_flags
 	local key = ff_key(dis)
 	if bitand(flags, TH_SYN) ~= 0 then
 		local sy = FFW.syn[key]

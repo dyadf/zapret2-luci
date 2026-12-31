@@ -819,10 +819,10 @@ $LUCI/diag.sh sites nonexistent.invalid > /tmp/dg.log 2>&1; rc=$?
 sed 's/^/    /' /tmp/dg.log | head -n 8
 check "diag sites runs to the end" "[ $rc = 0 ] && grep -q 'summary' /tmp/dg.log"
 check "missing DNS answer classified" "grep -q 'RESULT NODNS\|=> NODNS' /tmp/dg.log"
-check "diag: silence after the TCP handshake = DPI, not an IP block" "DIAG_TEST=1 DIAG_TMO=3 $LUCI/diag.sh _probe silent.test $STUB_SILENT | grep -q '^DPI|'"
+check "diag: silence after TCP is a TLS timeout, cause unknown" "DIAG_TEST=1 DIAG_TMO=3 $LUCI/diag.sh _probe silent.test $STUB_SILENT | grep -q '^TLS|'"
 echo 2 > /tmp/pdrop; PD2=$(DIAG_TEST=1 DIAG_TMO=3 DIAG_PROBE_DROP=/tmp/pdrop $LUCI/diag.sh _probe at1.test 127.0.0.1); echo 3 > /tmp/pdrop; PD3=$(DIAG_TEST=1 DIAG_TMO=3 DIAG_PROBE_DROP=/tmp/pdrop $LUCI/diag.sh _probe at1.test 127.0.0.1); rm -f /tmp/pdrop
 check "diag: a connection that got no answer is tried twice more - two lost tries are not called a blocked address, three are" "[ -n '$PD2' ] && ! echo '$PD2' | grep -q 'connect timeout' && echo '$PD3' | grep -q '^IPBLOCK|TCP connect timeout'"
-check "diag: a refused connection = blocked address" "DIAG_TEST=1 DIAG_TMO=3 $LUCI/diag.sh _probe hard.test $STUB_HARD | grep -q '^IPBLOCK|'"
+check "diag: a refused connection is a TCP failure" "DIAG_TEST=1 DIAG_TMO=3 $LUCI/diag.sh _probe hard.test $STUB_HARD | grep -q '^IPBLOCK|'"
 $LUCI/diag.sh dns nonexistent.invalid > /tmp/dg2.log 2>&1; rc=$?
 check "diag dns runs"             "[ $rc = 0 ] && grep -q 'DoH cloudflare' /tmp/dg2.log"
 $LUCI/status-info.sh > /tmp/si.log 2>&1; rc=$?
@@ -1722,6 +1722,8 @@ PK() { printf '%s\n' "$1" | sh -c ". $LUCI/comfunc.sh; pkt_from_opt $2"; }
 check "automatic packet counts: 20 3 5 3; the automatic host list or an --in-range = 10 incoming TCP; -d<N> counts the handshake; a range past 200 or without an end changes nothing" "[ \"\$(PK '--filter-tcp=443 --lua-desync=multisplit:pos=1' 0)\" = '20 3 5 3' ] && [ \"\$(PK '--filter-tcp=443 --lua-desync=multisplit:pos=1' 1)\" = '20 10 5 3' ] && [ \"\$(PK '--filter-tcp=443 --in-range=-s5556 --out-range=-d40 --lua-desync=wssize:wsize=1:scale=6 --new --filter-udp=443 --out-range=-n300 --in-range=-n7 --lua-desync=fake:blob=0x00' 0)\" = '43 10 5 7' ] && [ \"\$(PK '--filter-tcp=443 --out-range=s1- --in-range=x --lua-desync=multisplit:pos=1' 0)\" = '20 3 5 3' ]"
 printf '%s\n' 'table inet zapret2 {' '  meta mark set mark or 0x40000000' '}' 'table inet other {' '  meta mark set mark and 0xbfffffff xor 0x40000000' '  ct mark set 0x00100000' '}' > /tmp/mk-nft.txt
 MK() { MARKS_NFT="$1" MARKS_IPRULE="$2" sh -c ". $LUCI/comfunc.sh; marks_free"; }
+printf '%s\n' 'table inet other {' 'meta mark set meta mark | 0x40000000' '}' >/tmp/mark233
+check "symbolic nft OR reserves a used bit" "[ \"\$(MK 'cat /tmp/mark233' true)\" = '0x80000000 0x20000000' ]"
 check "automatic marks: the stock ones while nothing else sets them (zapret2's own table and a mask do not count); a table of other software that sets 0x40000000 -> another free bit; a routing rule on 0x20000000 -> the second mark moves" "[ \"\$(MK true true)\" = '0x40000000 0x20000000' ] && [ \"\$(MK 'head -n 3 /tmp/mk-nft.txt' true)\" = '0x40000000 0x20000000' ] && [ \"\$(MK 'cat /tmp/mk-nft.txt' true)\" = '0x80000000 0x20000000' ] && [ \"\$(MK true 'echo 100: from all fwmark 0x20000000/0x20000000 lookup 100')\" = '0x40000000 0x10000000' ]"
 uci set zapret2.config.DESYNC_MARK=0x10000000; uci set zapret2.config.NFQWS2_TCP_PKT_IN=7; uci -q delete zapret2.config.NFQWS2_MANUAL; uci commit zapret2
 $LUCI/renew-cfg.sh >/dev/null 2>&1; A_MAN=$(uci -q get zapret2.config.NFQWS2_MANUAL)
@@ -1975,12 +1977,57 @@ EOF
 ) && ok "network r232 regression" || bad "network r232 regression"
 
 
+# r233: isolate HTTP status, loss accounting and local history.
+(
+	WORK=/tmp/net233; mkdir -p "$WORK"; YT_RAM=$WORK/yt
+	sed -n '/^probe1()$/,/^}/p; /^device_record()$/,/^}/p; /^device_history()$/,/^}/p; /^queue_sample()$/,/^}/p; /^nfq_expected()$/,/^}/p' "$DG" > "$WORK/functions"
+	sed -n '/^video_order()$/,/^}/p; /^video_scores()$/,/^}/p' "$AT" >> "$WORK/functions"
+	sed -i "s#/tmp/zapret2.d/tg[.]#$WORK/tg.#g" "$WORK/functions"
+	. "$WORK/functions"
+	curl() { echo "$status 1 0.045 8192"; return "$result"; }
+	result=0
+	for pair in 403:DENIED 429:LIMIT 503:UNAVAILABLE 200:OK; do
+		status=${pair%:*}; probe1 a.test 192.0.2.1 3 | grep -q "^${pair#*:}|" || exit 1
+	done
+	result=28; probe1 a.test 192.0.2.1 3 | grep -q '^FREEZE|' || exit 1
+	nft() { printf 'table inet zapret2 {\n chain main {\n queue num 300\n chain luci_ff {\n queue num 301\n'; }
+	DIAG_NFQ_PROC=$WORK/nfq
+	printf '300 1 2 0 0 10 5\n301 2 1 0 0 1 0\n900 3 0 0 0 0 5\n' > "$WORK/nfq"
+	queue_sample
+	printf '300 1 2 0 0 11 6\n301 4 1 0 0 9 0\n900 3 0 0 0 0 8\n' > "$WORK/nfq"
+	queue_sample
+	grep -q '300 1 main 17 2 ' "$YT_RAM.queues" && grep -q '301 4 youtube 9 0 ' "$YT_RAM.queues" && grep -q '900 3 other 8 3 ' "$YT_RAM.queues" || exit 1
+	now=$(date +%s)
+	echo "$now 192.0.2.1 198.51.100.1 375000 tcp 1 0 0" > "$YT_RAM.latest"
+	echo "$((now/300-6)) 192.0.2.2 tg 2 100 0 1" > "$YT_RAM.devices"
+	device_record; device_record
+	device_history 15 | grep -qx '192.0.2.1|tcp|1|375000|1|0' || exit 1
+	if device_history 15 | grep -q '|tg|'; then exit 1; fi
+	device_history 60 | grep -qx '192.0.2.2|tg|2|50|0|1' || exit 1
+	if grep -q '198.51.100.1' "$YT_RAM.devices"; then exit 1; fi
+	echo 881 > "$WORK/tg.pid"
+	echo "881 192.0.2.3 $((now-60)) 1000 2" > "$YT_RAM.tg"
+	printf '%s 0\ndevice 192.0.2.3 1 4 3 0 0 6001000 0 0\n' "$now" > "$WORK/tg.stat"
+	device_record; device_record
+	device_history 15 | grep -qx '192.0.2.3|tg|1|100000|0|1' || exit 1
+	printf 'google|3|3|3|current|old\ngoogle|3|3|5|catalog|new\n#confirmed|google|new\n#sites|google|1|1|new\n#sites|google|1|1|old\n#video|google|50|3|1|100|old\n#video|google|90|12|2|100|new\n' > "$WORK/order"
+	video_order "$WORK/order" | head -n1 | grep -q '|new$' || exit 1
+	echo '#browser|google|1|2|new' >> "$WORK/order"
+	video_order "$WORK/order" | head -n1 | grep -q '|old$' || exit 1
+	echo '1|3|cand|tls' > "$WORK/in"
+	echo '#hardmix|google|3|3|3|50|50|0|0|1|cand|tls' > "$WORK/hm"
+	printf '1 7500000 0.1 4.1 0 20\n1 0 0 5 timeout 20\n' > "$WORK/raw"
+	video_scores "$WORK/in" "$WORK/hm" "$WORK/raw" | grep -q '^#vcheck|google|timeout|1|0|1|' || exit 1
+	sed -i 's/timeout/changed/' "$WORK/raw"
+	if video_scores "$WORK/in" "$WORK/hm" "$WORK/raw" | grep -q '^#video|'; then exit 1; fi
+) && ok "network r233 regression" || bad "network r233 regression"
+
 # r231: exercise the installed helpers with deterministic counters and DNS.
 (
 	WORK=/tmp/net231
 	mkdir -p "$WORK"; YT_RAM=$WORK/yt
-	sed -n '/^nfq_expected()$/,/^}/p; /^nfq_health()$/,/^}/p; /^yt_flows()$/,/^}/p; /^load_sample()$/,/^}/p; /^yt_analyse()$/,/^}/p; /^yt_quality()$/,/^}/p; /^H()$/,/^}/p' "$DG" > "$WORK/functions"
-	sed -n '/^video_scores()$/,/^}/p; /^pre_dns_retry()$/,/^}/p' "$AT" >> "$WORK/functions"
+	sed -n '/^nfq_expected()$/,/^}/p; /^nfq_health()$/,/^}/p; /^yt_flows()$/,/^}/p; /^queue_sample()$/,/^}/p; /^load_sample()$/,/^}/p; /^yt_analyse()$/,/^}/p; /^yt_quality()$/,/^}/p; /^H()$/,/^}/p' "$DG" > "$WORK/functions"
+	sed -n '/^video_order()$/,/^}/p; /^video_scores()$/,/^}/p; /^pre_dns_retry()$/,/^}/p' "$AT" >> "$WORK/functions"
 	. "$WORK/functions"
 	DIAG_NFQ_PROC=/tmp/nfq.proc
 	printf 'chain main {\n tcp dport 443 queue num 300-301 bypass\n}\n' > "$WORK/rules"
@@ -2008,6 +2055,8 @@ EOF
 		echo "udp 2001:db8::1 1882 2001:db8::2 $i $((i*16000000))"
 		echo "tcp 192.0.2.2 1883 198.51.100.2 $i $((i%3*3000000))"
 	done > "$WORK/sample"
+	awk '$1!="time" {$6=100000} {print}' "$WORK/sample" > "$WORK/stalled"
+	yt_analyse 132 "$WORK/stalled" | grep -q ' 0 tcp 0 0 4$' || exit 1
 	yt_analyse 132 "$WORK/sample" > "$WORK/rates"
 	grep -q '375000 tcp 1 1' "$WORK/rates" && grep -q '2000000 udp 0 1' "$WORK/rates" &&
 		[ "$(grep -c 'tcp 1 ' "$WORK/rates")" = 1 ] || exit 1
@@ -2017,7 +2066,7 @@ EOF
 	echo '1|3|cand|tls' > "$WORK/in"
 	echo '#hardmix|google|3|3|3|50|50|0|0|1|cand|tls' > "$WORK/hm"
 	echo '1 7500000 0.1 4.1 0 20' > "$WORK/raw"
-	[ -z "$(video_scores "$WORK/in" "$WORK/hm" "$WORK/raw")" ] || exit 1
+	video_scores "$WORK/in" "$WORK/hm" "$WORK/raw" | grep -q "^#vcheck|google|insufficient|" || exit 1
 	echo '1 7500000 0.1 4.1 0 20' >> "$WORK/raw"
 	video_scores "$WORK/in" "$WORK/hm" "$WORK/raw" | grep -q '^#video|google|97|15.00|2|100|tls' || exit 1
 	AT_DIR=$WORK EXE_DIR=$WORK AUTOTUNE_DNS=1 AUTOTUNE_DNS_FIX=1
@@ -2769,9 +2818,10 @@ check "stuck player: 'skipcache open off' takes it out (the cache is only refuse
 gvx skipcache apply >/dev/null 2>&1; gvx tick >/dev/null 2>&1
 check "cache by name: again and by the minute step = nothing more (no second restart of dnsmasq)" "[ \"\$(grep -c 'dnsmasq restart' /tmp/gvn.calls)\" = 1 ] && nft list chain inet zapret2_luci_gvn luci_gvmark >/dev/null 2>&1"
 nft add chain inet zapret2_luci_gvn luci_gvban '{ type filter hook forward priority filter - 1; }'; sed -i 's/^[0-9][0-9]* /3 /' /tmp/zapret2.d/gvn.stamp
+nft add element inet zapret2_luci_gvn gvdns6 '{ 2001:db8::33 timeout 10m }'
 nft add element inet zapret2_luci_gvn gvdns4 '{ 74.125.104.230 }'
 gvx tick >/dev/null 2>&1
-check "cache by name: the table of an older build (with its ban chain) is rebuilt once, the addresses dnsmasq gave are kept" "! nft list chain inet zapret2_luci_gvn luci_gvban >/dev/null 2>&1 && grep -q '^4 ' /tmp/zapret2.d/gvn.stamp && nft list set inet zapret2_luci_gvn gvdns6 | grep -q ipv6_addr && nft list set inet zapret2_luci_gvn gvdns4 | grep -q 74.125.104.230 && gvx skipcache status | grep -qx 'byname|on|1'"
+check "cache by name: the table of an older build (with its ban chain) is rebuilt once, the addresses dnsmasq gave are kept" "! nft list chain inet zapret2_luci_gvn luci_gvban >/dev/null 2>&1 && grep -q '^4 ' /tmp/zapret2.d/gvn.stamp && nft list set inet zapret2_luci_gvn gvdns6 | grep -q '2001:db8::33 .*expires [0-9]m' && nft list set inet zapret2_luci_gvn gvdns4 | grep -q 74.125.104.230 && gvx skipcache status | grep -qx 'byname|on|1'"
 check "cache names: automatic by default and not hidden while no video has come from Google's servers (a player may have no other server) - no 'no such name' line, the status says so" "! grep -q bogus $GVD/zapret2-luci-gvn.conf && gvx skipcache status | grep -qx 'hide|noalt|auto' && [ ! -f /tmp/zapret2.d/sc.hidden ]"
 gvx skipcache hide on >/dev/null 2>&1
 sed 's/^/    drop-in now: /' $GVD/zapret2-luci-gvn.conf 2>/dev/null

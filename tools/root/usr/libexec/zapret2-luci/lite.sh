@@ -109,6 +109,10 @@ keep_cur()
 	local c i
 	c=$( cur $1 )
 	[ -n "$c" ] || return 1
+	if [ "$1" = google ] && grep -q '^#vbest|google|' "$LITE_RES" &&
+		[ "$(rows google | head -n1)" = "$(sed -n 's/^#vbest|google|//p' "$LITE_RES" | head -n1)" ]; then
+		return 1
+	fi
 	i=$( awk -F'|' -v P="$1" -v C="$c" '
 		function st(   s) { s = substr($0, length($1) + length($2) + length($3) + length($4) + length($5) + 6); gsub(/ +/, " ", s); return s }
 		$1 == "#sites" && $2 == P { s = substr($0, length($1) + length($2) + length($3) + length($4) + 5); gsub(/ +/, " ", s); sn[s] = $3 + 0; next }
@@ -190,28 +194,28 @@ apply_set()
 
 try_site()
 {
-	local t i=0
+	local result
 	if [ -n "$LITE_PROBE" ]; then "$LITE_PROBE" "$1"; return; fi
-	while [ $i -lt 3 ]; do
-		i=$((i + 1))
-		t=$( curl -4 -s -I -o /dev/null --connect-timeout 3 --max-time 5 -w '%{time_appconnect}' "https://$1/" 2>/dev/null )
-		[ -n "$( echo "$t" | tr -d '0.,' )" ] && return 0
-	done
-	return 1
+	result=$(DIAG_TMO=5 "$DIAG" verify-site "$1" 2>/dev/null)
+	case "$result" in
+		OK) return 0 ;;
+		*) echo "$result"; return 1 ;;
+	esac
 }
 
 verify()
 {
-	local d list ok=0 n=0 bad=
+	local d list ok=0 n=0 bad= result
 	[ -n "$LITE_NOWAIT" ] || sleep 8
 	list=$( { tls_doms; echo; doms google "$LITE_GOOGLE"; } | tr ',' '\n' | awk 'NF && !s[$0]++' )
 	rm -f /tmp/zapret2.d/lite.v.*
 	for d in $list; do
-		( if try_site "$d"; then echo "$d ok"; else echo "$d fail"; fi ) > "/tmp/zapret2.d/lite.v.$( echo "$d" | md5sum | cut -c1-12 )" &
+		( if result=$(try_site "$d"); then echo "$d ok"; else echo "$d fail $result"; fi ) > "/tmp/zapret2.d/lite.v.$( echo "$d" | md5sum | cut -c1-12 )" &
 	done
 	wait
 	ok=$( cat /tmp/zapret2.d/lite.v.* 2>/dev/null | grep -c ' ok$' )
 	n=$( cat /tmp/zapret2.d/lite.v.* 2>/dev/null | grep -c . )
+	awk '$2=="fail" && $3~/^[A-Z]+$/ {print "site " $1 " " $3}' /tmp/zapret2.d/lite.v.* >> "$LITE_LOG" 2>/dev/null
 	bad=$( cat /tmp/zapret2.d/lite.v.* 2>/dev/null | awk '$2 == "fail" { printf "%s%s", s, $1; s = "," }' )
 	rm -f /tmp/zapret2.d/lite.v.*
 	echo "$( date +%s )|$ok|$n|$bad" > "$LITE_VERIFY"

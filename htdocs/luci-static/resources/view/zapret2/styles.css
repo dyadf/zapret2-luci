@@ -76,3 +76,6 @@ textarea, .cbi-value textarea
     .z2-net strong { text-align: end; }
     .z2-net span { grid-column: 1 / -1; }
 }
+
+.z2-stats { overflow-wrap: anywhere; max-height: 22rem; overflow-y: auto; }
+.z2-stats > div { padding: .5rem; border-block-start: 1px solid rgba(128,128,128,.25); }

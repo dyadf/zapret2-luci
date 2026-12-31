@@ -369,6 +369,14 @@ return baseclass.extend({
                     let f = l.split('|');
                     hardn[f[1] + '|' + f.slice(4).join('|')] = { ok: +f[2], n: +f[3] };
                 });
+                const checks = new Map();
+                for (const l of lines.filter(l => l.startsWith('#vcheck|google|'))) {
+                    const [, , status, complete, partial, timeout, other, ...st] = l.split('|');
+                    const label = { complete:_('Two completed samples'), partial:_('Partial transfer'), timeout:_('Timeout'),
+                        changed:_('Video server changed'), unstable:_('Unstable rate'), error:_('Transfer error'), insufficient:_('Insufficient samples') };
+                    checks.set(st.join('|'), (label[status] || status) + ' · ' +
+                        _('Complete %s · partial %s · timeouts %s · other %s').format(complete, partial, timeout, other));
+                }
                 const video = new Map();
                 for (const l of lines.filter(l => l.startsWith('#video|google|'))) {
                     const [, , score, speed, complete, first, ...st] = l.split('|');
@@ -489,12 +497,6 @@ return baseclass.extend({
                     let base = pr.find(f => f[4] == 'baseline');
                     pr = pr.filter(f => f[4] != 'baseline');
                     let penal = (st) => p.id == 'google' && /autottl=/.test(st);
-                    // Reorder only measured finalists, leaving untested rows in place.
-                    if (p.id == 'google' && video.size > 1) {
-                        const get = f => video.get(f.slice(5).join('|'));
-                        const measured = pr.filter(get).sort((a,b) => get(b).score - get(a).score);
-                        pr = pr.map(f => get(f) ? measured.shift() : f);
-                    }
                     let best = pr.find(f => {
                         let st = f.slice(5).join('|'), t = t1620[p.id + '|' + st], b = brw[p.id + '|' + st], pl = player[p.id + '|' + st];
                         if (pl && (pl.bp < pl.bn || pl.hp < pl.hn)) return false;
@@ -537,7 +539,7 @@ return baseclass.extend({
                               si ? si.open + ' / ' + si.n : '-'),
                             E('td', { 'class': 'td', 'style': ok == total ? 'color:#2ea256' : '' },
                               ok + ' / ' + total + (rechecked ? ' ✓' : '')),
-                            E('td', { 'class': 'td' }, [ok ? f[3] + ' ms' : '-', vs ? E('div', {}, _('Video %s/100 · %s Mbps · %s/2 · TTFB %s ms').format(vs.score, vs.speed, vs.complete, vs.first)) : '']),
+                            E('td', { 'class': 'td' }, [ok ? f[3] + ' ms' : '-', vs ? E('div', {}, _('Video %s/100 · %s Mbps · %s/2 · TTFB %s ms').format(vs.score, vs.speed, vs.complete, vs.first)) : '', p.id == 'google' && checks.has(strat) ? E('small', {style:'display:block'}, checks.get(strat)) : '']),
                             !has.brw ? '' : E('td', { 'class': 'td', 'style': b ? (b.pass == b.tested ? 'color:#2ea256' : 'color:#c00') : '' },
                               b ? b.pass + ' / ' + b.tested : '-'),
                             !has.pl ? '' : E('td', { 'class': 'td', 'style': pl ? ((pl.bp == pl.bn && pl.hp == pl.hn) ? 'color:#2ea256' : 'color:#c00') : '' },

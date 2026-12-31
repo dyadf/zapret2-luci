@@ -109,7 +109,7 @@ probe1()
 	if [ -n "$DIAG_PROBE_DROP" ] && [ -s "$DIAG_PROBE_DROP" ]; then
 		n=$( cat "$DIAG_PROBE_DROP" ); n=$(( n - 1 ))
 		if [ $n -gt 0 ]; then echo $n > "$DIAG_PROBE_DROP"; else : > "$DIAG_PROBE_DROP"; fi
-		echo "IPBLOCK|TCP connect timeout: IP/port blocked, zapret cannot help"
+		echo "IPBLOCK|TCP connect timeout: no response"
 		return
 	fi
 	out=$( curl -4 -s -o /dev/null -A "$UA" --connect-timeout $3 --max-time ${DIAG_TMO:-10} \
@@ -122,35 +122,35 @@ $out
 EOF
 	code=${code:-000}; nc=${nc:-0}; ta=${ta:-0}; size=${size:-0}
 	size=${size%%.*}
-	zero() { case "$1" in 0|0.0*|0,0*) return 0 ;; esac; return 1; }
+	zero() { case "$1" in *[1-9]*) return 1 ;; *) return 0 ;; esac; }
+	# A reply proves transport reachability even if the service rejects the request.
+	case "$code" in
+		403) echo "DENIED|HTTP 403: access denied"; return ;;
+		429) echo "LIMIT|HTTP 429: too many requests"; return ;;
+		503) echo "UNAVAILABLE|HTTP 503: service unavailable"; return ;;
+		4??|5??) echo "HTTP|HTTP $code"; return ;;
+	esac
 	case $rc in
 		0)
 			case "$code" in
 				301|302|303|307|308) redirect_result "$code" "$target" "$d" ;;
-				*) echo "OK|HTTP $code, $size bytes" ;;
+				204|205) echo "OK|HTTP $code, empty response expected" ;;
+				2??) if [ "$size" -gt 0 ]; then echo "OK|HTTP $code, $size bytes"
+					else echo "EMPTY|HTTP $code, empty body"; fi ;;
+				*) echo "UNKNOWN|HTTP $code" ;;
 			esac ;;
 		28)
-			if [ "$nc" = 0 ]; then
-				echo "IPBLOCK|TCP connect timeout: IP/port blocked, zapret cannot help"
-			elif zero "$ta"; then
-				echo "DPI|TLS handshake stalled after ClientHello: DPI, the strategy does not work"
-			elif [ "$size" -gt 0 ] && [ "$size" -lt 40000 ]; then
-				echo "FREEZE|download froze at $size bytes: 16-20 KB limit on this hosting"
-			else
-				echo "SLOW|timed out after $size bytes"
-			fi ;;
-		7)
-			echo "IPBLOCK|connection refused/unreachable" ;;
-		35|56)
-			if zero "$ta"; then
-				echo "DPI|connection reset during TLS handshake: DPI, the strategy does not work"
-			else
-				echo "RESET|connection reset after the handshake"
-			fi ;;
-		51|60)
-			echo "CERT|bad certificate: block page or DNS spoofing" ;;
-		*)
-			echo "ERROR|curl exit code $rc" ;;
+			if [ "$nc" = 0 ]; then echo "IPBLOCK|TCP connect timeout: no response"
+			elif zero "$ta"; then echo "TLS|TLS handshake timed out"
+			elif [ "$size" -gt 0 ]; then echo "FREEZE|download stopped after $size bytes"
+			else echo "SLOW|no body before timeout"; fi ;;
+		6) echo "NODNS|no DNS answer" ;;
+		7) echo "IPBLOCK|connection refused/unreachable" ;;
+		18) echo "FREEZE|incomplete transfer after $size bytes" ;;
+		35) echo "TLS|TLS handshake failed" ;;
+		52|56) echo "RESET|connection closed or receive error, $size bytes" ;;
+		51|60) echo "CERT|certificate verification failed" ;;
+		*) echo "UNKNOWN|curl exit code $rc" ;;
 	esac
 }
 
@@ -190,9 +190,9 @@ site_job()
 			if [ -n "$doh_ip" ] && ! echo "$r_ips" | grep -qx "$doh_ip"; then
 				res2=$( probe "$d" "$doh_ip" )
 				echo "  $doh_ip (DoH)   : ${res2%%|*} - ${res2#*|}"
-				if [ "$verdict" != OK ] && [ "${res2%%|*}" = OK ]; then
+				if echo "$verdict" | grep -Eq "^(IPBLOCK|TLS|RESET|CERT)$" && [ "${res2%%|*}" = OK ]; then
 					verdict=DNS
-					echo "  NOTE: the address from the router DNS fails but the DoH one works: change the router DNS/DoH provider"
+					echo "  NOTE: the alternate address worked, check DNS and routing"
 				fi
 			fi
 			echo "  RESULT $verdict"
@@ -225,11 +225,14 @@ summary()
 	grep -h 'RESULT ' "$WORK"/[0-9]* 2>/dev/null | awk '{print $2}' | sort | uniq -c |
 		awk '{ printf "  %-7s %s\n", $2, $1 }'
 	cat <<-EOT
-	  OK      works through the current zapret2 config
-	  DPI     DPI is not fooled: try another strategy (Blockcheck page)
-	  IPBLOCK the address is blocked by IP: no DPI bypass helps, only another IP or a proxy
-	  DNS     the router DNS returns a blocked address while DoH returns a working one
-	  FREEZE  "16-20 KB" freeze of a hosting range: needs a whitelisted SNI or another protocol
+	  OK      HTTP response received
+	  DPI     possible block page
+	  IPBLOCK TCP connection failed, cause undetermined
+	  DNS     an alternate address worked
+	  TLS / CERT handshake or certificate error
+	  RESET / FREEZE connection closed or transfer stopped
+	  DENIED / LIMIT / UNAVAILABLE HTTP 403 / 429 / 503
+	  EMPTY / SLOW / UNKNOWN insufficient data to establish a cause
 	  PROXY   handled by Podkop/sing-box, not by zapret2
 	EOT
 }
@@ -634,7 +637,7 @@ site_round()
 
 health_sites()
 {
-	local d r ipb= dpi= dns= frz= ok=0 n=0 pf=-
+	local d r ipb= dpi= dns= frz= other= ok=0 n=0 pf=-
 	site_round ${DIAG_HEALTH_SITES:-www.youtube.com discord.com x.com www.instagram.com www.facebook.com rutracker.org} > "$WORK/hs"
 	while IFS='|' read -r d r; do
 		n=$((n + 1))
@@ -643,8 +646,8 @@ health_sites()
 			IPBLOCK)  ipb="$ipb $d" ;;
 			DNS)      dns="$dns $d" ;;
 			FREEZE)   frz="$frz $d" ;;
-			NODNS)    ;;
-			*)        dpi="$dpi $d" ;;
+			DPI)      dpi="$dpi $d" ;;
+			*)        other="$other $d ($r)" ;;
 		esac
 	done < "$WORK/hs"
 	for d in $ipb $dns; do
@@ -656,7 +659,8 @@ health_sites()
 	[ -n "$ipb" ] && H info ipblock $pf "$ipb"
 	[ -n "$dns" ] && H warn dnsaddr $pf "$dns"
 	[ -n "$frz" ] && H info freeze - "$frz"
-	[ -z "$dpi$ipb$dns$frz" ] && H ok sites-ok - $ok $n
+	[ -z "$other" ] || H warn sitecause - "$other"
+	[ -z "$dpi$ipb$dns$frz$other" ] && H ok sites-ok - $ok $n
 }
 
 do_health()
@@ -1733,27 +1737,41 @@ gvn_dropin()
 	return 0
 }
 
+# On schema migration keep only unexpired addresses and their remaining TTL.
 gvn_elems()
 {
-	nft list set inet $GVN_T "$1" 2>/dev/null | tr ',{}' '\n\n\n' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' | sort -u |
-		awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $1 }'
+	nft list set inet "$GVN_T" "$1" 2>/dev/null | tr ',{}' '\n\n\n' |
+	awk '$1~/^[0-9a-fA-F.:]+$/ && $1~/[.:]/ {
+		for(i=2;i<NF;i++) if($i=="expires" && $(i+1)~/^[0-9][0-9dhms]*$/ && $(i+1)+0>0)
+			printf "%s%s timeout %s", (n++ ? ", " : ""), $1, $(i+1)
+	}'
 }
 
 gvn_table()
 {
-	local st nets e4
+	local st nets e4 e6 skip
 	st="$GVN_VER $( md5sum < $GVN_NETS 2>/dev/null | cut -c1-32 )"
 	if nft list chain inet $GVN_T luci_gvmark >/dev/null 2>&1 && [ "$( cat $GVN_STAMP 2>/dev/null )" = "$st" ]; then return 0; fi
 	nets=$( grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/[0-9]+$' $GVN_NETS 2>/dev/null | tr '\n' ',' | sed 's/,$//' )
 	[ -n "$nets" ] || return 1
+	# Updating network membership alone must not flush learned DNS sets.
+	if [ "$(cut -d' ' -f1 "$GVN_STAMP" 2>/dev/null)" = "$GVN_VER" ] &&
+		nft list chain inet "$GVN_T" luci_gvmark >/dev/null 2>&1 &&
+		nft list set inet "$GVN_T" gvdns6 >/dev/null 2>&1 &&
+		printf 'flush set inet %s goog4\nadd element inet %s goog4 { %s }\n' "$GVN_T" "$GVN_T" "$nets" | nft -f -; then
+		echo "$st" > "$GVN_STAMP"
+		return 0
+	fi
 	e4=$( gvn_elems gvdns4 )
+	e6=$( gvn_elems gvdns6 )
+	skip=$( gvn_elems gvskip4 )
 	nft -f - <<EOF || return 1
 table inet $GVN_T
 delete table inet $GVN_T
 table inet $GVN_T {
-	set gvdns6 { type ipv6_addr; flags timeout; timeout 2h; size 2048; }
+	set gvdns6 { type ipv6_addr; flags timeout; timeout 2h; size 2048; $( [ -n "$e6" ] && echo "elements = { $e6 }" ) }
 	set gvdns4 { type ipv4_addr; flags timeout; timeout 2h; $( [ -n "$e4" ] && echo "elements = { $e4 }" ) }
-	set gvskip4 { type ipv4_addr; flags timeout; timeout 2h; }
+	set gvskip4 { type ipv4_addr; flags timeout; timeout 2h; $( [ -n "$skip" ] && echo "elements = { $skip }" ) }
 	set goog4 { type ipv4_addr; flags interval; auto-merge; elements = { $nets } }
 	chain luci_gvmark {
 		type filter hook forward priority mangle - 10; policy accept;
@@ -2315,6 +2333,7 @@ do_tick()
 	gvn_apply >/dev/null 2>&1
 	pm_apply >/dev/null 2>&1
 	load_sample
+	device_record
 	if [ "$(ff_rate_mode)" != off ] && ! grep -q reduced "$YT_RAM.load"; then
 		"$EXE_DIR/diag.sh" _ytsample </dev/null >/dev/null 2>&1 &
 	fi
@@ -3085,12 +3104,104 @@ yt_flows()
 
 # Sample cumulative counters once a minute. Reduce diagnostics under load.
 YT_RAM=/tmp/zapret2.d/yt231
+# Queue id and listener must both match. Rebinding starts a new baseline.
+queue_sample()
+{
+	local proc=${DIAG_NFQ_PROC:-/proc/net/netfilter/nfnetlink_queue}
+	[ -r "$proc" ] || { rm -f "$YT_RAM.queues"; return 0; }
+	nft -t list ruleset 2>/dev/null | nfq_expected > "$WORK/owners"
+	awk -v own="inet/${ZAPRET_NFT_TABLE:-zapret2}/" -v old="$YT_RAM.queues" -v now="$(date +%s)" '
+		BEGIN {
+			while((getline line < old)>0) {
+				split(line,a," "); k=a[1] SUBSEP a[2] SUBSEP a[3]
+				if(now>=a[7] && now-a[7]<=150) prev[k]=a[4]
+			}
+			close(old)
+		}
+		FILENAME==ARGV[1] {
+			if(index($2,own)==1) group[$1]=($2==own "luci_ff"?"youtube":"main")
+			else if($2~/^inet\/zapret2_autotune\// && !($1 in group)) group[$1]="test"
+			next
+		}
+		NF>=7 {
+			g=($1 in group)?group[$1]:"other"
+			k=$1 SUBSEP $2 SUBSEP g; total=$6+$7
+			delta=(k in prev && total>=prev[k]) ? total-prev[k] : 0
+			printf "%s %s %s %.0f %.0f %s %d\n",$1,$2,g,total,delta,$3,now
+		}' "$WORK/owners" "$proc" > "$WORK/qs" && mv "$WORK/qs" "$YT_RAM.queues"
+}
+
+# At most 4096 five-minute buckets in tmpfs. No URLs, domain names or remote IPs.
+device_record()
+{
+	local now stamp pid tg=/tmp/zapret2.d/tg.stat
+	now=$(date +%s)
+	stamp=$(cat "$YT_RAM.seen" 2>/dev/null)
+	pid=$(cat /tmp/zapret2.d/tg.pid 2>/dev/null)
+	(
+		umask 077
+		: > "$WORK/delta"
+		if [ -s "$YT_RAM.latest" ]; then
+			awk -v now="$now" -v seen="${stamp:-0}" 'NF==8 && $1>seen && now>=$1 && now-$1<90 {
+				print $1,$2,$5,$4,$6,$8
+			}' "$YT_RAM.latest" > "$WORK/delta"
+		fi
+		if [ -s "$tg" ] && [ -n "$pid" ]; then
+			awk -v old="$YT_RAM.tg" -v out="$WORK/tg" -v pid="$pid" -v now="$now" '
+				BEGIN {
+					while((getline line < old)>0) {
+						split(line,a," "); if(a[1]==pid){at[a[2]]=a[3];rx[a[2]]=a[4];fail[a[2]]=a[5]}
+					}
+					close(old)
+				}
+				NR==1 {t=$1;if(t>now || now-t>120) exit}
+				$1=="device" && $2~/^[0-9a-fA-F.:]+$/ {
+					print pid,$2,t,$8,$5 > out
+					dt=t-at[$2]; bytes=$8-rx[$2]; errors=$5-fail[$2]
+					if(dt>0 && dt<=150 && bytes>=0 && errors>=0 && (bytes || errors))
+						printf "%d %s tg %.0f 0 %d\n",t,$2,bytes/dt,errors
+				}' "$tg" >> "$WORK/delta"
+			[ ! -s "$WORK/tg" ] || mv "$WORK/tg" "$YT_RAM.tg"
+		fi
+		# Expire idle clients even when all traffic has stopped.
+		[ -s "$WORK/delta" ] || [ -s "$YT_RAM.devices" ] || exit 0
+		[ -e "$YT_RAM.devices" ] || : > "$YT_RAM.devices"
+		awk -v now="$now" '
+			NF==6 && $2~/^[0-9a-fA-F.:]+$/ {
+				k=int($1/300) " " $2 " " $3
+				if(!(k in n)) order[++cnt]=k
+				n[k]++;rate[k]+=$4;bad[k]+=$5;err[k]+=$6
+			}
+			NF==7 && $1*300<=now && now-$1*300<86400 {
+				k=$1 " " $2 " " $3
+				if(!(k in n)) order[++cnt]=k
+				n[k]+=$4;rate[k]+=$5;bad[k]+=$6;err[k]+=$7
+			}
+			END{for(i=1;i<=cnt && i<=4096;i++){
+				k=order[i];printf "%s %d %.0f %d %d\n",k,n[k],rate[k],bad[k],err[k]
+			}}' "$WORK/delta" "$YT_RAM.devices" > "$WORK/devices" &&
+			mv "$WORK/devices" "$YT_RAM.devices" || return 1
+		awk '$3!="tg" && $1>m {m=$1} END{if(m)print m}' "$WORK/delta" > "$WORK/seen"
+		[ ! -s "$WORK/seen" ] || mv "$WORK/seen" "$YT_RAM.seen"
+	)
+}
+
+device_history()
+{
+	case "$1" in 15|60|1440) ;; *) return 2 ;; esac
+	[ -s "$YT_RAM.devices" ] || return 0
+	awk -v now="$(date +%s)" -v span="$1" 'NF==7 && now>=$1*300 && now-$1*300<span*60 {
+		k=$2 "|" $3;n[k]+=$4;v[k]+=$5;b[k]+=$6;e[k]+=$7
+	} END{for(k in n) if(n[k]) printf "%s|%d|%.0f|%d|%d\n",k,n[k],v[k]/n[k],b[k],e[k]}' "$YT_RAM.devices" | sort | head -n 128
+}
+
 load_sample()
 {
 	local ct max drops
 	ct=$(cat /proc/sys/net/netfilter/nf_conntrack_count 2>/dev/null)
 	max=$(cat /proc/sys/net/netfilter/nf_conntrack_max 2>/dev/null)
-	drops=$(awk '{n+=$6+$7} END{print n+0}' /proc/net/netfilter/nfnetlink_queue 2>/dev/null)
+	queue_sample
+	drops=$(awk '$3=="main" || $3=="youtube" {n+=$5} END{print n+0}' "$YT_RAM.queues" 2>/dev/null)
 	awk -v now="$(date +%s)" -v D="$YT_RAM.cpu" -v drops="${drops:-0}" -v ct="${ct:-0}" -v max="${max:-0}" '
 		NR==1 {
 			for(i=2;i<=9;i++) total+=$i
@@ -3105,7 +3216,7 @@ load_sample()
 			}
 			close(D)
 			printf "%.0f %.0f %.0f %.0f\n",total,idle,$8,drops > D
-			print cpu,soft,ct,max,(cpu+0>=85 || soft+0>=30 || (max && ct>=max*.85) || (a[1] && drops>a[4]) ? "reduced" : "normal"),now
+			print cpu,soft,ct,max,(cpu+0>=85 || soft+0>=30 || (max && ct>=max*.85) || drops>0 ? "reduced" : "normal"),now
 			exit
 		}' /proc/stat > "$WORK/load"
 	mv "$WORK/load" "$YT_RAM.load"
@@ -3125,7 +3236,9 @@ yt_analyse()
 				sum[k]+=r; samples[k]++
 				if(r>=1500000) fast[step]=1
 			}
-			if(last[k]==step-1 && $5>sent[k] && $6==rx[k]) stalls[k]++
+			if(last[k]==step-1 && $5>sent[k] && $6==rx[k] && t>at[k] && t-at[k]<=12) {
+				stalls[k]++; samples[k]++; n[k]=0
+			}
 			last[k]=step; at[k]=t; sent[k]=$5; rx[k]=$6
 		}
 		END {for(k in samples) if(last[k]==step && samples[k]>=2) {
@@ -3259,6 +3372,9 @@ network_monitor()
 	local now pid servers proto proc=/proc/net/netfilter/nfnetlink_queue
 	now=$(date +%s)
 	echo "time|$now"
+	if ff_offload_on || [ -n "$(hw_accel)" ]; then echo "visibility|offload"
+	elif [ "$(cat /proc/sys/net/netfilter/nf_conntrack_acct 2>/dev/null)" != 1 ]; then echo "visibility|accounting"; fi
+	awk -v now="$now" 'now>=$7 && now-$7<=150 {print "queue|" $1 "|" $3 "|" $5 "|" $6 "|" now-$7}' "$YT_RAM.queues" 2>/dev/null
 	if ! pidof nfqws2 >/dev/null; then echo 'zap|stopped'
 	elif [ -r "$proc" ] && nft -t list table inet "${ZAPRET_NFT_TABLE:-zapret2}" > "$WORK/rules" 2>/dev/null; then
 		nfq_expected < "$WORK/rules" > "$WORK/expected"
@@ -3368,15 +3484,18 @@ yt_finalists()
 			read -r code bytes first total ip <<-EOF
 			$result
 			EOF
-			[ "$code" = 206 ] && { [ "$rc" != 0 ] || [ "$bytes" = 7500000 ]; } || continue
-			[ "$rc" = 0 ] || [ "$rc" = 28 ] || continue
-			[ -n "$ref" ] || ref=$ip
-			[ -n "$ip" ] && [ "$ip" = "$ref" ] || continue
+			# Keep every attempt, including failures. Do not mix different endpoints.
+			if [ -n "$ip" ] && [ -z "$ref" ]; then ref=$ip; fi
+			if [ -n "$ip" ] && [ "$ip" != "$ref" ]; then rc=changed
+			elif [ "$rc" = 28 ] && [ "$code" = 206 ] && [ "$bytes" -gt 0 ]; then rc=partial
+			elif [ "$rc" = 28 ]; then rc=timeout
+			elif [ "$code" != 206 ] || [ "$rc" != 0 ] || [ "$bytes" != 7500000 ]; then rc=error
+			fi
 			busy=$(awk -v prev="$cpu" 'NR==1 {
 				split(prev,a," "); for(i=2;i<=9;i++) dt+=$i-a[i]
 				if(dt>0) print int(100*(dt-$5-$6+a[5]+a[6])/dt); else print 50; exit
 			}' /proc/stat)
-			echo "$idx $bytes $first $total $rc $busy"
+			echo "$idx ${bytes:-0} ${first:-0} ${total:-0} $rc ${busy:-50}"
 		done < /tmp/zapret2.d/autotune/hm.video
 		start=7500000
 	done
@@ -3946,6 +4065,7 @@ case "$1" in
 		rmdir "$YT_RAM.lock"
 		;;
 	monitor) network_monitor ;;
+	devicehistory) device_history "$2" ;;
 	ytdevices) yt_devices ;;
 	ytquality) yt_quality ;;
 	ytflows) yt_flows ;;
@@ -4032,6 +4152,12 @@ case "$1" in
 	_nfqbound)
 		[ "$DIAG_TEST" = 1 ] || exit 2
 		nfq_bound "$2" || exit 1
+		;;
+	verify-site)
+		valid_domain "$2" || exit 2
+		ip=$(first "$(resolve_plain "$2" 127.0.0.1)")
+		if ! is_ipv4 "$ip"; then echo NODNS
+		else probe "$2" "$ip" | cut -d'|' -f1; fi
 		;;
 	_probe)
 		[ "$DIAG_TEST" = 1 ] || exit 2

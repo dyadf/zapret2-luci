@@ -11,6 +11,16 @@ automatic selection of DPI bypass strategies.
 
 Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## Changes in r233
+
+- **Packet marks.** Automatic selection accounts for symbolic OR and XOR rules and a manually assigned partner mark. If no pair is available, the plugin keeps the previous values and logs a warning.
+- **YouTube.** The monitor counts intervals with outgoing traffic and no incoming bytes separately from idle connections. FIN and RST clear the pending handshake timer.
+- **Google video addresses.** Rebuilding the nftables cache preserves the remaining lifetime of learned IPv6 addresses.
+- **Strategy selection.** Lite and advanced mode share the same video ranking. Results identify partial transfers, timeouts, errors, changed servers, unstable speeds and missing samples.
+- **Site checks.** Lite verifies the HTTP response after the TLS handshake. Diagnostics distinguish network errors from service responses.
+- **Network monitor.** Queue drops are shown separately. Test and unrelated queues do not count towards service pressure. A warning explains when flow offloading can hide traffic.
+- **Device history.** Expand the panel to see YouTube TCP and UDP observations and Telegram relay statistics for approximately 15 minutes, one hour or one day. The router stores local addresses and counters in RAM in five-minute intervals. Restarting the router clears them.
+
 ## Changes in r232
 
 - **Lite mode → Network monitor.** Select a service to see details. Refresh on demand, on page load or after setup and repairs. DNS is hidden on GL.iNet. DNS time covers the route check. Grey indicates an inactive service or missing recent data.

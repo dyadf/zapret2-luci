@@ -69,6 +69,18 @@ assert(fixed.quiet==1 and #fixed.late==1 and fixed.gaps==0)
 for i=1,8 do sample(true,256,128,false) end
 for i=1,10 do sample(false,128,1024,false) end
 assert(#fixed.late == 9 and #plain.late == 10 and FFW.wsv=="off")
+-- Closure before the first payload must not arm or fire the timeout.
+timer_set=function(name, cb, delay, keep, data) error("unexpected timer "..name) end
+rawsend_dissect=function() error("unexpected reset") end
+TH_RST,TH_FIN=4,1
+for _,flags in ipairs({4,20,17}) do
+    local dis={src="198.51.100.1",dst="192.0.2.1",tcp={th_flags=flags,th_ack=42,th_dport=4000,th_sport=443},payload=""}
+    local k=ff_key(dis)
+    FFW.conn[k]={base=1,dev=dis.dst,pair=ff_pair(dis),stat="mock"}
+    ff_watch(nil,{dis=dis,arg={},outgoing=false})
+    ff_timer("mock",{key=k})
+    assert(FFW.reset==0)
+end
 print("PASS window: slow live transfer counted; short FIN excluded; sustained reversal wins")
 LUA
 chroot "$R" "$base/nfqws2" --intercept=0 --lua-init=@"$base/window.lua" 2>&1 | grep 'PASS window'

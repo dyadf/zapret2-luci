@@ -153,7 +153,6 @@ stage() { echo "$*" > $AT_STAGE; echo "### $(date '+%H:%M:%S') $*"; }
 
 to_ms() { echo "$1" | awk '{ printf "%d", $1 * 1000 }'; }
 
-PROBE_BYTES=65536
 probe()
 {
 	local out rc code t size sp opts cb
@@ -172,7 +171,7 @@ probe()
 			read -r code t size sp <<-EOF
 			$out
 			EOF
-			if [ $rc = 0 ] && [ "${code#2}" != "$code" ]; then
+			if [ $rc = 0 ] && [ "${code#2}" != "$code" ] && [ "${size%%.*}" -gt 0 ]; then
 				echo "ok $( to_ms "$t" ) ${sp%%.*}"
 			elif [ -n "$code" ] && [ "$code" != "000" ]; then
 				echo "stall ${size%%.*}"
@@ -189,9 +188,10 @@ probe()
 	$out
 	EOF
 	size=${size%%.*}; [ -n "$size" ] || size=0
+	case "$code" in 4??|5??) echo "fail http=$code"; return ;; esac
 	if [ -z "$code" ] || [ "$code" = "000" ]; then
 		echo "fail"
-	elif [ $rc = 0 ] || [ "$size" -ge $PROBE_BYTES ]; then
+	elif [ $rc = 0 ] && { [ "$size" -gt 0 ] || [ "$code" = 204 ] || [ "$code" = 205 ] || [ "$code" -ge 300 ]; }; then
 		echo "ok $( to_ms "$t" )"
 	else
 		echo "stall $size"
@@ -213,6 +213,7 @@ probe_scan()
 	read -r code t <<-EOF
 	$out
 	EOF
+	case "$code" in 4??|5??) echo "fail http=$code"; return ;; esac
 	if [ -n "$code" ] && [ "$code" != "000" ]; then
 		echo "ok $( to_ms "$t" )"
 	else
@@ -1446,6 +1447,7 @@ hm_one()
 	EOF
 	t=$( to_ms "${t:-0}" )
 	[ "$t" -gt 0 ] 2>/dev/null || { [ -n "$code" ] && [ "$code" != 000 ] && t=$( to_ms "${tt:-0}" ); }
+	case "$code" in 4??|5??) echo "$1 $2 http$code 0" >> "$AT_DIR/hm.res";return ;; esac
 	if [ "$t" -gt 0 ] 2>/dev/null; then echo "$1 $2 ok $t"
 	elif [ "${nc:-0}" = 0 ]; then echo "$1 $2 notcp 0"
 	else echo "$1 $2 silent 0"; fi >> $AT_DIR/hm.res
@@ -1496,7 +1498,7 @@ video_scores()
 {
 	awk -v F="$1" -v H="$2" '
 		FILENAME==F {
-			split($0,b,"|"); strat[b[1]]=substr($0,length(b[1])+length(b[2])+length(b[3])+4);next
+			split($0,b,"|"); if(b[3]=="control") next; strat[b[1]]=substr($0,length(b[1])+length(b[2])+length(b[3])+4);next
 		}
 		FILENAME==H {
 			m=split($0,b,"|"); if(b[1]=="#hardmix" && b[4]>0) {
@@ -1505,16 +1507,56 @@ video_scores()
 			}
 			next
 		}
-		NF==6 && $2>0 && $4>$3 {
-			i=$1; n[i]++; rate[i]+=$2*8/($4-$3)/1000000
-			if(!$5 && $2==7500000) ok[i]++
+		NF==6 {
+			i=$1; n[i]++
+			if($5=="changed") {changed[i]++;next}
+			if($5=="timeout") {timeouts[i]++;next}
+			if(($5!=0 && $5!="partial" && $5!=28) || $2<=0 || $4<=$3) {errors[i]++;next}
+			v=$2*8/($4-$3)/1000000
+			if(rate[i] && (v>rate[i]*2 || v*2<rate[i])) unstable[i]=1
+			rate[i]+=v
+			if(!$5 && $2==7500000) ok[i]++; else partial[i]++
 			wait[i]+=$3; pressure[i]+=$6/200
 		}
-		END {for(i in n) if(n[i]==2 && (strat[i] in avail)) {
-			r=rate[i]/2; t=wait[i]/2
+		END {for(i in strat) {
+			if(n[i]!=2 || !(strat[i] in avail)) {
+				printf "#vcheck|google|insufficient|%d|%d|%d|%d|%s\n",ok[i],partial[i],timeouts[i],errors[i]+changed[i],strat[i]
+				continue
+			}
+			r=rate[i]/2; t=(wait[i]+5*timeouts[i])/2
 			score=30*avail[strat[i]]+30*(r>12?1:r/12)+10*ok[i]+10/(1+t)+10*(1-pressure[i])
-			printf "#video|google|%d|%.2f|%d|%.0f|%s\n",score,r,ok[i],1000*t,strat[i]
+			quality=(changed[i]?"changed":errors[i]?"error":unstable[i]?"unstable":timeouts[i]?"timeout":partial[i]?"partial":"complete")
+			printf "#vcheck|google|%s|%d|%d|%d|%d|%s\n",quality,ok[i],partial[i],timeouts[i],errors[i]+changed[i],strat[i]
+			if(!changed[i] && !errors[i] && !unstable[i] && ok[i]+partial[i])
+				printf "#video|google|%d|%.2f|%d|%.0f|%s\n",score,r,ok[i],1000*wait[i]/(ok[i]+partial[i]),strat[i]
 		}}' "$1" "$2" "$3"
+}
+
+# Share the order with Lite. Only move comparable, verified Google rows.
+video_order()
+{
+	awk -F'|' '
+		function rest(i, v) {v=$i;while(++i<=NF)v=v "|" $i;return v}
+		$1=="#video" {score[rest(7)]=$3+0}
+		$1=="#confirmed" && $2=="google" {confirmed[rest(3)]=1}
+		$1=="#sites" && $2=="google" {full[rest(5)]=($3>0 && $3==$4)}
+		($1=="#browser" || $1=="#1620") && $2=="google" && $3!=$4 {bad[rest(5)]=1}
+		$1=="#player" && $2=="google" && ($3!=$4 || $5!=$6) {bad[rest(7)]=1}
+		$1=="#hardmix" && $2=="google" && $9>$8 && $10+0<0.05 {bad[rest(12)]=1}
+		$1=="google" && $2>0 && $5!="baseline" {key[NR]=rest(6);current[NR]=($5=="current")}
+		{line[NR]=$0}
+		END {
+			for(i=1;i<=NR;i++) if(i in key) {
+				st=key[i]
+				if(!(st in score) || !full[st] || bad[st] || st~/autottl=/ || (!confirmed[st] && !current[i])) continue
+				slot[++n]=i; j=n
+				while(j>1 && score[key[order[j-1]]]<score[st]) {order[j]=order[j-1];j--}
+				order[j]=i
+			}
+			for(i=1;i<=n;i++) pick[slot[i]]=order[i]
+			for(i=1;i<=NR;i++) print line[(i in pick)?pick[i]:i]
+			if(n>1 && score[key[order[1]]]>score[key[order[2]]]) print "#vbest|google|" key[order[1]]
+		}' "$1"
 }
 
 job_hardmix()
@@ -1586,11 +1628,12 @@ job_hardmix()
 			YT_DEADLINE=$((deadline+reserve)) "$EXE_DIR/diag.sh" _ytfinalists > "$AT_DIR/hm.rates"
 		else
 			: > "$AT_DIR/hm.rates"
+			: > "$AT_DIR/hm.video"
 		fi
 		stop_instances
 		nft_down
 		hm_stats $p > $AT_DIR/hm.notes
-		if [ -s "$AT_DIR/hm.rates" ]; then
+		if [ -s "$AT_DIR/hm.video" ]; then
 			video_scores "$AT_DIR/hm.in" "$AT_DIR/hm.notes" "$AT_DIR/hm.rates" >> "$AT_DIR/notes"
 		fi
 		cat $AT_DIR/hm.notes >> $AT_DIR/notes
@@ -1791,6 +1834,9 @@ write_results()
 	awk -F'|' '{ printf "%s %s %s %06d %s %09d\t%s\n", $4, $1, $2, 999999 - $5, $3, ($5 > 0 ? $7 : 999999999), substr($0, length($1) + length($2) + length($3) + 4) }' $AT_RES.r |
 		sort | cut -f2- > $AT_RES.s
 	cat $AT_DIR/notes $AT_DIR/dns $AT_RES.n >> $AT_RES.s
+	if grep -q '^#video|google|' "$AT_RES.s"; then
+		video_order "$AT_RES.s" > "$AT_RES.ordered" && mv "$AT_RES.ordered" "$AT_RES.s"
+	fi
 	mv -f $AT_RES.s $AT_RES
 	rm -f $AT_RES.r $AT_RES.n
 }

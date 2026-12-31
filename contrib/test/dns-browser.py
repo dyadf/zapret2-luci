@@ -144,7 +144,8 @@ with sync_playwright() as pw:
             const dnsExec=deps.fs.exec;
             tools.litePath='lite';
             deps.fs.exec=async(path,args)=>{
-                if(args[0]=='monitor') return {code:0,stdout:'time|1800000000\nzap|ok|0|2\nvideo|tcp|1|375000|1|0|11\ntg|ok|750000\npod|active\nrisk|mark|0x100\nload|normal|15|2|8|512|9\nset|sca|420|512'+(window.gl?'':'\ndns|ok|34|DoH|15')};
+                if(args[0]=='devicehistory') return {code:0,stdout:'192.0.2.9|tcp|3|375000|1|0\n192.0.2.9|tg|2|500000|0|1'};
+                if(args[0]=='monitor') return {code:0,stdout:'time|1800000000\nqueue|300|main|1|0|5\nvisibility|offload\nzap|ok|0|2\nvideo|tcp|1|375000|1|0|11\ntg|ok|750000\npod|active\nrisk|mark|0x100\nload|normal|15|2|8|512|9\nset|sca|420|512'+(window.gl?'':'\ndns|ok|34|DoH|15')};
                 if(path!='lite') return dnsExec(path,args);
                 calls.push(args);
                 if(args[0]=='start') state=profiles+'run|running';
@@ -163,6 +164,14 @@ with sync_playwright() as pw:
         page.locator('.z2-net').get_by_text('TCP 3.00 Mbps').wait_for()
         assert page.locator('.z2-net [data-state=warn]').count() == 3
         assert 'DoH' in page.locator('.z2-net').inner_text()
+        page.get_by_text('Device history',exact=True).click()
+        for period in ('15 minutes','1 hour','24 hours'):
+            click(period)
+            page.locator('.z2-stats').get_by_text('192.0.2.9 · Telegram').wait_for()
+            assert period in page.locator('.z2-stats').inner_text()
+        assert 'new drops 1' in page.locator('.z2-net').inner_text()
+        assert 'offloading' in page.locator('.z2-net').inner_text()
+        page.get_by_text('Device history',exact=True).click()
         page.evaluate('window.gl=true')
         click('Refresh monitor')
         assert 'DNS' not in page.locator('.z2-net').inner_text()

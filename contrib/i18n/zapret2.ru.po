@@ -3846,3 +3846,72 @@ msgstr "Потоков %s · Медленных %s · Интервалов бе�
 
 msgid "TCP and QUIC by device"
 msgstr "TCP и QUIC по устройствам"
+
+msgid "Two completed samples"
+msgstr "Два полных замера"
+
+msgid "Partial transfer"
+msgstr "Частичная загрузка"
+
+msgid "Video server changed"
+msgstr "Видеосервер сменился"
+
+msgid "Unstable rate"
+msgstr "Нестабильная скорость"
+
+msgid "Transfer error"
+msgstr "Ошибка передачи"
+
+msgid "Insufficient samples"
+msgstr "Недостаточно замеров"
+
+msgid "Complete %s · partial %s · timeouts %s · other %s"
+msgstr "Полных %s · Частичных %s · Тайм-аутов %s · Прочих %s"
+
+msgid "Possible block page: %s"
+msgstr "Возможная страница блокировки на %s"
+
+msgid "TCP connection failed. Check the route and destination: %s"
+msgstr "Соединение TCP не установлено. Проверьте маршрут и адрес назначения для %s"
+
+msgid "An alternate DNS address worked. Check DNS and routing: %s"
+msgstr "Другой адрес DNS сработал. Проверьте DNS и маршрутизацию для %s"
+
+msgid "Transfer stopped after the response began: %s"
+msgstr "Передача прервалась после начала ответа от %s"
+
+msgid "Site checks need attention: %s"
+msgstr "Проверьте результаты для %s"
+
+msgid "Errors %s"
+msgstr "Ошибок %s"
+
+msgid "Samples %s · mean %s Mbps"
+msgstr "Замеров %s · В среднем %s Мбит/с"
+
+msgid "15 minutes"
+msgstr "15 минут"
+
+msgid "1 hour"
+msgstr "1 час"
+
+msgid "24 hours"
+msgstr "24 часа"
+
+msgid "Device history"
+msgstr "История по устройствам"
+
+msgid "Five-minute intervals in RAM. Telegram rates cover active minutes. YouTube counts sampled flows."
+msgstr "Данные за пятиминутные интервалы хранятся в оперативной памяти. Скорость Telegram показана за минуты активности. Для YouTube учитываются замеры отдельных потоков."
+
+msgid "Flow offloading may hide traffic"
+msgstr "Из-за ускорения потоков часть трафика может быть не видна"
+
+msgid "Connection byte counters are disabled"
+msgstr "Учёт байтов соединений отключён"
+
+msgid "Other"
+msgstr "Прочие"
+
+msgid "%s queue %s · depth %s · new drops %s · %s s ago"
+msgstr "%s · Очередь %s · Ожидает %s · Новых потерь %s · %s с назад"

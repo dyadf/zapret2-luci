@@ -220,6 +220,44 @@ return baseclass.extend({
                 return id == 'dns-encrypted' ? encryptedDNS.open(run) : run();
             },
 
+            historyPanel: function(mk)
+            {
+                const out = E('div', { role:'status', 'class':'z2-stats' });
+                let serial = 0;
+                const read = async (span, label) => {
+                    const id = ++serial;
+                    this.clear(out);
+                    out.textContent = _('Checking…');
+                    try {
+                        const res = await fs.exec(tools.diagPath, ['devicehistory', String(span)]);
+                        if (id != serial) return;
+                        if (res.code) throw new Error();
+                        out.textContent = label;
+                        const lines = (res.stdout || '').trim().split('\n').filter(Boolean);
+                        if (!lines.length) out.textContent += ' · ' + _('No recent samples');
+                        for (const line of lines) {
+                            const [ip, type, samples, rate, slow, gaps] = line.split('|');
+                            const name = type == 'tg' ? 'Telegram' : 'YouTube ' + type.toUpperCase();
+                            const result = type == 'tg' ? _('Errors %s').format(gaps) :
+                                _('Slow flows %s · quiet intervals %s').format(slow, gaps);
+                            out.appendChild(E('div', {}, [E('strong', {}, ip + ' · ' + name),
+                                E('div', {}, _('Samples %s · mean %s Mbps').format(samples, (+rate / 125000).toFixed(2)) + ' · ' + result)]));
+                        }
+                    } catch (e) {
+                        if (id == serial) out.textContent = _('The router did not answer.');
+                    }
+                };
+                const buttons = [[15,_('15 minutes')],[60,_('1 hour')],[1440,_('24 hours')]]
+                    .map(([n,label]) => mk(label, tools.BTN.action, () => read(n,label)));
+                const panel = E('details', {}, [
+                    E('summary', {}, _('Device history')),
+                    E('p', {}, _('Five-minute intervals in RAM. Telegram rates cover active minutes. YouTube counts sampled flows.')),
+                    tools.btnRow(...buttons), out
+                ]);
+                panel.addEventListener('toggle', () => { if (!panel.open) { serial++; this.clear(out); } });
+                return panel;
+            },
+
             monitor: function(mk)
             {
                 const rows = E('div', { 'class':'z2-net', 'aria-live':'polite' });
@@ -251,6 +289,7 @@ return baseclass.extend({
                             zap == 'stopped' ? _('Service stopped') : total > 0 ?
                                 _('Queues connected %s/%s').format(total - absent, total) : _('Queue status unavailable'), 'service');
                         const video = all('video');
+                        const visibility = one('visibility')[1];
                         const transports = ['tcp','udp'].map(proto => {
                             const items = video.filter(v => v[1] == proto);
                             return items.length ? (proto == 'tcp' ? 'TCP ' : 'UDP/443 ') +
@@ -260,7 +299,10 @@ return baseclass.extend({
                         const gaps = video.reduce((sum,v) => sum + +v[5], 0);
                         if (slow || gaps) transports.push(_('Slow flows %s · quiet intervals %s').format(slow, gaps));
                         if (video.length) transports.push(_('%s s ago').format(video[0][6]));
-                        row('YouTube', !video.length ? 'idle' : slow || gaps ? 'warn' : 'good', transports.join(' · ') || missing, 'youtube');
+                        const warning = visibility == 'offload' ? _('Flow offloading may hide traffic') :
+                            visibility ? _('Connection byte counters are disabled') : '';
+                        if (warning) transports.push(warning);
+                        row('YouTube', slow || gaps || visibility ? 'warn' : video.length ? 'good' : 'idle', transports.join(' · ') || missing, 'youtube');
                         const [, tg, rate] = one('tg');
                         row('Telegram', tg == 'off' ? 'off' : tg == 'ok' ? 'good' : 'warn',
                             tg == 'off' ? _('Off') : tg != 'ok' ? _('Check relay and rules') :
@@ -284,10 +326,15 @@ return baseclass.extend({
                         const [, load, cpu, soft, ct, max, seconds] = one('load');
                         const fresh = seconds >= 0 && seconds <= 150;
                         const sets = all('set');
-                        const pressure = sets.some(s => !+s[3] || +s[2] >= .8 * s[3]);
+                        const queues = all('queue');
+                        const owners = {main:'Zapret2', youtube:'YouTube', test:_('Autotune'), other:_('Other')};
+                        const lost = queues.some(q => q[2] != 'other' && q[2] != 'test' && +q[3]);
+                        const pressure = lost || sets.some(s => !+s[3] || +s[2] >= .8 * s[3]);
                         const info = [fresh ? _('CPU %s%% · SoftIRQ %s%% · Conntrack %s/%s').format(cpu, soft, ct, max) : missing];
                         if (fresh && load == 'reduced') info.push(_('Monitoring reduced'));
                         if (sets.length) info.push(sets.map(s => s[1] + ' ' + s[2] + '/' + (+s[3] || '?')).join(' · '));
+                        for (const [, id, group, drops, depth, age] of queues)
+                            info.push(_('%s queue %s · depth %s · new drops %s · %s s ago').format(owners[group], id, depth, drops, age));
                         row(_('Router'), pressure || (fresh && load == 'reduced') ? 'warn' : fresh ? 'good' : 'idle', info.join(' · '), 'diagnost');
                         stamp.textContent = new Date(+one('time')[1] * 1000).toLocaleTimeString();
                     } catch (e) {
@@ -299,7 +346,7 @@ return baseclass.extend({
                 this.updateMonitor = update;
                 update();
                 return E('div', { 'class':'cbi-section fade-in' }, [
-                    tools.btnRow(E('strong', {}, _('Network monitor')), stamp, button), rows
+                    tools.btnRow(E('strong', {}, _('Network monitor')), stamp, button), rows, this.historyPanel(mk)
                 ]);
             },
 
