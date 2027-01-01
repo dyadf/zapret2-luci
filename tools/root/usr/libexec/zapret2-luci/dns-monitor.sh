@@ -1,4 +1,4 @@
-# Sourced by encrypted-dns.sh. All files containing URLs are private.
+# Sourced by encrypted-dns.sh and the GL.iNet diagnostic subshell. All files containing URLs are private.
 BASE=/etc/zapret2-luci/encrypted-dns
 ACTIVE=/etc/zapret2-luci/encrypted-dns.active
 TMP=/tmp/zapret2.d/encrypted-dns
@@ -85,13 +85,18 @@ EOF
 	exec 7<>"$dir/in"
 	stunnel "$dir/config" 7>&- < "$dir/in" > "$dir/out" 2>/dev/null &
 	pid=$!
-	(sleep 6; kill "$pid" 2>/dev/null) 7>&- &
+	(sleep "${DNS_QUERY_TIMEOUT:-6}"; kill "$pid" 2>/dev/null) 7>&- &
 	timer=$!
 	exec 8<"$dir/out"
-	printf '\000\035' >&7
+	# One length-prefixed DNS message. Keep the writer open until the reply arrives.
+	if [ -n "${DNS_PACKET:-}" ]; then
+		printf "\\$(printf '%03o' "$((DNS_LENGTH/256))")\\$(printf '%03o' "$((DNS_LENGTH%256))")" >&7
+	else
+		printf '\000\035' >&7
+	fi
 	dns_query >&7
 	size=$(dd bs=1 count=2 <&8 2>/dev/null | hexdump -v -e '1/1 "%02x"')
-	if [ "${#size}" = 4 ] && [ "$((0x$size))" -ge 45 ]; then
+	if [ "${#size}" = 4 ] && [ "$((0x$size))" -ge 33 ]; then
 		dd bs=1 count="$((0x$size))" <&8 > "$dir/answer" 2>/dev/null
 	fi
 	exec 7>&- 8<&-
@@ -102,29 +107,73 @@ EOF
 
 dns_query()
 {
+	if [ -n "${DNS_PACKET:-}" ]; then cat "$DNS_PACKET"; return; fi
 	printf '\000\001\001\000\000\001\000\000\000\000\000\000\007example\003com\000\000\001\000\001'
 }
 
 valid_answer()
 {
 	# Match transaction, QR/opcode/TC/rcode, question, then validate A/IN RDATA.
-	hexdump -v -e '1/1 "%02x"' "$1" | awk '
+	hexdump -v -e '1/1 "%02x"' "$1" | awk -v question="${DNS_QUESTION:-076578616d706c6503636f6d0000010001}" -v public_only="${DNS_PACKET:+1}" '
 	function num(s, i,x) {for(i=1;i<=length(s);i++) x=x*16+index("0123456789abcdef",substr(s,i,1))-1;return x}
-	/^00018[01][0-9a-f]00001/ && substr($0,25,34)=="076578616d706c6503636f6d0000010001" {
-		p=59; n=num(substr($0,13,4))
+	/^00018[01][0-9a-f]00001/ && substr($0,25,length(question))==question {
+		p=25+length(question); n=num(substr($0,13,4))
 		while(n-- && p<=length($0)){
 			while(p<=length($0)){
 				k=num(substr($0,p,2));p+=2
 				if(k>=192){p+=2;break}
 				if(!k)break
-				if(k>63)exit 1
+				if(k>63){invalid=1;exit}
 				p+=k*2
 			}
-			len=num(substr($0,p+16,4)); if(p+19+2*len>length($0))exit 1
-			if(substr($0,p,8)=="00010001" && len==4 && substr($0,p+20,8)!="00000000")ok=1
+			len=num(substr($0,p+16,4)); if(p+19+2*len>length($0)){invalid=1;exit}
+			if(substr($0,p,8)=="00010001" && len==4){
+				a=num(substr($0,p+20,2)); b=num(substr($0,p+22,2))
+				if(substr($0,p+20,8)=="00000000")invalid=1
+				if(public_only && (a==0 || a==10 || a==127 || a>=224 || (a==169 && b==254) ||
+					(a==172 && b>=16 && b<=31) || (a==192 && b==168) ||
+					(a==198 && (b==18 || b==19)) || (a==100 && b>=64 && b<=127)))invalid=1
+				ok=1
+			}
 			p+=20+2*len
 		}
-	} END {exit !ok}'
+	} END {exit !ok || invalid || n>=0}'
+}
+
+probe_doh()
+{
+	local authority host port ip url bootstrap query answer metadata
+	authority=$1; ip=$2; url=$3; bootstrap=${4:-}
+	host=${authority%%:*}; port=${authority#*:}; [ "$port" != "$authority" ] || port=443
+	if [ -z "$ip" ] && [ -n "$bootstrap" ]; then
+		if ipv4 "$host"; then ip=$host
+		else
+			ip=$(nslookup -type=A -timeout=3 "$host" "$bootstrap" 2>/dev/null | awk '
+				/^Name:/ {answer=1}
+				answer && /^Address/ {v=$NF; if (v ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/) {print v; exit}}')
+			valid_ip "$ip" || return 1
+		fi
+	fi
+	set --
+	case "$ip" in *:*) ip="[$ip]" ;; esac
+	[ -z "$ip" ] || set -- --resolve "$host:$port:$ip"
+	query=$(mktemp "$TMP.query.XXXXXX") || return 1
+	answer=$query.answer
+	mkdir -p /tmp/zapret2.d || return 1
+	dns_query > "$query" || { rm -f "$query"; return 1; }
+	metadata=$(curl -q -gfsS --max-filesize 65535 --max-time "${DNS_QUERY_TIMEOUT:-7}" "$@" \
+		-H 'accept: application/dns-message' -H 'content-type: application/dns-message' \
+		--data-binary "@$query" "https://$authority$url" -o "$answer" \
+		-w '%{http_code}|%{content_type}' 2>/dev/null) || {
+		rm -f "$query" "$answer"
+		return 1
+	}
+	local rc=1
+	case "$metadata" in '200|application/dns-message'|'200|application/dns-message;'*)
+		valid_answer "$answer" && rc=0 ;;
+	esac
+	rm -f "$query" "$answer"
+	return "$rc"
 }
 
 sample()

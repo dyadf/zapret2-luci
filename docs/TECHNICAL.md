@@ -514,6 +514,21 @@ An unsuccessful setup restores the previous configuration. The dialog is availab
 Diagnostics and the DNS spoofing warning. GL.iNet firmware provides its own encrypted DNS
 controls. [Manual setup examples](../README.md#manual-doh-and-dot-setup)
 
+On GL.iNet, the explicit **Diagnostics → DNS check** reads the provider files in
+`/etc/dnsproxy/provider/`. It samples one standard or unfiltered profile per provider
+when available, including both supported transports and the first IPv4 address.
+Older firmware uses Stubby and a subset of public DoH entries in the DNSCrypt catalog.
+Private DNSProxy configuration and custom profile URLs are outside this check.
+
+The check sends an A query for example.com and up to two names from the check,
+preferring names with suspicious or missing answers. It skips proxy addresses and
+common local suffixes. When there is no eligible name it adds youtube.com. Up to four
+profiles run concurrently. TLS certificate verification, a matching question and a
+usable public IPv4 answer are required. At least two answers must pass. More successful
+answers win, followed by lower mean response time. A successful TLS handshake alone
+does not qualify. Only a manual DNS check performs this benchmark. Automated strategy
+selection does not change GL.iNet settings or run these extra queries.
+
 **Devices** (Settings → Devices, `devices.sh`): `DEV_EXCLUDE` - devices zapret2
 leaves alone, `DEV_GROUP` - devices with their own strategy (their connections
 carry the mark `0x04000000`; a profile with `--filter-mark=0x04000000/0x04000000`
@@ -1439,6 +1454,31 @@ removed is put back. State: `/etc/zapret2-luci/tg.on`, `tg.domain`; counters `/t
 taken, opened, failed, refused as not Telegram with the reason, bytes, per data center, the time an opening took
 and the repeats). A test setup reads
 `/etc/zapret2-luci/tg.test` (`TG_URL`, `TG_UPORT`, `TG_FIXIP`).
+
+## Podkop packet order
+
+The integration follows [Podkop's default hooks](https://github.com/itdoginfo/podkop/blob/c654bf5/podkop/files/usr/bin/podkop#L310-L329)
+and [mark values](https://github.com/itdoginfo/podkop/blob/c654bf5/podkop/files/usr/lib/constants.sh#L23-L24).
+Custom Podkop marks or priorities require separate verification.
+
+| Hook | Priority | Action |
+| --- | ---: | --- |
+| prerouting | -150 | Podkop selects proxy traffic with bit 0x00100000. |
+| prerouting | -149 | Telegram TPROXY handles eligible connections outside that selection. |
+| prerouting | -110 | Telegram port redirects and web redirects also respect the Podkop bit. |
+| prerouting | -100 | Podkop handles its selected traffic. |
+| output | -150 | Podkop checks the exact outbound mark 0x00200000. |
+| output | -148 | For resolved Podkop servers the plugin adds DESYNC_MARK with OR. |
+
+When the Podkop configuration exists, both Telegram hooks return early on the proxy bit.
+The Telegram firewall signature includes the priority and guard. When either changes,
+one nft transaction replaces the hooks and keeps the address sets. A missing or
+incompatible table triggers a full rebuild. The server rule signature includes its
+priority so an unchanged address list still migrates on the next apply.
+
+Run `sh contrib/test/podkop-order.sh` as root on the isolated Linux test host after preparing
+both OpenWrt caches. A LAN client generates real TCP connections. A small fixture
+implements the relevant Podkop rules and counts packets at the proxy hook.
 
 ## Podkop kill switch
 

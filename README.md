@@ -11,6 +11,15 @@ automatic selection of DPI bypass strategies.
 
 Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## Changes in r235
+
+- **GL.iNet DNS checks.** Run **Diagnostics → DNS check** before selecting a strategy. The plugin compares firmware presets and recommends a protocol, profile and address. Apply the choice in GL.iNet's own panel and repeat the check. The plugin leaves the router settings unchanged.
+- **Multiple DNS answers.** The checker reads every address to prevent broken pipe errors.
+
+- **Telegram and Podkop.** Both Telegram modes leave connections selected by Podkop to its proxy. Updating the hooks preserves live DNS entries and learned data center addresses.
+- **Podkop servers.** The plugin adds the zapret2 exclusion bit after Podkop checks its outbound mark.
+- **Diagnostics.** The audit checks the bits cleared by an AND assignment and merges duplicate marks with different leading zeros.
+
 ## Changes in r234
 
 - **Lite mode.** Expand a profile to inspect saved results, select a strategy, move in either direction, save a stable choice or restore it. Automatic cycling skips weak and rejected results. Manual selection still validates the configuration.

@@ -20,6 +20,11 @@ TG_UP=/tmp/zapret2.d/tg.up
 TG_CHK=/tmp/zapret2.d/tg.chk
 TG_LOCK=/tmp/zapret2.d/tg.lock
 TG_T=zapret2_luci_tg
+# Podkop marks packets at -150 and handles them at -100. Leave them to its proxy.
+TG_TP_PRIO=-149
+TG_SKIP=
+[ ! -f "${PK_PODKOP:-/etc/config/podkop}" ] || TG_SKIP='meta mark and 0x00100000 != 0 return'
+TG_NFT_SIG=/tmp/zapret2.d/tg.nft.sig
 TG_URL=https://raw.githubusercontent.com/Flowseal/tg-ws-proxy/HEAD/.github/cfproxy-domains.txt
 TG_UPORT=80
 TG_FIXIP=
@@ -436,11 +441,13 @@ tg_want_exact() { [ -s $TG_WKRUN ] && [ ! -f /tmp/zapret2.d/tg.noexact ]; }
 tg_rule() { ip rule list 2>/dev/null | grep -q 'fwmark 0x10000000/0x10000000 lookup 251'; }
 tg_nft_ok()
 {
+	[ "$(cat "$TG_NFT_SIG" 2>/dev/null)" = "$TG_TP_PRIO:$TG_SKIP" ] || return 1
 	nft list chain inet $TG_T luci_tgq >/dev/null 2>&1 || return 1
 	if tg_want_exact; then nft list chain inet $TG_T luci_tgtp >/dev/null 2>&1 && tg_rule; else ! nft list chain inet $TG_T luci_tgtp >/dev/null 2>&1; fi
 }
 tg_nft_down()
 {
+	rm -f "$TG_NFT_SIG"
 	nft delete table inet $TG_T 2>/dev/null
 	while ip rule del fwmark 0x10000000/0x10000000 lookup 251 2>/dev/null; do :; done
 	ip route flush table 251 2>/dev/null
@@ -495,11 +502,42 @@ tg_learn()
 	done
 	return 0
 }
+# Replace only the hooks on upgrades, keeping the live DNS and learned DC sets.
+tg_nft_hooks()
+{
+	local old_tp=
+	nft list chain inet $TG_T luci_tgq >/dev/null 2>&1 || return 1
+	if nft list chain inet $TG_T luci_tgtp >/dev/null 2>&1; then
+		old_tp="delete chain inet $TG_T luci_tgtp"
+	fi
+	nft -f - <<-EOF
+	delete chain inet $TG_T luci_tgnat
+	$old_tp
+	table inet $TG_T {
+		$1
+	}
+	EOF
+}
+
 tg_nft_up()
 {
-	local ex=0 web_ex= jt="ip daddr @tg4 tcp dport { 80, 443, 5222 } counter jump luci_tgdc"
-	tg_want_exact && { ex=1; jt=; web_ex='ip daddr != @tg4'; }
-	nft -f - <<-EOF
+	local ex=0 web_ex= tp= hooks jt="ip daddr @tg4 tcp dport { 80, 443, 5222 } counter jump luci_tgdc"
+	if tg_want_exact; then
+		ex=1; jt=; web_ex='ip daddr != @tg4'
+		tp="chain luci_tgtp {
+			type filter hook prerouting priority $TG_TP_PRIO; policy accept;
+			$TG_SKIP
+			ip daddr @tg4 tcp dport { 80, 443, 5222 } counter meta mark set meta mark or 0x10000000 tproxy ip to 127.0.0.1:18488 accept
+		}"
+	fi
+	hooks="chain luci_tgnat {
+		type nat hook prerouting priority -110; policy accept;
+		$TG_SKIP
+		$jt
+		ip daddr @wks4 ip daddr != 198.18.0.0/15 $web_ex tcp dport 443 counter redirect to :18487
+	}
+	$tp"
+	tg_nft_hooks "$hooks" || nft -f - <<-EOF
 	table inet $TG_T
 	delete table inet $TG_T
 	table inet $TG_T {
@@ -529,12 +567,7 @@ tg_nft_up()
 			timeout 6h
 			size 4096
 		}
-		chain luci_tgnat {
-			type nat hook prerouting priority -110; policy accept;
-			$jt
-			ip daddr @wks4 ip daddr != 198.18.0.0/15 $web_ex tcp dport 443 counter redirect to :18487
-		}
-$( [ $ex = 1 ] && printf '\t\tchain luci_tgtp {\n\t\t\ttype filter hook prerouting priority -150; policy accept;\n\t\t\tip daddr @tg4 tcp dport { 80, 443, 5222 } counter meta mark set meta mark or 0x10000000 tproxy ip to 127.0.0.1:18488 accept\n\t\t}\n' )
+		$hooks
 		chain luci_tgq {
 			type filter hook forward priority -5; policy accept;
 			ip daddr @wks4 ip daddr != 198.18.0.0/15 udp dport 443 counter reject
@@ -542,6 +575,7 @@ $( [ $ex = 1 ] && printf '\t\tchain luci_tgtp {\n\t\t\ttype filter hook prerouti
 	}
 	EOF
 	[ $? = 0 ] || return 1
+	echo "$TG_TP_PRIO:$TG_SKIP" > "$TG_NFT_SIG" || return 1
 	if [ $ex = 1 ]; then
 		tg_rule || ip rule add fwmark 0x10000000/0x10000000 lookup 251 priority 9951 2>/dev/null
 		ip route replace local default dev lo table 251 2>/dev/null

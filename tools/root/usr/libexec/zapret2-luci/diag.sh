@@ -249,12 +249,13 @@ enc_services()
 dns_ways()
 {
 	local s
-	for s in $DOH_LIST; do ( resolve_doh "${DIAG_DOH_PROBE:-example.com}" $s | grep -q . && : > "$WORK/doh.$s" ) & done
+	# Drain every answer. A short reader (grep -q) breaks the producer on multi-A replies.
+	for s in $DOH_LIST; do ( resolve_doh "${DIAG_DOH_PROBE:-example.com}" "$s" > "$WORK/doh.$s" ) & done
 	for s in $DOT_LIST; do ( dot_ok "${s%%:*}" "${s#*:}" && : > "$WORK/dot.${s%%:*}" ) & done
 	wait
 	DOH_OK=
 	for s in $DOH_LIST; do
-		if [ -f "$WORK/doh.$s" ]; then echo "#dnsdoh|$s|ok"; DOH_OK="$DOH_OK $s"; else echo "#dnsdoh|$s|fail"; fi
+		if [ -s "$WORK/doh.$s" ]; then echo "#dnsdoh|$s|ok"; DOH_OK="$DOH_OK $s"; else echo "#dnsdoh|$s|fail"; fi
 	done
 	for s in $DOT_LIST; do
 		s=${s%%:*}
@@ -3304,6 +3305,13 @@ pod_audit()
 			for(i=3;i<=length(v);i++) x=x*16+index("0123456789abcdef",substr(tolower(v),i,1))-1
 			return x
 		}
+		function record_mark(pod,ns,v,clear, k) {
+			if(v!~/^(0x[0-9a-fA-F]+|[0-9]+)$/) return
+			v=number(v)
+			if(clear) v=4294967295-v
+			k=ns SUBSEP sprintf("0x%08x",v)
+			if(pod) pm[k]=1; else zm[k]=1
+		}
 		function overlaps(a,b) {
 			for(;a>0 && b>0;a=int(a/2)) {if(a%2 && b%2)return 1; b=int(b/2)}
 			return 0
@@ -3323,12 +3331,20 @@ pod_audit()
 				if(p) ph[key]=id; else zh[key]=id
 			}
 			if(/dport 53([^0-9]|$)/ && /redirect|dnat/) {if(p) dns=id; else zdns=id}
+			if(/mark/) gsub(/[()]/," ")
 			for(i=2;i<NF;i++) if($i=="mark" && ($(i-1)=="ct" || $(i-1)=="meta")) {
-				v=$(i+1)
-				if(v~/^(set|and|or|[&|]|==|!=)$/) v=$(i+2)
-				if(v!~/^(0x[0-9a-fA-F]+|[0-9]+)$/) continue
-				k=$(i-1) SUBSEP v
-				if(p) pm[k]=id; else zm[k]=id
+				# Telegram explicitly yields to Podkop. This guard owns no mark.
+				if(table=="zapret2_luci_tg" && chain~/^luci_tg(tp|nat)$/ && $NF=="return" &&
+					$(i+1)~/^(and|&)$/ && $(i+2)=="0x00100000" && $(i+3)=="!=" && number($(i+4))==0) continue
+				ns=$(i-1)
+				op=$(i+1)
+				# A match tests the mask. Only an in-place AND writes its complement.
+				if(op=="and" || op=="&") {
+					write=(i>4 && $(i-2)=="set" && $(i-3)=="mark" && $(i-4)==ns)
+					record_mark(p,ns,$(i+2),write)
+					if(write && $(i+3)~/^(or|xor|[|^])$/) record_mark(p,ns,$(i+4),0)
+				} else if(op~/^(set|or|xor|[|^]|==|!=)$/) record_mark(p,ns,$(i+2),0)
+				else record_mark(p,ns,op,0)
 			}
 			if(!p && /tproxy/ && /0x10000000/) tg=1
 			next
@@ -3339,7 +3355,7 @@ pod_audit()
 			if(tg && /lookup 251( |$)/ && /fwmark 0x10000000\/0x10000000 /) rule=1
 			if(tg && /^local (default|0[.]0[.]0[.]0\/0) dev lo/) route=1
 			if(tolower($0)~/lookup .*podkop/ && /fwmark /) for(i=1;i<NF;i++) if($i=="fwmark") {
-				split($(i+1),f,"/"); pm["meta",f[1]]="ip rule"
+				split($(i+1),f,"/"); record_mark(1,"meta",f[1],0)
 			}
 			next
 		}
@@ -4199,6 +4215,9 @@ case "$1" in
 		echo
 		do_dnsv $list > "$WORK/dnsv"
 		dns_text "$WORK/dnsv"
+		if is_gl; then
+			( . "$EXE_DIR/dns-monitor.sh"; . "$EXE_DIR/gl-dns.sh"; gl_recommend "$WORK/dnsv" )
+		fi
 		;;
 	dnsv)
 		list=$( domain_list "$2" ) || exit 2

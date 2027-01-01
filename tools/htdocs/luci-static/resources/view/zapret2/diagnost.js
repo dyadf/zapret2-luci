@@ -234,6 +234,33 @@ return baseclass.extend({
                     this.healthBox.appendChild(this.fold('healthok', false, _('Fine and for information: %d').format(fine.length), fine.map(line)));
             },
 
+            showDnsChoice: function(log)
+            {
+                const box = this.dnsChoice;
+                if (!box) return;
+                while (box.firstChild) box.removeChild(box.firstChild);
+                box.hidden = true;
+                const line = (log || '').split('\n').find(s => s.startsWith('GL-DNS|'));
+                if (!line) return;
+                const [, good, ms, total, proto, provider, profile, url, ip] = line.split('|');
+                if (good == 'failed' || good == 'unavailable') {
+                    box.appendChild(E('p', {}, good == 'failed' ?
+                        _('No firmware DNS preset returned enough valid answers. Keep your current settings and retry.') :
+                        _('No compatible DNS presets were found in this GL.iNet firmware.')));
+                } else {
+                    if (!['dot', 'doh'].includes(proto) || !url || !ip || !provider || !profile ||
+                        ![good, ms, total].every(x => /^\d+$/.test(x)) || +good < 2 || +good > +total) return;
+                    const transport = proto == 'dot' ? 'DoT' : 'DoH';
+                    box.appendChild(E('strong', {}, _('Recommended before strategy selection')));
+                    box.appendChild(E('div', {}, [ transport + ' · ' + provider + ' / ' + profile, ' · ',
+                        _('%s/%s valid DNS answers, %s ms on average').format(good, total, ms) ]));
+                    box.appendChild(E('code', { style: 'overflow-wrap:anywhere' }, url + '  (' + ip + ')'));
+                    box.appendChild(E('div', {}, _('GL.iNet panel: Network → DNS → Encrypted DNS (DNS over HTTPS or TLS).')));
+                    box.appendChild(E('div', {}, _('Select this preset and repeat the DNS check before scanning. No settings were changed.')));
+                }
+                box.hidden = false;
+            },
+
             run: async function(mode, extra)
             {
                 let args = [ tools.diagPath, mode ].concat(extra || [ ]);
@@ -243,6 +270,7 @@ return baseclass.extend({
                     if (d) args.push(d);
                 }
                 this.setBusy(true);
+                this.showDnsChoice('');
                 this.logArea.value = '';
                 if (mode == 'health' || mode == 'youtube') {
                     this.showHealth('');
@@ -259,6 +287,7 @@ return baseclass.extend({
                         if (rc != 0) {
                             this.appendLog(txt && txt.startsWith('ERROR') ? txt : 'ERROR: code ' + rc);
                         }
+                        if (mode == 'dns' && rc == 0) this.showDnsChoice(this.logArea.value);
                         if (mode == 'health' || mode == 'youtube') this.showHealth(this.logArea.value);
                         if (mode == 'youtube' || mode == 'sites') this.pin.load();
                         if (mode != 'fix') this.loadLast();
@@ -307,6 +336,7 @@ return baseclass.extend({
             {
                 return L.resolveDefault(fs.exec(tools.diagPath, [ 'last', kind ]), null).then(res => {
                     let txt = (res && res.stdout) || '';
+                    this.showDnsChoice(kind == 'dns' ? txt : '');
                     this.logArea.value = txt;
                     this.logArea.scrollTop = 0;
                     if (kind == 'health' || kind == 'youtube') {
@@ -503,6 +533,7 @@ return baseclass.extend({
                 this.btn_yt = btn(btn_style_action, _('YouTube check'), DESCR.yt, 'youtube');
                 this.btn_export = E('button', { 'class': btn_style_neutral }, _('Export anonymous report'));
                 this.btn_export.onclick = ui.createHandlerFn(this, () => this.exportReport());
+                this.dnsChoice = E('div', { hidden: true, 'class': 'cbi-section-descr', style: 'margin:.6em 0; padding:.45em .8em; border-left:3px solid #498bc2; line-height:1.6' });
                 this.healthBox = E('div', { });
                 this.loadBox = E('span', { });
 
@@ -559,7 +590,7 @@ return baseclass.extend({
                                 E('b', _('DNS check')), ': ', DESCR.dns, E('br'),
                                 E('b', _('TCP 16-20 check')), ': ', DESCR.tcp, E('br'),
                                 E('b', _('YouTube check')), ': ', DESCR.yt ])) ]),
-                        E('div', { 'style': 'margin-top: .5em' }, [ this.healthBox, E('div', { 'style': 'margin: .4em 0' }, [ this.lastRow ]), this.logFold, this.labFold ]),
+                        E('div', { 'style': 'margin-top: .5em' }, [ this.dnsChoice, this.healthBox, E('div', { 'style': 'margin: .4em 0' }, [ this.lastRow ]), this.logFold, this.labFold ]),
                     ]),
                     E('div', { 'class': 'cbi-section fade-in' }, [
                         E('h3', { }, _('Blocked addresses')),

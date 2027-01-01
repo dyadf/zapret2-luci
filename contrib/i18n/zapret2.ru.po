@@ -4005,3 +4005,18 @@ msgstr "Служба nfqws2 не запустилась. Возвращены п
 
 msgid "The settings failed validation. The previous strategy is still active."
 msgstr "Настройки не прошли проверку. Предыдущая стратегия остаётся активной."
+
+msgid "Recommended before strategy selection"
+msgstr "Рекомендация перед подбором стратегии"
+
+msgid "%s/%s valid DNS answers, %s ms on average"
+msgstr "Корректных ответов DNS — %s из %s, среднее время — %s мс"
+
+msgid "No firmware DNS preset returned enough valid answers. Keep your current settings and retry."
+msgstr "Ни один профиль DNS из прошивки не дал достаточно корректных ответов. Сохраните текущие настройки и повторите проверку позже."
+
+msgid "No compatible DNS presets were found in this GL.iNet firmware."
+msgstr "В этой прошивке GL.iNet не найдено совместимых профилей DNS."
+
+msgid "Select this preset and repeat the DNS check before scanning. No settings were changed."
+msgstr "Выберите этот профиль и повторите проверку DNS перед сканированием. Настройки не изменялись."

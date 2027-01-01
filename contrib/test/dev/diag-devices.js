@@ -35,6 +35,13 @@ const flat = n => text(n).replace(/\s+/g, ' ');
 const btn = (n, label) => all(n, x => x.tag === 'button' && text(x) === label)[0];
 (async () => {
     const d = mod.viewDef(), y = ymod.viewDef();
+    d.dnsChoice = E('div');
+    d.showDnsChoice('GL-DNS|3|24|3|dot|google_dns|Default|tls://dns.google|8.8.8.8');
+    if (d.dnsChoice.hidden || !/DoT.*google_dns.*3\/3.*24 ms.*tls:\/\/dns.google.*8.8.8.8/.test(flat(d.dnsChoice))) fail('GL DNS result');
+    d.showDnsChoice('GL-DNS|failed');
+    if (!/No firmware DNS preset/.test(flat(d.dnsChoice)) || /google_dns/.test(flat(d.dnsChoice))) fail('stale GL DNS result');
+    d.showDnsChoice('clean OpenWrt');
+    if (!d.dnsChoice.hidden || d.dnsChoice.firstChild) fail('GL DNS on clean OpenWrt');
     const entry = (status, bytes, host = 'rr1.googlevideo.com') => ({
         request: { url: 'https://' + host + '/videoplayback?token=private', method: 'POST' },
         response: { status, content: { size: bytes.length, encoding: 'base64', text: Buffer.from(bytes).toString('base64') } }

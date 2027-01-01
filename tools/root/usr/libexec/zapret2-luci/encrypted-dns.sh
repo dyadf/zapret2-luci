@@ -106,42 +106,6 @@ install_packages()
 	fi
 }
 
-probe_doh()
-{
-	local authority host port ip url bootstrap query answer metadata
-	authority=$1; ip=$2; url=$3; bootstrap=${4:-}
-	host=${authority%%:*}; port=${authority#*:}; [ "$port" != "$authority" ] || port=443
-	if [ -z "$ip" ] && [ -n "$bootstrap" ]; then
-		if ipv4 "$host"; then ip=$host
-		else
-			ip=$(nslookup -type=A -timeout=3 "$host" "$bootstrap" 2>/dev/null | awk '
-				/^Name:/ {answer=1}
-				answer && /^Address/ {v=$NF; if (v ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/) {print v; exit}}')
-			valid_ip "$ip" || return 1
-		fi
-	fi
-	set --
-	case "$ip" in *:*) ip="[$ip]" ;; esac
-	[ -z "$ip" ] || set -- --resolve "$host:$port:$ip"
-	query=$(mktemp "$TMP.query.XXXXXX") || return 1
-	answer=$query.answer
-	mkdir -p /tmp/zapret2.d || return 1
-	dns_query > "$query" || return 1
-	metadata=$(curl -q -gfsS --max-filesize 65535 --max-time 7 "$@" \
-		-H 'accept: application/dns-message' -H 'content-type: application/dns-message' \
-		--data-binary "@$query" "https://$authority$url" -o "$answer" \
-		-w '%{http_code}|%{content_type}' 2>/dev/null) || {
-		rm -f "$query" "$answer"
-		return 1
-	}
-	local rc=1
-	case "$metadata" in '200|application/dns-message'|'200|application/dns-message;'*)
-		valid_answer "$answer" && rc=0 ;;
-	esac
-	rm -f "$query" "$answer"
-	return "$rc"
-}
-
 configure_doh()
 {
 	local name host ip path section bootstrap_dns alternate

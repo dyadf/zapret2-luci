@@ -123,11 +123,11 @@ echo
 echo "================ [t+$(( $(date +%s) - T0 ))s] 2. installed files ================"
 for f in comfunc.sh def-cfg.sh renew-cfg.sh restore-def-cfg.sh script-exec.sh \
          sync_config.sh update-pkg.sh autoupdate.sh check-opt.sh safe-apply.sh \
-         diag.sh blockcheck.sh customd.sh status-info.sh autotune.sh hostlist-ext.sh curl-h3.sh encrypted-dns.sh dns-monitor.sh; do
+         diag.sh blockcheck.sh customd.sh status-info.sh autotune.sh hostlist-ext.sh curl-h3.sh encrypted-dns.sh dns-monitor.sh gl-dns.sh; do
 	check "$LUCI/$f executable" "[ -x $LUCI/$f ]"
 done
 check "encrypted DNS module exposes DoH and DoT package status" "$LUCI/encrypted-dns.sh status | grep -q '^https-dns-proxy|missing$' && $LUCI/encrypted-dns.sh status | grep -q '^stubby|missing$'"
-check "encrypted DNS auto-selection uses packaged resolvers and validates DoH responses without optional binary tools" "[ -s /usr/share/zapret2-luci/dns-resolvers.tsv ] && grep -qF 'doh|Cloudflare|cloudflare-dns.com|1.1.1.1|/dns-query' /usr/share/zapret2-luci/dns-resolvers.tsv && grep -qF 'doh|Google|dns.google|8.8.8.8|/dns-query' /usr/share/zapret2-luci/dns-resolvers.tsv && grep -qF 'dot|Quad9|dns.quad9.net|9.9.9.9|' /usr/share/zapret2-luci/dns-resolvers.tsv && grep -qF 'application/dns-message' $LUCI/encrypted-dns.sh && grep -qF -- '--data-binary' $LUCI/encrypted-dns.sh && grep -qF '%{http_code}|%{content_type}' $LUCI/encrypted-dns.sh && ! grep -qF 'od -An' $LUCI/encrypted-dns.sh && grep -qF 'restore_state' $LUCI/encrypted-dns.sh && ! $LUCI/encrypted-dns.sh setup invalid >/dev/null 2>&1"
+check "encrypted DNS auto-selection uses packaged resolvers and validates DoH responses without optional binary tools" "[ -s /usr/share/zapret2-luci/dns-resolvers.tsv ] && grep -qF 'doh|Cloudflare|cloudflare-dns.com|1.1.1.1|/dns-query' /usr/share/zapret2-luci/dns-resolvers.tsv && grep -qF 'doh|Google|dns.google|8.8.8.8|/dns-query' /usr/share/zapret2-luci/dns-resolvers.tsv && grep -qF 'dot|Quad9|dns.quad9.net|9.9.9.9|' /usr/share/zapret2-luci/dns-resolvers.tsv && grep -qF 'application/dns-message' $LUCI/dns-monitor.sh && grep -qF -- '--data-binary' $LUCI/dns-monitor.sh && grep -qF '%{http_code}|%{content_type}' $LUCI/dns-monitor.sh && ! grep -qF 'od -An' $LUCI/dns-monitor.sh && grep -qF 'restore_state' $LUCI/encrypted-dns.sh && ! $LUCI/encrypted-dns.sh setup invalid >/dev/null 2>&1"
 mkdir -p /tmp/encrypted-dns-test/bin
 cat > /tmp/encrypted-dns-test/bin/nslookup <<'DNSLOOKUPEOF'
 #!/bin/sh
@@ -815,6 +815,46 @@ $LUCI/diag.sh sites 'bad domain;' >/dev/null 2>&1; rc=$?
 check "diag rejects bad domains"  "[ $rc = 2 ]"
 $LUCI/diag.sh nosuchmode >/dev/null 2>&1; rc=$?
 check "diag rejects bad mode"     "[ $rc = 2 ]"
+# Feed multiple answers to a shell inheriting ignored SIGPIPE, as with rpcd.
+(
+	trap '' PIPE
+	WORK=$(mktemp -d)
+	DOH_LIST=fixture; DOT_LIST=
+	sed -n '/^dns_ways()$/,/^}/p' "$LUCI/diag.sh" > "$WORK/ways"
+	. "$WORK/ways"
+	resolve_doh() { echo 1.1.1.1; sleep 1; echo 1.0.0.1; }
+	dns_ways > "$WORK/log" 2>&1
+	grep -qx '#dnsdoh|fixture|ok' "$WORK/log" && ! grep -qi 'broken pipe' "$WORK/log" &&
+		grep -qx 1.0.0.1 "$WORK/doh.fixture" || exit 1
+	. "$LUCI/dns-monitor.sh"
+	sed "s@/etc/dnsproxy/provider@$WORK/provider@g" "$LUCI/gl-dns.sh" > "$WORK/gl"
+	. "$WORK/gl"
+	mkdir "$WORK/provider"
+	echo '{"provider":"test","server_list":[{"name":"Family","url_doh":"https://family.example.net/dns-query","address":["1.1.1.3"]},{"name":"Standard","url_doh":"https://dns.example.net/dns-query","url_dot":"tls://dns.example.net","address":["1.1.1.1"]}]}' > "$WORK/provider/public"
+	echo '{"provider":"bad","server_list":[{"name":"Default","url_doh":"https://bad.example.net/private?token=hidden","url_dot":"tls://bad.example.net","address":["127.0.0.1"]}]}' > "$WORK/provider/local"
+	gl_catalog > "$WORK/candidates"
+	[ "$(wc -l < "$WORK/candidates")" = 2 ] || exit 1
+	printf '%s\n' 'ordinary.org|ok' 'proxy.org|fakeip' 'wrong.org|spoof' 'empty.org|nodns' > "$WORK/check"
+	probe_doh() { [ "$i" != 2 ]; }
+	probe_dot() { return 0; }
+	gl_recommend "$WORK/check" > "$WORK/output"
+	grep -q '^GL-DNS|3|[0-9]*|3|dot|test|Standard|tls://dns.example.net|1.1.1.1$' "$WORK/output" &&
+		grep -q 'sample 2: wrong.org' "$WORK/output" && ! grep -Eq 'proxy.org|hidden|family.example' "$WORK/output" || exit 1
+	probe_doh() { return 1; }; probe_dot() { return 1; }
+	gl_recommend "$WORK/check" > "$WORK/output"
+	grep -qx 'GL-DNS|failed' "$WORK/output" || exit 1
+	DNS_PACKET=$WORK/question.1
+	DNS_QUESTION=$(hexdump -v -e '1/1 "%02x"' "$DNS_PACKET" | cut -c25-)
+	for ip in '\001\001\001\001' '\012\000\000\001' '\306\022\000\001'; do
+		{ printf '\000\001\201\200\000\001\000\001\000\000\000\000'
+		  dd if="$DNS_PACKET" bs=1 skip=12 2>/dev/null
+		  printf '\300\014\000\001\000\001\000\000\000\074\000\004%b' "$ip"
+		} > "$WORK/answer"
+		if valid_answer "$WORK/answer"; then [ "$ip" = '\001\001\001\001' ] || exit 1
+		else [ "$ip" != '\001\001\001\001' ] || exit 1; fi
+	done
+	rm -rf "$WORK"
+) && ok "GL DNS: multiple addresses, profile choice, DNS validation and no stale winner" || bad "GL DNS recommendation"
 $LUCI/diag.sh sites nonexistent.invalid > /tmp/dg.log 2>&1; rc=$?
 sed 's/^/    /' /tmp/dg.log | head -n 8
 check "diag sites runs to the end" "[ $rc = 0 ] && grep -q 'summary' /tmp/dg.log"
@@ -1991,6 +2031,47 @@ EOF
 	for name in mark chain dns route device; do grep -q "^risk|$name|" "$WORK/result" || exit 1; done
 	sed -i 's/meta mark set 0x10000001/ct mark set 0x10000001/' "$WORK/nft"
 	if pod_audit | grep -q '^risk|mark|'; then exit 1; fi
+
+	# An AND assignment clears only the complement. A match reads the mask itself.
+	echo '10: from all fwmark 0x100000/0x100000 lookup podkop' > "$WORK/routes"
+	cat > "$WORK/nft" <<EOF
+table inet PodkopTable {
+ chain mangle {
+ type filter hook prerouting priority -150; policy accept;
+ meta mark set meta mark | 0x00100000
+ meta mark & 0x00200000 != 0
+ }
+ chain mangle_output {
+ type route hook output priority -150; policy accept;
+ }
+}
+table inet zapret2 {
+ chain devmark {
+ meta mark and 0x00800000 != 0 tcp sport 443 meta mark set meta mark & 0x9fffffff
+ }
+}
+table inet zapret2_luci_tg {
+ chain luci_tgtp {
+ type filter hook prerouting priority -150; policy accept;
+ meta mark & 0x00100000 != 0x00000000 return
+ }
+}
+table inet zapret2_luci_pksrv {
+ chain luci_pksrv {
+ type filter hook output priority -150; policy accept;
+ meta mark set meta mark or 0x40000000
+ }
+}
+EOF
+	pod_audit > "$WORK/result"
+	[ "$(grep -c '^risk|chain|' "$WORK/result")" = 2 ] || exit 1
+	if grep -q '^risk|mark|' "$WORK/result"; then exit 1; fi
+	for expr in 'set meta mark and 0xffefffff' 'set meta mark & 0xffefffff' '& 0x00100000 != 0' 'set (meta mark & 0x9fffffff) | 0x00100000'; do
+		sed -i "/chain devmark {/a\\ meta mark $expr" "$WORK/nft"
+		pod_audit > "$WORK/result"
+		[ "$(grep -c '^risk|mark|' "$WORK/result")" = 1 ] && grep -qx 'risk|mark|meta 0x00100000 / 0x00100000' "$WORK/result" || exit 1
+		sed -i '/chain devmark {/{n;d;}' "$WORK/nft"
+	done
 ) && ok "network r232 regression" || bad "network r232 regression"
 
 
@@ -2567,8 +2648,8 @@ echo 10.20.30.41 > /tmp/psd/srv.example.net; echo 198.18.0.9 > /tmp/psd/fake.exa
 : > /tmp/pscfg
 export PK_PODKOP=/tmp/pscfg PK_UCI=/tmp/ps-uci.sh PS_DNS=/tmp/psd
 $PSS apply > /dev/null 2>&1
-PT1=$(nft list table inet zapret2_luci_pksrv 2>/dev/null | tr -s ' \t\n' ' '); PSV=$($PSS status | tr '\n' ' ')
-check "zapret2 leaves Podkop's own server alone: its addresses from Podkop's settings (a name resolved, an address as it is, no IPv6 literal, never a fake address), the router's packets to them carry the desync mark (output hook) so zapret2 skips them, a refresh every 10 minutes" "echo '$PT1' | grep -q '10.20.30.40, 10.20.30.41 }' && ! echo '$PT1' | grep -q '198.18' && echo '$PT1' | grep -qE 'hook output priority (-150|mangle)' && echo '$PT1' | grep -q 'meta mark set meta mark | 0x40000000' && echo '$PSV' | grep -q 'active|1 servers|2' && grep -q 'podkop-srv.sh refresh.*zapret2-luci-pksrv' /etc/crontabs/root"
+PT1=$(nft -y list table inet zapret2_luci_pksrv 2>/dev/null | tr -s ' \t\n' ' '); PSV=$($PSS status | tr '\n' ' ')
+check "zapret2 leaves Podkop's own server alone: its addresses from Podkop's settings (a name resolved, an address as it is, no IPv6 literal, never a fake address), the router's packets to them carry the desync mark (output hook) so zapret2 skips them, a refresh every 10 minutes" "echo '$PT1' | grep -q '10.20.30.40, 10.20.30.41 }' && ! echo '$PT1' | grep -q '198.18' && echo '$PT1' | grep -qE 'hook output priority -148;' && echo '$PT1' | grep -q 'meta mark set meta mark | 0x40000000' && echo '$PSV' | grep -q 'active|1 servers|2' && grep -q 'podkop-srv.sh refresh.*zapret2-luci-pksrv' /etc/crontabs/root"
 rm -f /tmp/psd/srv.example.net; PS_DNS=/tmp/psd $PSS refresh; PT2=$(nft list set inet zapret2_luci_pksrv srv4 2>/dev/null | grep -c 10.20.30.41)
 check "Podkop's own server: a name that cannot be resolved right now does not take the rule away (refresh keeps it), a change of the addresses rebuilds it" "[ '$PT2' = 1 ] || nft list set inet zapret2_luci_pksrv srv4 | grep -q 10.20.30.40"
 PK_PODKOP=/tmp/nosuch $PSS apply > /dev/null 2>&1
@@ -3771,11 +3852,14 @@ check "telegram: app traffic attributed to LAN peer, including downloads" "grep 
 echo "    a Worker with another key: rc $rcw0; with the key of the router: rc $rcw1 ($(grep '^worker' /tmp/tg-st3.log)); a TLS hello for t.me: '$TW1'; an app connection: '$TW2'; a key known only in DC4 on an address that is not learned: '$TW3'; $(grep -E '^(raw|tr)' /tmp/tg-st3.log | tr '\n' ' ')"
 check "telegram: one router key works on every saved Worker address; links are accepted, secrets stay out of status and key files are private" "[ $rcw0 != 0 ] && grep -q 'does not answer to the key' /tmp/tg-w0.log && [ $rcw1 = 0 ] && grep -q '^worker|tgwk.test|ok$' /tmp/tg-st3.log && grep -q '^worker|tgwk2.test|ok$' /tmp/tg-st3.log && [ '$WK1' = '$WK2' ] && [ '$WK1' = suitekey0123456789ab ] && [ '$WKC1' = '$WKC2' ] && [ \"\$(grep -c . /tmp/zapret2.d/tg.wk)\" = 2 ] && ! grep -q suitekey /tmp/tg-st3.log && [ \"\$(ls -ln /etc/zapret2-luci/tg.wkey | cut -c1-10)\" = '-rw-------' ] && [ \"\$(ls -ln /tmp/zapret2.d/tg.wk | cut -c1-10)\" = '-rw-------' ]"
 echo "    with a Worker: $(grep '^mode' /tmp/tg-st3.log); a connection handed over with its address: '$TX1'"
+check "telegram: exact relay follows Podkop mangle" "nft -y list chain inet zapret2_luci_tg luci_tgtp | grep -q 'hook prerouting priority -149;'"
 check "telegram: with a Worker the connections are handed to the relay with the address they were sent to (tproxy, its routing rule), and go through the Worker to that very address and port" "grep -q '^mode|exact$' /tmp/tg-st3.log && nft list chain inet zapret2_luci_tg luci_tgtp | grep -q 'tproxy ip to 127.0.0.1:18488' && ip rule list | grep -q 'lookup 251' && ! nft list chain inet zapret2_luci_tg luci_tgnat | grep -q luci_tgdc && [ '$TX1' = 'raw:127.0.0.1:18488: same' ]"
 check "telegram: with a Worker a TLS connection of a browser to an address of Telegram is carried to the site named in it, unchanged" "[ '$TW1' = 'raw:t.me:443: same' ] && [ '$TXWEB' = '$TW1' ] && grep -q '^raw|2|' /tmp/tg-st3.log"
 check "telegram: with a Worker the apps go through it too, straight to the address of their data center, and not through the public domains" "[ '$TW2' = 'raw:149.154.167.51:443: same' ] && [ '$TXMEDIA' = '$TX1' ] && grep -q '^raw|2|[1-9]' /tmp/tg-st3.log"
 TG_BEFORE=$(cat /tmp/zapret2.d/tg.pid)
 nft add element inet zapret2_luci_tg wks4 '{ 192.0.2.77 }'
+# r234 had no hook signature. Migration must preserve the live relay and DNS set.
+rm -f /tmp/zapret2.d/tg.nft.sig
 TXAFTER=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 8281 20 8192 upgrade 2>&1)
 check "telegram: upgrade preserves open media socket, relay, DNS set and Worker route" "[ '$TXAFTER' = 'raw:127.0.0.1:18488: same' ] && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" = '$TG_BEFORE' ] && nft list set inet zapret2_luci_tg wks4 | grep -q 192.0.2.77 && ip rule list | grep -q 'lookup 251'"
 echo changed > /tmp/zapret2.d/tg.sha256
