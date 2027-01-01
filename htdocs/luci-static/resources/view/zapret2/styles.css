@@ -79,3 +79,9 @@ textarea, .cbi-value textarea
 
 .z2-stats { overflow-wrap: anywhere; max-height: 22rem; overflow-y: auto; }
 .z2-stats > div { padding: .5rem; border-block-start: 1px solid rgba(128,128,128,.25); }
+
+.z2-saved { padding: .6rem 0; border-bottom: 1px solid rgba(125,125,125,.3); }
+.z2-saved summary { cursor: pointer; font-weight: 600; }
+.z2-saved[open] summary { margin-bottom: .6rem; }
+.z2-saved code { display: block; margin-top: .5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.z2-saved select { max-width: 100%; }

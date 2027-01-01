@@ -69,7 +69,7 @@ return baseclass.extend({
                 this.clear(this.modeBox);
                 if (off)
                     this.modeBox.appendChild(E('div', { 'style': 'font-weight: bold; color: #c60' },
-                        _('Lite mode is off since %s: changed outside it - %s. "Set up the bypass" switches it on again.').format(new Date(+lm[2] * 1000).toLocaleString(),
+                        _('External changes since %s · %s. Other profiles are still available.').format(new Date(+lm[2] * 1000).toLocaleString(),
                             changed.map(x => NAMES[x] ? NAMES[x]() : x == 'youtube' ? _('the YouTube switches') : x).join(', '))));
                 else if (lm[1] == 'on')
                     this.modeBox.appendChild(E('div', { 'style': 'color: #2ea256' }, _('Lite mode is on.')));
@@ -134,22 +134,92 @@ return baseclass.extend({
                         E('tr', { 'class': 'tr table-titles' }, [ E('th', { 'class': 'th' }, _('Profile')), E('th', { 'class': 'th' }, _('In use')), E('th', { 'class': 'th' }, _('Strategy')) ])
                     ].concat(profs.map(f => E('tr', { 'class': 'tr' }, [
                         E('td', { 'class': 'td' }, NAMES[f[1]] ? NAMES[f[1]]() : f[1]),
-                        E('td', { 'class': 'td' }, changed.includes(f[1]) ? _('changed outside Lite mode') : +f[3] > 0 ? _('%d of %d that opened the sites').format(+f[2], +f[3]) : untested.has(f[1]) ? _('No measurements for this profile. Settings unchanged.') : _('nothing opened its sites: left as it was')),
+                        E('td', { 'class': 'td' }, changed.includes(f[1]) ? _('changed outside Lite mode') : +f[3] && !+f[2] ? _('No reliable selection') : +f[3] > 0 ? _('%d of %d that opened the sites').format(+f[2], +f[3]) : untested.has(f[1]) ? _('No measurements for this profile. Settings unchanged.') : _('nothing opened its sites: left as it was')),
                         E('td', { 'class': 'td', 'style': 'font-family: monospace; font-size: .85em; word-break: break-all;' }, f.slice(4).join('|')),
                     ])))) ], false, this._open = this._open || { }, 'res'));
                 }
-                let left = k => profs.some(f => k.includes(f[1]) && +f[3] > 0 && +f[2] < +f[3]);
+                const locked = p => changed.includes(p) || changed.includes('settings');
+                const left = k => profs.some(f => k.includes(f[1]) && +f[3] > 0 && (+f[3] > 1 || !+f[2]));
                 let has = k => profs.some(f => k.includes(f[1]));
                 [ [ this.btn_yt, [ 'google' ] ], [ this.btn_quic, [ 'quic' ] ], [ this.btn_sites, [ 'tls' ] ], [ this.btn_dc, [ 'voice', 'vtls' ] ] ].forEach(x => {
-                    x[0].disabled = busy || off || !left(x[1]);
-                    x[0].title = off ? _('Lite mode is off: run the setup again.') : left(x[1]) ? '' : _('No other strategy was measured for it: run the setup again.');
+                    x[0].disabled = busy || x[1].some(locked) || !left(x[1]);
+                    x[0].title = x[1].some(locked) ? _('Resume this profile first.') : left(x[1]) ? '' : _('No alternative saved.');
                     x[0].style.display = has(x[1]) ? '' : 'none';
                 });
                 this.btn_back.disabled = busy || !get('rollback').length;
                 this.btn_add.disabled = busy;
-                this.moreBox.style.display = any ? '' : 'none';
+                this.moreBox.style.display = any || get('measured').length || get('stable').length || off ? '' : 'none';
+                this.savedProfiles(profs, lines, locked, busy);
+                if (st[1] == 'failed' && st[3]) this.stateLine.textContent += ' · ' + st.slice(3).join('|');
                 let sites = (get('sites')[1] || '').split(',').filter(d => d);
                 this.sitesLine.textContent = sites.length ? _('Added: %s').format(sites.join(', ')) : '';
+            },
+
+            savedProfiles: function(profs, lines, locked, busy)
+            {
+                const state = JSON.stringify([profs, busy, lines.filter(f => ['lite','measured','stable','limited'].includes(f[0]))]);
+                if (this.panelState == state) return;
+                this.panelState = state;
+                this.clear(this.savedBox);
+                const labels = {ok:_('OK'), partial:_('Partial'), stall:_('Unstable'), refused:_('Rejected'),
+                    limited:_('Server rate limit'), ipv6:_('Check IPv6'), unknown:_('No data'), http:_('HTTP error')};
+                for (const [, p, pos, total] of profs) {
+                    if (!NAMES[p]) continue;
+                    const paused = locked(p);
+                    const row = E('details', { 'class':'z2-saved' }, [
+                        E('summary', {}, NAMES[p]() + ' · ' + (+pos || '—') + ' / ' + total)
+                    ]);
+                    const buttons = [];
+                    const add = (title, cmd, disabled, question) => {
+                        const b = this.mk(title, tools.BTN.action, () => this.act([cmd, p], question));
+                        b.disabled = busy || disabled;
+                        buttons.push(b);
+                    };
+                    if (paused) add(_('Resume saved results'), 'resume', false, _('Keep the current settings and resume switching this profile?'));
+                    const confirmChange = _('Change only this profile and restart zapret2?');
+                    const one = paused || !+total || (+total == 1 && +pos == 1);
+                    add(_('Previous'), 'prev', one, confirmChange);
+                    add(_('Next'), 'next', one, confirmChange);
+                    add(_('Save as stable'), 'save', paused || !+pos, _('Have you checked that this strategy works on your device?'));
+                    if (lines.some(f => f[0]=='stable' && f[1]==p)) add(_('Restore stable'), 'stable', paused, confirmChange);
+                    add(_('Recheck profile'), 'rescan', false, _('Measure this profile again and apply its best reliable result?'));
+                    row.appendChild(tools.btnRow(...buttons));
+                    if (lines.some(f => f[0]=='limited' && f[1]==p)) row.appendChild(E('p', {}, _('Server rate limit')));
+                    const box = E('div', {});
+                    row.appendChild(box);
+                    row.open = this.openProfile == p;
+                    const load = async () => {
+                        if (busy || !+total || box.childNodes.length) return;
+                        box.textContent = _('Working...');
+                        const res = await L.resolveDefault(fs.exec(tools.litePath, ['choices',p]), null);
+                        if (!res || res.code != 0) { box.textContent = _('The router did not answer.'); return; }
+                        const rows = res.stdout.trim().split(NL).filter(Boolean).map(s => s.split('|'));
+                        this.clear(box);
+                        if (!rows.length) return;
+                        const select = E('select', {'aria-label':NAMES[p](), 'class':'cbi-input-select'}, rows.map(f =>
+                            E('option', {value:f[0]}, '#' + f[0] + ' · ' + (labels[f[1]] || f[1]) + ' · ' + f[2] + '/' + f[3])));
+                        const note = E('div', {}), code = E('code', {});
+                        const apply = this.mk(_('Apply selected'), tools.BTN.positive, () => this.act(['pick',p,select.value], confirmChange));
+                        select.onchange = () => {
+                            const f = rows[select.selectedIndex];
+                            apply.disabled = paused || f[0] == pos;
+                            code.textContent = f.slice(8).join('|');
+                            note.textContent = [f[4] && 'IPv4 ' + labels[f[4]], f[5] && 'IPv6 ' + labels[f[5]],
+                                f[6] && '60 s ' + labels[f[6]], f[7] && _('Video score') + ' ' + f[7]].filter(Boolean).join(' · ');
+                        };
+                        if (+pos && +pos <= rows.length) select.value = pos;
+                        select.onchange();
+                        box.appendChild(tools.btnRow(select, apply));
+                        box.appendChild(note);
+                        box.appendChild(code);
+                    };
+                    row.ontoggle = () => {
+                        if (row.open) { this.openProfile = p; load(); }
+                        else if (this.openProfile == p) this.openProfile = null;
+                    };
+                    this.savedBox.appendChild(row);
+                    if (row.open) load();
+                }
             },
 
             refresh: function()
@@ -183,11 +253,17 @@ return baseclass.extend({
                 this.show(this.lastStatus);
                 return L.resolveDefault(fs.exec(tools.litePath, args), null).then(res => {
                     let out = ((res && (res.stdout || res.stderr)) || '').trim();
+                    if (res && res.code == 4 && ['next','prev'].includes(args[0])) out = _('No reliable alternative. Select a saved result manually or recheck this profile.');
+                    if (/unrestricted TLS profile/.test(out)) out = _('The general TLS rule precedes Google and can intercept it. Check the profile order.');
+                    if (/nfqws2 did not start/i.test(out)) out = _('nfqws2 did not start. Previous settings restored.');
+                    if (/settings were NOT applied/i.test(out)) out = _('The settings failed validation. The previous strategy is still active.');
                     this.pendingAction = null;
                     const failed = !res || res.code != 0;
                     this.actionStatus.dataset.state = failed ? 'failed' : 'done';
                     this.actionStatus.textContent = failed ? out || _('The router did not answer.')
-                        : args[0] == 'next' ? _('Strategy applied.')
+                        : ['pick','stable','prev','next'].includes(args[0]) ? _('Strategy applied.')
+                        : args[0] == 'save' ? _('Stable strategy saved.')
+                        : args[0] == 'resume' ? _('Saved results available again.')
                         : args[0] == 'rollback' ? _('Previous configuration restored.') : '';
                     this.show(this.lastStatus);
                     if (args[0] == 'add' && res && res.code == 0) this.siteInput.value = '';
@@ -357,6 +433,8 @@ return baseclass.extend({
                 if (!document.getElementById('z2-lite-styles'))
                     document.head.appendChild(E('link', { id: 'z2-lite-styles', rel: 'stylesheet', href: L.resource('view/zapret2/styles.css') }));
                 let mk = (label, cls, fn) => { let b = E('button', { 'class': cls }, label); b.onclick = ui.createHandlerFn(this, fn); return b; };
+                this.mk = mk;
+                this.savedBox = E('div', {});
                 let q = _('The next strategy of the last run is put in for it and zapret2 restarts. Go on?');
                 this.btn_start = mk(_('Set up the bypass'), tools.BTN.positive, () => this.act([ 'start' ],
                     _('zapret2 is started if it is not running, the router is checked, the strategies are measured on the sites (several minutes; the network keeps working), then the best ones are applied and zapret2 restarts once. Go on?')));
@@ -381,9 +459,10 @@ return baseclass.extend({
                 this.sitesLine = E('span', { 'style': 'color:#888' }, '');
                 this.moreBox = E('div', { }, [
                     E('h3', { }, [ _('Something does not work'), ' ',
-                        tools.tip(_('Say what: the next strategy that opened the sites in the last run is put in for that part only, without measuring again. When none is left, run the setup again. Roll back returns the config that was in use before the last change.')) ]),
+                        tools.tip(_('Switch between reliable results in a loop. Expand a profile to select any measured option manually. Roll back restores the whole previous configuration.')) ]),
                     tools.tip(_('For h2 try Google TLS. For h3 try QUIC. The QUIC profile is shared with other sites.')),
                     tools.btnRow(this.btn_yt, this.btn_quic, this.btn_sites, this.btn_dc, this.btn_back),
+                    this.savedBox,
                     E('div', { 'style': 'margin-top: .8em;' }, [ tools.btnRow(E('span', { }, _('A site of mine does not open:')), this.siteInput, this.btn_add, this.sitesLine) ]),
                 ]);
                 this.logArea = E('textarea', { 'readonly': true, 'rows': 16, 'wrap': 'off', 'style': 'width:100% !important; font-family: monospace;' });
@@ -396,7 +475,7 @@ return baseclass.extend({
                     E('h2', { 'class': 'fade-in' }, tools.AppName + ' - ' + _('Lite mode')),
                     E('div', { 'class': 'cbi-section fade-in' }, [
                         E('p', { 'class': 'cbi-section-descr' }, [ _('One click sets the bypass up.'), ' ',
-                            tools.tip(_('zapret2 is started, the router is checked for what keeps the bypass from working, every strategy is measured on the sites of the profiles (the list of the Selection tab of Strategy tools, or the built-in one; Discord calls where the router can check them), the best strategy of each profile is applied and the sites are checked once more. A profile nothing opened gets a second, longer run. YouTube and Telegram are enabled automatically. Telegram uses public servers unless configured otherwise. The pages of Strategy tools do the same step by step with every setting in view.') + ' ' + _('Lite mode stays on while what it set up is in use: the strategies of its profiles and the automatic YouTube switches. A change of any of them on the other pages switches it off; its buttons below then wait for a new setup.')) ]),
+                            tools.tip(_('Lite expands the search for weak profiles. Google video tests can transfer up to 105 MB per round. YouTube and Telegram use automatic settings. Manual changes pause only the affected profile.')) ]),
                         tools.btnRow(this.btn_start, this.btn_abort, this.stateLine),
                         this.modeBox,
                         this.healthBox, this.actionStatus,

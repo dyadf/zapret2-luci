@@ -3472,6 +3472,23 @@ yt_finalists()
 		grep -E '^https://rr[0-9]+---sn-[a-z0-9-]+\.googlevideo\.com/videoplayback\?[^[:space:]]+$' | head -n1)
 	[ -n "$url" ] || return 0
 	url=$(yt_target "$url") || return 0
+	if [ -n "$YT_LONG" ]; then
+		awk -v p="$YT_LONG" '$2==p && p~/^[0-9]+-[0-9]+$/ {found=1} END{exit !found}' /tmp/zapret2.d/autotune/hm.video || return 1
+		result=$(curl -4 -s -A "$IOS_UA" --local-port "$YT_LONG" --max-time 65 --connect-timeout 4 \
+			--speed-limit 1024 --speed-time 8 --limit-rate 500000 --max-filesize 30000000 \
+			-r 0-29999999 -o /dev/null -w '%{http_code} %{size_download} %{time_total}' "$url" 2>/dev/null)
+		rc=$?
+		read -r code bytes total <<-EOF
+		$result
+		EOF
+		case "$code:$rc:$bytes" in
+			429:*) echo limited ;;
+			206:0:30000000) echo ok ;;
+			206:28:*) echo stall ;;
+			*) echo unknown ;;
+		esac
+		return 0
+	fi
 	for pass in 1 2; do
 		while read -r idx ports; do
 			echo "$idx $ports" | grep -Eq '^[0-9]+ [0-9]+-[0-9]+$' || continue
@@ -3486,7 +3503,8 @@ yt_finalists()
 			EOF
 			# Keep every attempt, including failures. Do not mix different endpoints.
 			if [ -n "$ip" ] && [ -z "$ref" ]; then ref=$ip; fi
-			if [ -n "$ip" ] && [ "$ip" != "$ref" ]; then rc=changed
+			if [ "$code" = 429 ]; then rc=limited
+			elif [ -n "$ip" ] && [ "$ip" != "$ref" ]; then rc=changed
 			elif [ "$rc" = 28 ] && [ "$code" = 206 ] && [ "$bytes" -gt 0 ]; then rc=partial
 			elif [ "$rc" = 28 ]; then rc=timeout
 			elif [ "$code" != 206 ] || [ "$rc" != 0 ] || [ "$bytes" != 7500000 ]; then rc=error

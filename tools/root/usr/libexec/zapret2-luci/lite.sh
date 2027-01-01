@@ -56,6 +56,60 @@ tls_doms()
 
 rows() { awk -F'|' -v P="$1" '$1 == P && $2 + 0 > 0 && $5 != "baseline" { print substr($0, length($1) + length($2) + length($3) + length($4) + length($5) + 6) }' "$LITE_RES" 2>/dev/null | awk 'NF && !s[$0]++'; }
 
+# Row numbers always refer to the unfiltered saved list, including manual choices.
+choices()
+{
+	[ -s "$LITE_RES" ] || return 0
+	awk -F'|' -v P="$1" -v reject="$LITE_DIR/lite.rejected" '
+		function rest(i, v) { v=$i;while(++i<=NF)v=v "|" $i;return v }
+		BEGIN {while ((getline line < reject)>0) if(index(line,P "|")==1) failed[substr(line,length(P)+2)]=1;close(reject)}
+		$1==P && $2+0>0 && $5!="baseline" {
+			s=rest(6); if(s=="" || seen[s]++) next
+			order[++n]=s; ok[s]=$2; total[s]=$3
+		}
+		$1=="#fast" {fast=1}
+		$2!=P {next}
+		$1=="#confirmed" {confirmed[rest(3)]=1; finals=1}
+		$1=="#sites" && $3!=$4 {weak[rest(5)]=1}
+		$1=="#hardmix" && $4>0 && $3/$4<0.8 {weak[rest(12)]=1}
+		$1=="#family" {family[rest(5),$3]=$4; if($4=="ok") usable[$3]=1}
+		$1=="#endurance" {long[rest(4)]=$3}
+		$1=="#throttle" {limited[rest(3)]=1}
+		$1=="#vcheck" {video[rest(8)]=$3}
+		$1=="#video" {score[rest(7)]=$3}
+		$1=="#browser" || $1=="#1620" {if($3!=$4)weak[rest(5)]=1}
+		$1=="#player" && ($3!=$4 || $5!=$6) {weak[rest(7)]=1}
+		END {for(i=1;i<=n;i++){
+			s=order[i]; q="ok"
+			if(ok[s]!=total[s] || weak[s] || ((fast || finals) && !confirmed[s])) q="partial"
+			if(video[s]~/^(timeout|unstable|error)$/ || long[s]=="stall") q="stall"
+			if(video[s]=="limited" || long[s]=="limited" || family[s,4]=="limited" || family[s,6]=="limited" || limited[s]) q="limited"
+			if(q=="ok" && usable[6] && family[s,6]=="unknown") q="ipv6"
+			if(failed[s]) q="refused"
+			print i "|" q "|" ok[s] "|" total[s] "|" family[s,4] "|" family[s,6] "|" long[s] "|" score[s] "|" s
+		}}' "$LITE_RES"
+}
+
+best_pos()
+{
+	choices "$1" | awk -F'|' '$2=="ok" {if(!first)first=$1;if($8+0>top){top=$8;best=$1}}
+		END {if(first) print best?best:first}'
+}
+
+blocked()
+{
+	[ -s "$LITE_OFF" ] || return 1
+	case ",$(cut -d'|' -f2 "$LITE_OFF")," in *",$1,"*|*,settings,*) return 0 ;; esac
+	return 1
+}
+
+remember()
+{
+	local key=$1 value=$2
+	{ grep -v "^$key|" "$LITE_DIR/lite.stable" 2>/dev/null; echo "$key|$value"; } > "$LITE_DIR/lite.stable.new" &&
+		mv "$LITE_DIR/lite.stable.new" "$LITE_DIR/lite.stable"
+}
+
 row_n() { rows "$1" | grep -c .; }
 
 pos() { local n; n=$( sed -n "s/^$1|//p" "$LITE_POS" 2>/dev/null | head -n 1 ); echo "${n:-0}"; }
@@ -75,7 +129,19 @@ fp()
 
 busy() { local t; t=$( cat $LITE_BUSY 2>/dev/null ); [ -n "$t" ] && [ $(( $( date +%s ) - t )) -lt 600 ] 2>/dev/null; }
 
-lite_on() { mkdir -p "$LITE_DIR"; fp > "$LITE_ON"; rm -f "$LITE_OFF" $LITE_BUSY; }
+lite_on()
+{
+	local p rest=
+	mkdir -p "$LITE_DIR"
+	if [ -n "$1" ] && [ -s "$LITE_OFF" ]; then
+		for p in $(cut -d'|' -f2 "$LITE_OFF" | sed "s/settings/$LITE_ALL/g" | tr ',' ' '); do
+			case " $1 " in *" $p "*) ;; *) rest="$rest${rest:+,}$p" ;; esac
+		done
+	fi
+	fp > "$LITE_ON.new" && mv -f "$LITE_ON.new" "$LITE_ON"
+	if [ -n "$rest" ]; then echo "$(date +%s)|$rest" > "$LITE_OFF"; else rm -f "$LITE_OFF"; fi
+	rm -f $LITE_BUSY
+}
 
 lite_check()
 {
@@ -83,24 +149,32 @@ lite_check()
 	running && return 0
 	busy && return 0
 	if [ ! -s "$LITE_ON" ]; then
-		[ -s "$LITE_OFF" ] || [ ! -s "$LITE_POS" ] || [ ! -s "$LITE_RES" ] || {
+		[ ! -s "$LITE_POS" ] || [ ! -s "$LITE_RES" ] || {
 			for p in $LITE_ALL; do
+				blocked "$p" && continue
 				n=$( pos $p ); [ "$n" -ge 1 ] || continue
 				s=$( rows $p | sed -n "${n}p" | tr -s ' ' )
 				[ -z "$s" ] || [ "$s" = "$( cur $p )" ] || what="$what${what:+,}$p"
 			done
-			if [ -z "$what" ]; then lite_on; else echo "$( date +%s )|$what" > "$LITE_OFF"; fi
+			if [ -n "$what" ]; then
+				[ ! -s "$LITE_OFF" ] || what="$(cut -d'|' -f2 "$LITE_OFF"),$what"
+				echo "$( date +%s )|$what" > "$LITE_OFF"
+			fi
+			fp > "$LITE_ON.new.$$" && mv -f "$LITE_ON.new.$$" "$LITE_ON"
 		}
 		return 0
 	fi
-	fp > /tmp/zapret2.d/lite.fp
-	if ! cmp -s /tmp/zapret2.d/lite.fp "$LITE_ON"; then
-		what=$( awk -F'|' 'NR == FNR { a[$1] = $0; next } a[$1] != $0 { printf "%s%s", (n++ ? "," : ""), $1 }' "$LITE_ON" /tmp/zapret2.d/lite.fp )
+	fp > /tmp/zapret2.d/lite.fp.$$
+	if ! cmp -s /tmp/zapret2.d/lite.fp.$$ "$LITE_ON"; then
+		what=$( awk -F'|' 'NR == FNR { a[$1] = $0; next } a[$1] != $0 { printf "%s%s", (n++ ? "," : ""), $1 }' "$LITE_ON" /tmp/zapret2.d/lite.fp.$$ )
+		if [ -s "$LITE_OFF" ]; then
+			what=$(echo "$(cut -d'|' -f2 "$LITE_OFF"),$what" | awk -F, '{for(i=1;i<=NF;i++) if($i!="" && !seen[$i]++) printf "%s%s",n++?",":"",$i}')
+		fi
 		echo "$( date +%s )|${what:-settings}" > "$LITE_OFF"
-		rm -f "$LITE_ON"
-		zap_log "Lite mode: switched off - changed outside it: ${what:-settings}"
+		mv -f /tmp/zapret2.d/lite.fp.$$ "$LITE_ON"
+		zap_log "Lite mode: profiles paused after external changes: ${what:-settings}"
 	fi
-	rm -f /tmp/zapret2.d/lite.fp
+	rm -f /tmp/zapret2.d/lite.fp.$$
 	return 0
 }
 
@@ -121,6 +195,7 @@ keep_cur()
 		function sites(k) { return (S[k] in sn) ? sn[S[k]] : (ok[k] == t[k]) }
 		END {
 			if (!ci || ci == 1) { print 0; exit }
+			if (ok[1]*t[ci] > ok[ci]*t[1] || sites(1)>sites(ci)) {print 0;exit}
 			if ((S[1] in hm) && (S[ci] in hm)) { print (hw[S[1]] ? 0 : ci); exit }
 			b = sites(1); c = sites(ci)
 			if (b > c || (b == c && av[1] < av[ci] * 0.8) || hw[S[1]]) { print 0; exit }
@@ -161,35 +236,70 @@ sync_positions()
 	mv -f "$LITE_POS.new" "$LITE_POS"
 }
 
+reject_choice()
+{
+	local line="$1|$2"
+	grep -qxF -- "$line" "$LITE_DIR/lite.rejected" 2>/dev/null || echo "$line" >> "$LITE_DIR/lite.rejected"
+}
+
 apply_set()
 {
-	local p s n c old changed= list=
-	old=$( uci -q get $ZAPRET_CFG_SEC.NFQWS2_OPT )
-	for p in $LITE_ALL; do
-		n=$( pos $p )
-		[ "$n" -ge 1 ] || continue
-		s=$( rows $p | sed -n "${n}p" )
-		[ -n "$s" ] || continue
-		c=$( cur $p )
-		[ "$( echo "$s" | tr -s ' ' )" = "$c" ] && continue
-		if "$AT" render $p "$s" uci > /tmp/zapret2.d/lite.opt 2>/dev/null && put_opt /tmp/zapret2.d/lite.opt; then
-			changed=1; list="$list $p"
+	local p s n old list= expected= actual rc=0 selected= last= count=0
+	old=$(uci -q get "$ZAPRET_CFG_SEC.NFQWS2_OPT")
+	for p in $1; do
+		n=$(pos "$p")
+		if [ "$n" = 0 ] && [ "$mode" = stable ]; then
+			s=$(sed -n "s/^$p|//p" "$LITE_DIR/lite.stable")
 		else
-			say "the $p profile: the strategy could not be put into the config"
-			rm -f /tmp/zapret2.d/lite.opt
-			uci set "$ZAPRET_CFG_SEC.NFQWS2_OPT=$old"; uci commit $ZAPRET_CFG_NAME
-			return 1
+			[ "$n" -ge 1 ] || continue
+			s=$(rows "$p" | sed -n "${n}p")
 		fi
+		[ -n "$s" ] || continue
+		[ "$(echo "$s" | tr -s ' ')" = "$(cur "$p")" ] && continue
+		if ! "$AT" render "$p" "$s" uci > /tmp/zapret2.d/lite.opt 2>> "$LITE_LOG"; then
+			reject_choice "$p" "$s"; reason="cannot render $p"; rc=1; break
+		fi
+		if ! put_opt /tmp/zapret2.d/lite.opt; then reason="cannot save $p"; rc=1; break; fi
+		list="$list $p"; last=$p; selected=$s; count=$((count+1))
 	done
 	rm -f /tmp/zapret2.d/lite.opt
-	[ -n "$changed" ] || { say "nothing to change: the strategies in use are the chosen ones"; return 0; }
-	if "$EXE_DIR/safe-apply.sh" apply 0 reload >> "$LITE_LOG" 2>&1; then
-		say "applied:$list"
-		return 0
+	if [ "$rc" = 0 ] && [ -z "$list" ]; then say "nothing to change: the strategies in use are the chosen ones"; return 0; fi
+	if [ "$rc" = 0 ]; then
+		case " $list " in
+			*" google "*)
+				if [ -n "$("$AT" check-order)" ]; then
+					rc=1; reason="unrestricted TLS profile precedes Google"
+				fi ;;
+		esac
+		expected=$("$AT" actions | tr -s ' ')
+		for p in $list; do
+			n=$(pos "$p")
+			if [ "$n" = 0 ]; then s=$selected; else s=$(rows "$p" | sed -n "${n}p"); fi
+			echo "$expected" | grep -Fxq -- "$(echo "$p|$s" | tr -s ' ')" || {
+				reject_choice "$p" "$s"; rc=1; reason="profile mismatch ($p)"; break
+			}
+		done
 	fi
-	uci set "$ZAPRET_CFG_SEC.NFQWS2_OPT=$old"; uci commit $ZAPRET_CFG_NAME
-	say "the new strategies were refused, the config is as it was"
-	return 1
+	if [ "$rc" = 0 ]; then
+		"$EXE_DIR/safe-apply.sh" apply 0 reload 8>&- >> "$LITE_LOG" 2>&1 || rc=$?
+		if [ "$rc" = 0 ]; then
+			actual=$("$AT" actions config | tr -s ' ')
+			if [ -n "$actual" ] && [ "$actual" = "$expected" ]; then say "applied:$list"; return 0; fi
+			reason="active profiles differ from the selection"; rc=15
+		else
+			reason=$(grep '^ERROR:' "$LITE_LOG" | tail -n1 | cut -c8-190)
+			reason=${reason:-"safe apply failed ($rc)"}
+		fi
+	fi
+	# Do not blame an individual strategy for a failed batch or transient busy state.
+	case "$rc:$count" in
+		11:1|14:1|15:1) reject_choice "$last" "$selected" ;;
+	esac
+	uci set "$ZAPRET_CFG_SEC.NFQWS2_OPT=$old" && uci commit "$ZAPRET_CFG_NAME" || reason="$reason; UCI restore failed"
+	if [ "$rc" = 15 ]; then
+		"$EXE_DIR/safe-apply.sh" apply 0 reload 8>&- >> "$LITE_LOG" 2>&1 || reason="$reason; restore failed"
+	fi
+	say "$reason"; return 1
 }
 
 try_site()
@@ -222,7 +332,7 @@ verify()
 	say "after it: $ok of $n sites open${bad:+, not opening: $bad}"
 }
 
-verify_bg() { if [ -n "$LITE_FG" ]; then verify; else ( verify ) </dev/null >/dev/null 2>&1 & fi; }
+verify_bg() { if [ -n "$LITE_FG" ]; then verify; else ( verify ) 8>&- </dev/null >/dev/null 2>&1 & fi; }
 
 service_up()
 {
@@ -332,17 +442,33 @@ retry_profiles()
 {
 	local group
 	group=$(echo "$1" | tr ' ' ',')
-	stage select "measuring more strategies for $1"
-	if select_run "$group" "$2" "$3" "$4" standard; then
-		merge_results "$1" || say "could not save the second run for $1"
+	stage select "$5: $1"
+	if select_run "$group" "$2" "$3" "$4" "$5"; then
+		# Keep a proven Quick result if a wider scan yields none.
+		local p wider= old=$LITE_RES
+		for p in $1; do
+			LITE_RES=$LITE_F
+			if [ -n "$(best_pos "$p")" ]; then
+				wider="$wider $p"
+			else
+				LITE_RES=$old
+				[ -n "$(best_pos "$p")" ] || wider="$wider $p"
+			fi
+			LITE_RES=$old
+		done
+		if [ -n "$wider" ]; then
+			awk -F'|' -v L=" $wider " '{p=($1~/^#/?$2:$1);if(index(L," " p " ")) print}' "$LITE_F" > /tmp/zapret2.d/lite.wider || return 1
+			LITE_F=/tmp/zapret2.d/lite.wider
+			merge_results "${wider# }" || return 1
+		fi
 	else
-		say "the second run for $1 did not finish"
+		say "the $5 run for $1 did not finish"; return 1
 	fi
 }
 
 do_run()
 {
-	local only=$1 p n t g q plist empty c f
+	local only=$1 p n t g q plist empty c f level reason mode= scan=${LITE_LEVEL:-quick}
 	echo $$ > $LITE_PID
 	: > "$LITE_LOG"
 	rm -f "$REPAIR"
@@ -381,27 +507,40 @@ do_run()
 	if [ -n "$only" ] && [ -s "$LITE_RES" ]; then
 		merge_results "$plist" || { stage failed "could not save the selection"; rm -f "$LITE_PID"; return 1; }
 	else
-		cp -f "$LITE_F" "$LITE_RES"
+		cp -f "$LITE_F" "$LITE_RES.new" && mv -f "$LITE_RES.new" "$LITE_RES" || { stage failed "cannot save results"; rm -f "$LITE_PID"; return 1; }
 		: > "$LITE_POS"
 	fi
-	if [ "${LITE_LEVEL:-quick}" = quick ]; then
+	# Only a new measurement of a profile clears its failed candidates.
+	if [ -s "$LITE_DIR/lite.rejected" ]; then
+		awk -F'|' -v p=" $plist " '!index(p," " $1 " ")' "$LITE_DIR/lite.rejected" > "$LITE_DIR/lite.rejected.new" &&
+			mv "$LITE_DIR/lite.rejected.new" "$LITE_DIR/lite.rejected"
+	fi
+	for level in standard force; do
+		[ "$scan" = force ] && break
+		[ "$scan" = standard ] && [ "$level" = standard ] && continue
 		empty=
 		for p in $plist; do
-			[ "$( row_n "$p" )" -ge 1 ] && continue
-			if [ "$p" = google ]; then
-				retry_profiles google "$t" "$g" "$q"
-			else
-				empty="$empty $p"
-			fi
+			grep -q "^$p|" "$LITE_RES" || continue
+			grep -Eq "^#(limited|allopen)\\|$p\\|" "$LITE_RES" && continue
+			# One reliable Quick hit still leaves no fallback. Stop at Standard
+			# if at least one good candidate remains.
+			n=$(choices "$p" | awk -F'|' '$2=="ok" {n++} END{print n+0}')
+			[ "$n" -lt 2 ] || continue
+			[ "$level" != force ] || [ "$n" = 0 ] || continue
+			empty="$empty $p"
 		done
-		[ -z "$empty" ] || retry_profiles "${empty# }" "$t" "$g" "$q"
-	fi
+		[ -n "$empty" ] || break
+		retry_profiles "${empty# }" "$t" "$g" "$q" "$level" || break
+	done
 	for p in $plist; do
-		n=$( row_n $p )
-		if [ "$n" -ge 1 ]; then
-			pos_set $p 1
-			keep_cur $p && say "the $p profile: the strategy in use is as good as the best one found - kept"
-		else pos_set $p 0; say "the $p profile: no strategy opened its sites, left as it is"; fi
+		keep_cur "$p" && say "the $p profile: the strategy in use is as good as the best one found - kept"
+		n=$(best_pos "$p")
+		if [ -n "$n" ]; then
+			pos_set "$p" "$n"
+		else
+			pos_set "$p" 0
+			say "the $p profile: no reliable candidate, left unchanged"
+		fi
 	done
 	if [ -z "$only" ] && [ -x "$DIAG" ]; then
 		stage youtube "YouTube: everything automatic"
@@ -411,9 +550,10 @@ do_run()
 		"$DIAG" fastfail self on >> "$LITE_LOG" 2>&1
 	fi
 	stage apply "applying the best strategies"
-	if ! apply_set; then
+	if ! apply_set "$plist"; then
 		sync_positions
-		stage failed "the selected strategies were refused"
+		lite_on "$only"
+		stage failed "the selected strategies were refused ($reason)"
 		rm -f $LITE_PID
 		return 1
 	fi
@@ -421,7 +561,7 @@ do_run()
 		# With no explicit Worker or domain the relay selects public servers.
 		"$TG" on >> "$LITE_LOG" 2>&1 || say "Telegram: relay not ready, see the Telegram page"
 	fi
-	lite_on
+	lite_on "$only"
 	stage verify "checking the sites with the new strategies"
 	verify
 	stage done "done"
@@ -433,7 +573,7 @@ what_profiles()
 {
 	case "$1" in
 		youtube) echo "google quic" ;;
-		google|quic) echo "$1" ;;
+		tls|google|quic|voice|vtls) echo "$1" ;;
 		sites)   echo "tls" ;;
 		discord) echo "voice vtls" ;;
 		''|all)  echo "$LITE_ALL" ;;
@@ -443,26 +583,63 @@ what_profiles()
 
 do_next()
 {
-	local p n m moved= list
+	local p n m moved= list mode=$2 num=$3 target s eligible reason
 	running && { echo "ERROR: the setup is still running"; return 3; }
-	[ -s "$LITE_RES" ] || { echo "ERROR: nothing measured yet: run the setup first"; return 1; }
+	[ -s "$LITE_RES" ] || [ "$mode" = stable ] || { echo "ERROR: nothing measured yet: run the setup first"; return 1; }
 	lite_check
-	[ -s "$LITE_OFF" ] && { echo "ERROR: Lite mode is off: what it set up was changed outside it. Run the setup again."; return 6; }
-	list=$( what_profiles "$1" ) || { echo "ERROR: say what does not work: google, quic, youtube, sites, discord or all"; return 2; }
+	list=$( what_profiles "$1" ) || return 2
+	case "$mode" in
+		pick|stable|save|prev) case "$1" in tls|google|quic|voice|vtls) ;; *) return 2 ;; esac ;;
+	esac
 	for p in $list; do
-		n=$( pos $p ); m=$( row_n $p )
-		[ "$m" -ge 1 ] || continue
-		if [ "$n" -lt "$m" ]; then pos_set $p $(( n + 1 )); moved=1; [ "$1" = youtube ] && break; fi
+		blocked "$p" && { echo "ERROR: Lite mode is off for $p. Resume saved results first."; return 6; }
 	done
-	[ -n "$moved" ] || { echo "no other strategy was measured for it: run the setup again"; return 4; }
+	for p in $list; do
+		n=$(pos "$p"); m=$(row_n "$p")
+		[ "$m" -gt 0 ] || [ "$mode" = stable ] || continue
+		eligible=$(choices "$p")
+		case "$mode" in
+			save)
+				[ "$n" -gt 0 ] || return 4
+				s=$(cur "$p")
+				[ -n "$s" ] && [ "$s" = "$(rows "$p" | sed -n "${n}p")" ] || return 4
+				remember "$p" "$s"; return $? ;;
+			stable)
+				s=$(sed -n "s/^$p|//p" "$LITE_DIR/lite.stable" 2>/dev/null)
+				[ -n "$s" ] || return 4
+				target=$(rows "$p" | grep -nxF -- "$s" | head -n1 | cut -d: -f1)
+				target=${target:-0} ;;
+			pick)
+				case "$num" in ''|*[!0-9]*|0*) return 2 ;; esac
+				[ "$num" -le "$m" ] 2>/dev/null || return 2
+				target=$num ;;
+			*)
+				target=$(echo "$eligible" | awk -F'|' -v pos="$n" -v m="$m" -v backwards="$mode" '
+					$2=="ok" {good[$1]=1}
+					END {for(i=1;i<=m;i++){
+						j=(backwards=="prev" ? (pos?pos:1)-i : pos+i)
+						j=(j+m-1)%m+1
+						if(j!=pos && good[j]) {print j;exit}
+					}}')
+				[ -n "$target" ] || continue ;;
+		esac
+		[ "$target" != "$n" ] || [ "$target" = 0 ] || continue
+		pos_set "$p" "$target"
+		moved="$moved $p"
+		[ "$1" = youtube ] && break
+	done
+	[ -n "$moved" ] || { echo "no other strategy is ready. Choose a measured entry or recheck this profile."; return 4; }
 	: > "$LITE_LOG"
-	say "something does not work (${1:-all}): the next strategy of the last run"
+	say "changing $moved from saved measurements"
 	date +%s > $LITE_BUSY
-	apply_set || { sync_positions; lite_on; echo "ERROR: the next strategies were refused, the config is as it was"; return 5; }
-	lite_on
+	if ! apply_set "$moved"; then
+		sync_positions; lite_on "$moved"
+		echo "ERROR: $reason"
+		return 5
+	fi
+	lite_on "$moved"
 	verify_bg
 	echo "applied"
-	return 0
 }
 
 do_add()
@@ -481,7 +658,7 @@ do_status()
 {
 	local p n m
 	lite_check
-	if [ -s "$LITE_ON" ]; then echo "lite|on"; elif [ -s "$LITE_OFF" ]; then echo "lite|off|$( cat "$LITE_OFF" )"; else echo "lite|new"; fi
+	if [ -s "$LITE_OFF" ]; then echo "lite|off|$( cat "$LITE_OFF" )"; elif [ -s "$LITE_ON" ]; then echo "lite|on"; else echo "lite|new"; fi
 	if running; then echo "run|running"; else echo "run|idle"; fi
 	[ -s "$LITE_ST" ] && echo "stage|$( cat "$LITE_ST" )"
 	[ -s "$LITE_RES" ] && echo "measured|$( date -r "$LITE_RES" +%s 2>/dev/null )"
@@ -489,6 +666,8 @@ do_status()
 	for p in $( profiles ); do
 		m=$( row_n $p ); n=$( pos $p )
 		echo "profile|$p|$n|$m|$( cur $p )"
+		grep -q "^$p|" "$LITE_DIR/lite.stable" 2>/dev/null && echo "stable|$p"
+		grep -q "^#limited|$p|" "$LITE_RES" 2>/dev/null && echo "limited|$p"
 		if [ "$m" = 0 ] && [ -s "$LITE_RES" ] && ! grep -q "^$p|" "$LITE_RES"; then
 			echo "untested|$p"
 		fi
@@ -515,12 +694,16 @@ start_bg()
 	[ -x "$ZAPRET_BASE/nfq2/nfqws2" ] || { echo "ERROR: zapret2 is not installed: Service - Update installs it"; return 1; }
 	"$AT" status 2>/dev/null | grep -q '^state: running' && { echo "ERROR: a strategy selection is running already"; return 3; }
 	if [ -n "$LITE_FG" ]; then do_run "$1"; return $?; fi
-	start-stop-daemon -S -b -x "$0" -- _run "$1" 2>/dev/null || return 1
+	start-stop-daemon -S -b -x "$0" -- _run "$1" 8>&- 2>/dev/null || return 1
 	echo "started"
 }
 
 case "$1" in
-	next|add|rollback) repair_busy && { echo "ERROR: busy"; exit 3; } ;;
+	start|next|prev|pick|stable|save|resume|rescan|add|rollback)
+		repair_busy && { echo "ERROR: busy"; exit 3; }
+		exec 8>/tmp/zapret2.d/lite.action.lock
+		flock -n 8 || { echo "ERROR: busy"; exit 3; }
+		;;
 esac
 case "$1" in
 	repair)
@@ -536,8 +719,18 @@ case "$1" in
 	_run)
 		do_run "$2"
 		;;
-	next)
-		do_next "$2" || exit $?
+	next|prev|pick|stable|save|resume|rescan|choices)
+		case "$2" in tls|google|quic|voice|vtls) ;; *) [ "$1" = next ] || exit 2 ;; esac
+		case "$1" in
+			choices) choices "$2"; exit 0 ;;
+			rescan) start_bg "$2" || exit $? ;;
+			resume)
+				running && exit 3
+				[ -s "$LITE_RES" ] || exit 1
+				lite_check; sync_positions || exit 1; lite_on "$2"
+				;;
+			*) do_next "$2" "$1" "$3" || exit $? ;;
+		esac
 		;;
 	add)
 		do_add "$2" || exit $?
@@ -550,9 +743,9 @@ case "$1" in
 	rollback)
 		running && { echo "ERROR: the setup is still running"; exit 3; }
 		lite_check; date +%s > $LITE_BUSY
-		"$EXE_DIR/safe-apply.sh" rollback || { rc=$?; rm -f $LITE_BUSY; exit $rc; }
+		"$EXE_DIR/safe-apply.sh" rollback 8>&- || { rc=$?; rm -f $LITE_BUSY; exit $rc; }
 		sync_positions
-		[ -s "$LITE_OFF" ] && rm -f $LITE_BUSY || lite_on
+		lite_on "rollback"
 		verify_bg
 		;;
 	abort)
@@ -575,6 +768,6 @@ case "$1" in
 		tail -n "${LITE_TAIL:-200}" "$LITE_LOG" 2>/dev/null
 		;;
 	*)
-		echo "usage: lite.sh start|status|next [google|quic|youtube|sites|discord|all]|add <site>|forget|rollback|abort|log"; exit 2 ;;
+		echo "usage: lite.sh start|status|next|prev|pick|stable|save|resume|rescan|choices [tls|google|quic|voice|vtls] [index]|add <site>|forget|rollback|abort|log"; exit 2 ;;
 esac
 exit 0

@@ -18,14 +18,27 @@ modelled on [remittor/zapret-openwrt](https://github.com/remittor/zapret-openwrt
 | Autotune (module) | `admin/services/zapret2/tools` tab | automatic strategy selection with blockcheck2 for the general TLS, Google and QUIC profiles: ranked candidates, applied with one button |
 | Strategy catalogs (module) | `admin/services/zapret2/tools` tab | the upstream strategy sources (z2k, nfqws2-keenetic, blockcheckw, nfqws2-router (formerly nfqws2-flowseal), zapret2-discord-youtube-strats, youtubediscord): update, checks, offered/rejected lists, and selection by these ready-made strategies |
 
-**Lite mode** (module, `admin/services/zapret2/lite`, `lite.sh`): one button runs the whole setup; "Something does not
-work" puts in the next strategy of the last run. Lite mode is *on* while what it set up is in use: after each of
-its own changes it keeps `/etc/zapret2-luci/lite.on` - the strategy of each of its profiles (`autotune.sh actions`) and
-the YouTube modes (`diag.sh litefp`: the cache mode of "every other device", hiding the names, the speed-up mode and
-its by-hand list). `lite.sh status` compares; any difference (a strategy edited in Settings, a result applied from
-Strategy tools, a saved config restored, a YouTube switch set by hand) writes `lite.off` "time|what" and the status
-says `lite|off|time|what`: `next` is refused until the setup runs again. A router set up by an older build is judged once
-by whether its strategies are still the chosen ones.
+**Lite mode** (`admin/services/zapret2/lite`, `lite.sh`) keeps the last measurements in
+`/etc/zapret2-luci/lite.res` and the selected indices in `lite.pos`. Each index refers to
+the deduplicated list of positive results for one profile, including partial results.
+`choices` supplies the list on demand. `next` and `prev` wrap and skip unreliable entries.
+`pick` takes a profile and an index. `save` records a user-confirmed strategy in `lite.stable`.
+`stable` restores it by content even when the list order changes. Rejected strategies
+are tracked by content in `lite.rejected` until the profile is measured again.
+
+The configuration snapshot in `lite.on` includes the five profiles and the YouTube switches.
+`lite.off` records external changes. Only affected profiles are paused. `resume` takes a fresh
+snapshot without applying anything. `rescan` measures one profile. A normal rollback applies
+to the whole configuration and synchronizes the selectors. Lite checks the rendered actions
+against the requested changes and the generated configuration. An unrestricted TLS profile
+ahead of Google can prevent application of a Google change.
+
+The optional video comparison uses two 7.5 MB ranges per finalist and excludes timeouts,
+unstable rates and endpoint changes from the score. A separate request checks the leader
+at up to 500,000 bytes/s for 30 MB with an eight-second low-speed timeout. A completed
+request checks continuity at that rate. It does not measure peak speed or simulate a player.
+The IPv6 comparison uses the same host as the IPv4 comparison and only runs with a default route.
+A missing reply may mean the host has no AAAA record.
 
 A full Lite run selects five finalists each for TLS, Google and QUIC, and three each for Discord voice and voice TLS.
 The UDP test depends on ucode-mod-socket. The voice TLS test runs independently. Lite uses local catalogs unless

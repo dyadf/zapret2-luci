@@ -139,7 +139,7 @@ with sync_playwright() as pw:
             deps.ui.createHandlerFn=(o,f)=>f.bind(o);
             deps.diag=load(diagSrc);
             const view=load(liteSrc).viewDef();
-            const profiles='lite|on\nprofile|google|1|2\nprofile|quic|1|2\nprofile|tls|1|2\nprofile|voice|1|2\nrollback|1\n';
+            const profiles='lite|on\nprofile|google|1|2\nprofile|quic|1|2\nprofile|tls|1|2\nprofile|voice|1|2\nstable|google\nrollback|1\n';
             let state=profiles;
             const dnsExec=deps.fs.exec;
             tools.litePath='lite';
@@ -148,6 +148,8 @@ with sync_playwright() as pw:
                 if(args[0]=='monitor') return {code:0,stdout:'time|1800000000\nqueue|300|main|1|0|5\nvisibility|offload\nzap|ok|0|2\nvideo|tcp|1|375000|1|0|11\ntg|ok|750000\npod|active\nrisk|mark|0x100\nload|normal|15|2|8|512|9\nset|sca|420|512'+(window.gl?'':'\ndns|ok|34|DoH|15')};
                 if(path!='lite') return dnsExec(path,args);
                 calls.push(args);
+                if(args[0]=='choices') return {code:0,stdout:'1|ok|5|5|ok|ok|ok|95|first\n2|partial|1|5|ok|unknown|||second'};
+                if(args[0]=='resume') state=profiles;
                 if(args[0]=='start') state=profiles+'run|running';
                 if(args[0]=='abort') state=profiles;
                 if(args[0]=='repair'){
@@ -156,6 +158,7 @@ with sync_playwright() as pw:
                 }
                 return {code:0,stdout:args[0]=='log'?'log line':state};
             };
+            window.pauseGoogle=()=>view.show(state=profiles.replace('lite|on','lite|off|12345|google'));
             window.warn=id=>view.show(state=profiles+'@warn|fixture|'+id);
             document.body.replaceChildren(view.render({lite:state}));
         }""",[(root / 'tools' / views / f).read_text(encoding='utf8') for f in ('diagnost.js','lite.js')])
@@ -183,6 +186,21 @@ with sync_playwright() as pw:
                 page.locator('input').fill('example.org')
             click(label)
             assert page.evaluate("calls.some(a=>a.join(' ')=="+repr(command)+")"), command
+        google=page.locator('.z2-saved').first
+        google.locator('summary').click()
+        google.get_by_text('first',exact=True).wait_for()
+        assert 'IPv6 OK' in google.inner_text()
+        google.locator('select').select_option('2')
+        google.get_by_text('second',exact=True).wait_for()
+        for label, command in [('Apply selected','pick google 2'), ('Previous','prev google'), ('Next','next google'),
+                               ('Save as stable','save google'), ('Restore stable','stable google'), ('Recheck profile','rescan google')]:
+            google.get_by_role('button',name=label,exact=True).click()
+            assert page.evaluate("calls.some(a=>a.join(' ')=="+repr(command)+")"), command
+        page.evaluate("pauseGoogle()")
+        assert page.get_by_role('button', name='YouTube · Google TLS', exact=True).is_disabled()
+        assert page.get_by_role('button', name='Other sites', exact=True).is_enabled()
+        click('Resume saved results')
+        assert page.evaluate("calls.some(a=>a.join(' ')=='resume google')")
         for title in ('What is in use','Log'):
             page.get_by_text(title,exact=True).click()
         page.wait_for_function("document.querySelector('textarea').value=='log line'")

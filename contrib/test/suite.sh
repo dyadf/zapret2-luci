@@ -897,7 +897,7 @@ cat > /tmp/lited/lite.res <<'LTEOF'
 #open|tls|x.test
 tls|0|6|0|baseline|--payload=tls_client_hello --lua-desync=pass
 tls|6|6|100|catalog|--payload=tls_client_hello --lua-desync=multisplit:pos=2
-tls|5|6|120|catalog|--payload=tls_client_hello --lua-desync=multisplit:pos=1
+tls|6|6|120|catalog|--payload=tls_client_hello --lua-desync=multisplit:pos=1
 google|5|5|90|catalog|--payload=tls_client_hello --lua-desync=multidisorder:pos=1
 quic|0|3|0|catalog|--payload=quic_initial --lua-desync=fake:blob=fake_default_quic
 LTEOF
@@ -907,14 +907,27 @@ LS1=$($LT status | grep '^profile|' | cut -d'|' -f1-4 | tr '\n' ' ')
 $LT next sites > /tmp/lt1.log 2>&1; rc1=$?
 LA1=$($AT actions | sed -n 's/^tls|//p'); LG1=$($LT status | grep '^profile|google|' | cut -d'|' -f1-4)
 LS2=$($LT status | grep '^profile|tls|' | cut -d'|' -f1-4); LV=$($LT status | grep '^verify|' | cut -d'|' -f3-)
+$LT save tls; saved=$?
 $LT next sites > /tmp/lt2.log 2>&1; rc2=$?
-check "Lite mode: the run's ranked strategies are kept per profile (baseline and the ones that opened nothing left out); 'something does not work' puts in the next one through the checked apply, and says when none is left" "[ '$LS1' = 'profile|tls|1|2 profile|google|1|1 profile|quic|0|0 profile|vtls|0|0 ' ] && [ $rc1 = 0 ] && grep -qx applied /tmp/lt1.log && echo '$LA1' | grep -q 'multisplit:pos=1' && [ '$LS2' = 'profile|tls|2|2' ] && [ $rc2 = 4 ] && grep -q 'no other strategy' /tmp/lt2.log && grep -q 'multisplit:pos=1' /opt/zapret2/config"
+wrap=$($LT status | grep '^profile|tls|' | cut -d'|' -f3)
+$LT prev tls >/dev/null; back=$($LT status | grep '^profile|tls|' | cut -d'|' -f3)
+$LT pick tls 1 >/dev/null; pick=$($LT status | grep '^profile|tls|' | cut -d'|' -f3)
+$LT stable tls >/dev/null; restored=$?
+check "Lite mode: saved results wrap in both directions, explicit choice and stable restore" "[ '$LS1' = 'profile|tls|1|2 profile|google|1|1 profile|quic|0|0 profile|vtls|0|0 ' ] && [ $rc1 = 0 ] && grep -qx applied /tmp/lt1.log && echo '$LA1' | grep -q 'multisplit:pos=1' && [ '$LS2' = 'profile|tls|2|2' ] && [ $rc2 = 0 ] && [ '$wrap:$back:$pick:$saved:$restored' = '1:2:1:0:0' ] && grep -q 'multisplit:pos=1' /opt/zapret2/config"
+$LT pick tls 99 >/dev/null; invalid=$?
+sed -i 's/^tls|6|6|100|/tls|1|6|100|/' /tmp/lited/lite.res
+$LT next tls >/dev/null; weak=$?
+check "Lite mode: invalid choice refused, partial result only selectable explicitly" "[ $invalid = 2 ] && [ $weak = 4 ] && $LT choices tls | grep -q '^1|partial|'"
 check "Lite mode: only the part that was named moves (other sites = the general profile, Google stays); the sites are checked after the change and the one that does not open is named" "[ '$LG1' = 'profile|google|1|1' ] && echo '$LV' | grep -qE '^[0-9]+\|[0-9]+\|flibusta.is\$'"
 LM1=$($LT status | grep '^lite|')
 LOPT=$(uci -q get zapret2.config.NFQWS2_OPT)
 uci set zapret2.config.NFQWS2_OPT="$(echo "$LOPT" | sed 's/multisplit:pos=1/multisplit:pos=3/')"; uci commit zapret2
 LM2=$($LT status | grep '^lite|' | cut -d'|' -f1,2,4); $LT next all > /tmp/lt4.log 2>&1; rc6=$?
-LM3=$($LT status | grep '^lite|' | cut -d'|' -f1,2,4)
+$LT next google >/dev/null; independent=$?
+$LT resume tls; resumed=$($LT status | grep '^lite|')
+check "Lite mode: other profile not locked and resume needs no scan" "[ $independent = 4 ] && [ '$resumed' = 'lite|on' ] && [ -s /tmp/lited/lite.res ]"
+LM3=$($LT status | grep '^lite|')
+echo "tls|2" > /tmp/lited/lite.pos
 rm -f /tmp/lited/lite.on /tmp/lited/lite.off; LM6=$($LT status | grep '^lite|' | cut -d'|' -f1,2,4)
 uci set zapret2.config.NFQWS2_OPT="$LOPT"; uci commit zapret2
 $LT _on; LM4=$($LT status | grep '^lite|')
@@ -923,7 +936,7 @@ LM5=$($LT status | grep '^lite|' | cut -d'|' -f1,2,4)
 if [ -f /tmp/byhand.keep ]; then mv /tmp/byhand.keep /etc/zapret2-luci/fastfail.byhand; else rm -f /etc/zapret2-luci/fastfail.byhand; fi
 $LT _on
 echo "    Lite mode: after its own change '$LM1'; a strategy changed outside '$LM2' (next: rc $rc6), later '$LM3'; no record and the config differs '$LM6'; set up again '$LM4'; a YouTube switch changed outside '$LM5'"
-check "Lite mode is on after its own change and goes off when a strategy of its profiles is changed outside it: the status says what changed, 'next' is refused, it stays off until a new setup" "[ '$LM1' = 'lite|on' ] && echo '$LM2' | grep -q '^lite|off|.*tls' && [ $rc6 = 6 ] && grep -q 'Lite mode is off' /tmp/lt4.log && [ '$LM3' = '$LM2' ] && [ '$LM4' = 'lite|on' ]"
+check "Lite mode is on after its own change and goes off when a strategy of its profiles is changed outside it: the status says what changed, 'next' is refused, resume keeps the saved selection" "[ '$LM1' = 'lite|on' ] && echo '$LM2' | grep -q '^lite|off|.*tls' && [ $rc6 = 6 ] && grep -q 'Lite mode is off' /tmp/lt4.log && [ '$LM3' = 'lite|on' ] && [ '$LM4' = 'lite|on' ]"
 check "Lite mode: a YouTube switch changed outside it switches it off too; a router that ran Lite before this build is judged by whether its strategies are still the chosen ones" "[ '$LM5' = 'lite|off|youtube' ] && echo '$LM6' | grep -q '^lite|off|.*tls'"
 LK=$($AT actions | sed -n 's/^tls|//p' | tr -s ' ')
 lk() { printf '%s\n' "tls|0|6|0|baseline|--payload=tls_client_hello --lua-desync=pass" "tls|6|6|$1|catalog|--payload=tls_client_hello --lua-desync=multisplit:pos=7" "tls|${4:-6}|6|$2|current|$LK" "google|5|5|90|catalog|--payload=tls_client_hello --lua-desync=multidisorder:pos=1" ${3:+"$3"} > /tmp/lited/lite.res; }
@@ -935,7 +948,7 @@ lk 100 110 "#hardmix|tls|28|30|28|300|500|2|1|0.5000|cand|--payload=tls_client_h
 lk 100 110 "#hardmix|tls|30|30|30|300|100|0|0|1.0000|cand|--payload=tls_client_hello --lua-desync=multisplit:pos=7" 5; echo "#hardmix|tls|30|30|30|300|100|0|0|1.0000|current|$LK" >> /tmp/lited/lite.res; K6=$($LT _keep tls)
 echo "    keep the one in use: as good $K1 ($K1R first), 2x slower $K2, fewer sites $K3, side by side lost $K4, side by side luck $K5, one miss of the one in use with side by side equal $K6"
 check "Lite mode: the strategy in use stays when the best found is not clearly better (same sites, not 20 % faster, no clear side by side win) and is moved to the top, so 'next' gives the best found" "[ '$K1' = kept ] && [ '$K1R' = current ] && [ '$K2' = first ] && [ '$K3' = first ] && [ '$K4' = first ] && [ '$K5' = kept ]"
-check "Lite mode: when both were side by side, only a side by side win replaces the one in use (one miss in the final checks does not)" "[ '$K6' = kept ]"
+check "Lite mode: when both were side by side, a more reliable result wins even with a tied side by side check" "[ '$K6' = first ]"
 $LT next nosuch > /dev/null 2>&1; rc3=$?
 $LT add 'not a site' > /tmp/lt3.log 2>&1; rc5=$?
 ( . $LUCI/comfunc.sh; LITE_SITES=/tmp/lited/lite.sites; : ) ; echo 'my.site.test' > /tmp/lited/lite.sites
@@ -957,6 +970,10 @@ uci set zapret2.config.NFQWS2_OPT="$ATOPT"; uci commit zapret2; $LUCI/safe-apply
 	base='--filter-tcp=443 --filter-l7=tls <HOSTLIST> --lua-desync=pass --new --filter-udp=443 --lua-desync=pass'
 	echo "$base" | opt_tool actions google >/dev/null || exit 1
 	echo "$base" | opt_tool split google | grep -q -- '--hostlist-domains=youtube.com,.*googlevideo.com' || exit 1
+	general="--filter-tcp=443 --filter-l7=tls --lua-desync=pass"
+	google="--name=google_tls --filter-tcp=443 --filter-l7=tls --lua-desync=pass"
+	[ "$(echo "$general --new $google" | opt_tool check-order -)" = 1 ] || exit 1
+	[ -z "$(echo "$google --new $general" | opt_tool check-order -)" ] || exit 1
 	result=$(echo "$base" | opt_tool render google --lua-desync=multisplit:pos=2)
 	echo "$result" | grep -q -- '--hostlist-exclude=.* --lua-desync=multisplit:pos=2 --new' || exit 1
 	echo "$result" | grep -qF '<HOSTLIST> --lua-desync=pass' || exit 1
@@ -1977,6 +1994,57 @@ EOF
 ) && ok "network r232 regression" || bad "network r232 regression"
 
 
+# r234: replay saved measurements and incomplete video transfers without live traffic.
+(
+	LITE_DIR=/tmp/lt234; mkdir -p "$LITE_DIR"
+	LITE_RES=$LITE_DIR/lite.res
+	rm -f "$LITE_DIR/lite.rejected" "$LITE_DIR/notes"
+	sed -n '/^choices()$/,/^}/p; /^best_pos()$/,/^}/p; /^reject_choice()$/,/^}/p' "$LUCI/lite.sh" > "$LITE_DIR/lib"
+	sed -n '/^video_scores()$/,/^}/p; /^family_check()$/,/^}/p; /^probe()$/,/^}/p' "$AT" >> "$LITE_DIR/lib"
+	. "$LITE_DIR/lib"
+	printf '%s\n' 'google|5|5|100|catalog|A' 'google|5|5|110|catalog|B' 'google|1|5|90|current|C' > "$LITE_RES"
+	printf '1|3|cand|A\n2|4|cand|B\n' > "$LITE_DIR/in"
+	printf '#hardmix|google|10|10|10|20|10|0|0|1|cand|A\n#hardmix|google|10|10|10|20|10|0|0|1|cand|B\n' > "$LITE_DIR/hm"
+	printf '1 7500000 0.1 1.1 0 20\n1 0 0 5 timeout 20\n2 5625000 0.1 5 partial 20\n2 5625000 0.1 5 partial 20\n' > "$LITE_DIR/raw"
+	video_scores "$LITE_DIR/in" "$LITE_DIR/hm" "$LITE_DIR/raw" >> "$LITE_RES"
+	[ "$(best_pos google)" = 2 ] || exit 1
+	echo '#endurance|google|stall|B' >> "$LITE_RES"
+	[ -z "$(best_pos google)" ] || exit 1
+	reject_choice google B; reject_choice google B
+	[ "$(wc -l < "$LITE_DIR/lite.rejected")" = 1 ] && choices google | grep -q '^2|refused|' || exit 1
+	choices google | grep -q '^3|partial|' || exit 1
+	AT_DIR=$LITE_DIR; HM_PK=tls; CURLT=fixture; deadline=$(date +%s); reserve=100
+	sed -n '/^yt_finalists()$/,/^}/p' "$DG" | sed "s#/tmp/zapret2.d/autotune#$LITE_DIR#g" > "$LITE_DIR/endurance"
+	. "$LITE_DIR/endurance"
+	echo '2 51011-51020' > "$LITE_DIR/hm.video"
+	sc_api() { echo '{}'; }
+	jsonfilter() { echo 'https://rr1---sn-abc.googlevideo.com/videoplayback?fixture'; }
+	yt_target() { echo "$1"; }
+	curl() { case "$*" in *"--local-port 51011-51020"*"--limit-rate 500000"*) echo "$response"; return "$mock_rc" ;; *) return 2 ;; esac; }
+	YT_LONG=51011-51020; response='206 30000000 60'; mock_rc=0
+	[ "$(yt_finalists)" = ok ] || exit 1
+	mock_rc=28; response='206 512 9'
+	[ "$(yt_finalists)" = stall ] || exit 1
+	response='429 0 1'; mock_rc=0
+	[ "$(yt_finalists)" = limited ] || exit 1
+	YT_LONG=50000-50002; if yt_finalists; then exit 1; fi
+	cp "$AT_DIR/in" "$AT_DIR/hm.in"
+	printf '3|1|51000-51010\n4|2|51011-51020\n' > "$AT_DIR/hm.ports"
+	fixture() { case "$1" in -6) echo 429 ;; *) echo 200 ;; esac; }
+	family_check google media.test
+	grep -qx '#family|google|4|ok|A' "$AT_DIR/notes" && grep -qx '#family|google|6|limited|B' "$AT_DIR/notes" || exit 1
+	fixture() { echo '429 0.1 512'; }
+	AUTOTUNE_PROBE= probe media.test tls 55000 | grep -q '^limited http=429' || exit 1
+	sed -n '/^merge_results()$/,/^}/p; /^retry_profiles()$/,/^}/p' "$LUCI/lite.sh" | sed "s#/tmp/zapret2.d/lite.wider#$LITE_DIR/wider#g" > "$LITE_DIR/retry"
+	. "$LITE_DIR/retry"
+	stage() { :; }
+	select_run() { LITE_F=$LITE_DIR/scan; }
+	printf 'tls|5|5|90|current|A\nquic|2|5|10|catalog|Q\ngoogle|3|3|20|catalog|G\n' > "$LITE_RES"
+	printf 'tls|1|5|20|current|A\nquic|5|5|15|catalog|R\n' > "$LITE_DIR/scan"
+	retry_profiles 'tls quic' - - - standard || exit 1
+	grep -qx 'tls|5|5|90|current|A' "$LITE_RES" && grep -qx 'quic|5|5|15|catalog|R' "$LITE_RES" &&
+		grep -qx 'google|3|3|20|catalog|G' "$LITE_RES" || exit 1
+) && ok "Lite r234 timeout, partial transfer, long stall, rejected entries and IP families" || bad "Lite r234 selection"
 # r233: isolate HTTP status, loss accounting and local history.
 (
 	WORK=/tmp/net233; mkdir -p "$WORK"; YT_RAM=$WORK/yt
@@ -2018,6 +2086,7 @@ EOF
 	echo '#hardmix|google|3|3|3|50|50|0|0|1|cand|tls' > "$WORK/hm"
 	printf '1 7500000 0.1 4.1 0 20\n1 0 0 5 timeout 20\n' > "$WORK/raw"
 	video_scores "$WORK/in" "$WORK/hm" "$WORK/raw" | grep -q '^#vcheck|google|timeout|1|0|1|' || exit 1
+	if video_scores "$WORK/in" "$WORK/hm" "$WORK/raw" | grep -q '^#video|'; then exit 1; fi
 	sed -i 's/timeout/changed/' "$WORK/raw"
 	if video_scores "$WORK/in" "$WORK/hm" "$WORK/raw" | grep -q '^#video|'; then exit 1; fi
 ) && ok "network r233 regression" || bad "network r233 regression"

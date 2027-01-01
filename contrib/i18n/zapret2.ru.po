@@ -3915,3 +3915,93 @@ msgstr "Прочие"
 
 msgid "%s queue %s · depth %s · new drops %s · %s s ago"
 msgstr "%s · Очередь %s · Ожидает %s · Новых потерь %s · %s с назад"
+
+msgid "External changes since %s · %s. Other profiles are still available."
+msgstr "Изменения вне простого режима с %s · %s. Другие профили доступны."
+
+msgid "No reliable selection"
+msgstr "Нет надёжного варианта"
+
+msgid "Resume this profile first."
+msgstr "Сначала возобновите управление профилем."
+
+msgid "No alternative saved."
+msgstr "Других сохранённых вариантов нет."
+
+msgid "Partial"
+msgstr "Частичный успех"
+
+msgid "Unstable"
+msgstr "Нестабильно"
+
+msgid "Rejected"
+msgstr "Отклонено"
+
+msgid "Server rate limit"
+msgstr "Сервер ограничил частоту запросов"
+
+msgid "Check IPv6"
+msgstr "Проверьте IPv6"
+
+msgid "HTTP error"
+msgstr "Ошибка HTTP"
+
+msgid "Resume saved results"
+msgstr "Использовать сохранённые результаты"
+
+msgid "Keep the current settings and resume switching this profile?"
+msgstr "Оставить текущие настройки и возобновить переключение этого профиля?"
+
+msgid "Change only this profile and restart zapret2?"
+msgstr "Изменить только этот профиль и перезапустить zapret2?"
+
+msgid "Previous"
+msgstr "Назад"
+
+msgid "Next"
+msgstr "Вперёд"
+
+msgid "Save as stable"
+msgstr "Запомнить как стабильную"
+
+msgid "Have you checked that this strategy works on your device?"
+msgstr "Вы проверили работу этой стратегии на своём устройстве?"
+
+msgid "Restore stable"
+msgstr "Вернуть стабильную"
+
+msgid "Recheck profile"
+msgstr "Проверить профиль заново"
+
+msgid "Measure this profile again and apply its best reliable result?"
+msgstr "Проверить только этот профиль и применить лучший надёжный вариант?"
+
+msgid "Apply selected"
+msgstr "Применить выбранную"
+
+msgid "Video score"
+msgstr "Оценка видео"
+
+msgid "Stable strategy saved."
+msgstr "Стабильная стратегия сохранена."
+
+msgid "Saved results available again."
+msgstr "Сохранённые результаты снова доступны."
+
+msgid "Switch between reliable results in a loop. Expand a profile to select any measured option manually. Roll back restores the whole previous configuration."
+msgstr "Надёжные варианты переключаются по кругу. Раскройте профиль, чтобы вручную выбрать любой измеренный вариант. Откат восстанавливает всю предыдущую конфигурацию."
+
+msgid "Lite expands the search for weak profiles. Google video tests can transfer up to 105 MB per round. YouTube and Telegram use automatic settings. Manual changes pause only the affected profile."
+msgstr "Если надёжных вариантов нет, поиск расширяется. На проверку Google Video может уйти до 105 МБ за один этап. YouTube и Telegram работают автоматически. Ручное изменение приостанавливает управление только затронутым профилем."
+
+msgid "No reliable alternative. Select a saved result manually or recheck this profile."
+msgstr "Других надёжных вариантов нет. Выберите сохранённую стратегию вручную или повторите проверку этого профиля."
+
+msgid "The general TLS rule precedes Google and can intercept it. Check the profile order."
+msgstr "Общее правило TLS стоит перед Google и может перехватывать его трафик. Проверьте порядок профилей."
+
+msgid "nfqws2 did not start. Previous settings restored."
+msgstr "Служба nfqws2 не запустилась. Возвращены прежние настройки."
+
+msgid "The settings failed validation. The previous strategy is still active."
+msgstr "Настройки не прошли проверку. Предыдущая стратегия остаётся активной."

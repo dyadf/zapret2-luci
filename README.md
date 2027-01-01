@@ -11,6 +11,14 @@ automatic selection of DPI bypass strategies.
 
 Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## Changes in r234
+
+- **Lite mode.** Expand a profile to inspect saved results, select a strategy, move in either direction, save a stable choice or restore it. Automatic cycling skips weak and rejected results. Manual selection still validates the configuration.
+- **No full rescan required.** A manual change pauses the affected profile. Resume from the saved list or recheck one profile. Rollback restores the previous configuration and synchronizes the selectors.
+- **Adaptive search.** Quick expands to Standard if fewer than two reliable options remain. Force runs only for profiles still lacking a reliable option. A server rate limit is reported separately.
+- **Google video.** A timed-out transfer cannot win the speed comparison. Up to four challengers and the current strategy can be measured. A sustained transfer checks the leader when possible. Budget up to 105 MB of video data per search round.
+- **Diagnostics.** With an IPv6 default route, finalists get separate IPv4 and IPv6 checks on a comparison host. Lite checks the combined profiles before and after applying them.
+
 ## Changes in r233
 
 - **Packet marks.** Automatic selection accounts for symbolic OR and XOR rules and a manually assigned partner mark. If no pair is available, the plugin keeps the previous values and logs a warning.
