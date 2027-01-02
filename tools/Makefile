@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-zapret2-tools
 PKG_VERSION:=1.0.20261014
-PKG_RELEASE:=236
+PKG_RELEASE:=237
 PKG_LICENSE:=MIT
 
 LUCI_TITLE:=Strategy tools for luci-app-zapret2 (catalogs, autotune, blockcheck, diagnostics)
@@ -57,7 +57,7 @@ if [ -z "$${IPKG_INSTROOT}" ]; then
 		sed -i '/zapret2-luci-skipcache/d' /etc/crontabs/root
 		/etc/init.d/cron restart 2>/dev/null
 	fi
-	rm -f /opt/zapret2/init.d/openwrt/custom.d/50-luci-fastfail /etc/zapret2-luci/lua/fastfail.lua /tmp/zapret2-fastfail.stat /tmp/zapret2-fastfail.rate /tmp/zapret2.d/yt231.cpu /tmp/zapret2.d/yt231.load /tmp/zapret2.d/yt231.latest /tmp/zapret2.d/yt231.history
+	rm -f /opt/zapret2/init.d/openwrt/custom.d/50-luci-fastfail /etc/zapret2-luci/lua/fastfail.lua /tmp/zapret2-fastfail.stat /tmp/zapret2-fastfail.rate /tmp/zapret2.d/yt231.cpu /tmp/zapret2.d/yt231.load /tmp/zapret2.d/yt231.latest /tmp/zapret2.d/yt231.history /tmp/zapret2.d/yt231.flows /tmp/zapret2.d/yt231.trials /tmp/zapret2.d/yt231.retry /tmp/zapret2.d/yt231.rules237 /tmp/zapret2.d/c6.stat.clients /tmp/zapret2.d/c6.stat.clients.new
 	nft delete chain inet zapret2 luci_ff 2>/dev/null
 	nft delete table inet zapret2_luci_skipcache 2>/dev/null
 	nft delete table inet zapret2_luci_ffdev 2>/dev/null

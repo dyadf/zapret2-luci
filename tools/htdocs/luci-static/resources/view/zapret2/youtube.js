@@ -357,9 +357,9 @@ return baseclass.extend({
                 else if (limited) advice = _('YouTube limited requests. Pause retries and try later.');
                 else if (denied) advice = _('YouTube denied some requests. Reload the video to refresh the session.');
                 if (rates.length) {
-                    const band = rates.filter(v => v >= 1.8 && v <= 4).sort((a,b) => a-b);
+                    const band = rates.filter(v => v >= 2 && v <= 5).sort((a,b) => a-b);
                     if (band.length >= 2 && band[band.length - 1] <= band[0] * 1.3)
-                        advice += '\n' + _('Similar large transfers at 1.8–4 Mbps (%d). This alone does not identify the cause.').format(band.length);
+                        advice += '\n' + _('Similar large transfers at 2–5 Mbps (%d). This alone does not identify the cause.').format(band.length);
                     rates.sort((a,b) => a - b);
                     const mid = Math.floor(rates.length / 2);
                     const median = (rates[mid] + rates[Math.floor((rates.length - 1) / 2)]) / 2;
@@ -395,6 +395,32 @@ return baseclass.extend({
                     buttons.forEach(b => b.disabled = true);
                     status.textContent = _('Measuring…');
                     try {
+                        if (mode === 'log') {
+                            const rows = (await read(['ytlog'])).split('\n').map(l => l.split('|'));
+                            const out = [], states = { pending:_('Trial started'), improved:_('Faster'),
+                                ineffective:_('No clear improvement'), unmeasured:_('No comparable transfer') };
+                            const paths = { google:'Google', relay:'Relay', cache:_('Direct cache') };
+                            const speed = rate => (+rate * 8 / 1e6).toFixed(2) + ' Mbps';
+                            const time = stamp => new Date(+stamp * 1000).toLocaleTimeString();
+                            for (const r of rows) {
+                                if (r[0] === 'monitor' && r[1] === 'off') out.push(_('Rate monitoring is off.'));
+                                else if (r[0] === 'monitor' && r[2] !== '1') out.push(_('Connection byte counters are unavailable.'));
+                                if (r[0] === 'trial') {
+                                    out.push(time(r[1]) + ' · ' + r[2] + ' · ' + states[r[6]] + ' · ' +
+                                        speed(r[4]) + (r[6] === 'pending' || r[6] === 'unmeasured' ? '' : ' → ' + speed(r[5])) +
+                                        ' · ' + (r[8] === 'delivering' ? _('Relay sent data') : _('No recent relay data')) +
+                                        (r[6] === 'pending' ? '' : ' · ' + _('Retry after %s').format(time(r[7]))));
+                                }
+                                if (r[0] === 'flow') out.push(time(r[1]) + ' · ' + r[2] + ' / ' + r[3] + ' → ' + r[4] +
+                                    ' · ' + r[5].toUpperCase() + ' · ' + (paths[r[7]] || '—') + ' · ' + speed(r[6]) +
+                                    (+r[8] ? ' · ' + _('Steady 2–5 Mbps') : '') + (+r[9] ? ' · ' + _('Quiet intervals: %d').format(+r[9]) : ''));
+                            }
+                            status.style.overflowWrap = 'anywhere';
+                            status.style.maxHeight = '26em';
+                            status.style.overflowY = 'auto';
+                            status.textContent = out.join('\n') || _('No video flows with byte counters available.');
+                            return;
+                        }
                         if (mode === 'devices') {
                             const rows = await read(['ytdevices']);
                             status.style.overflowWrap = 'anywhere';
@@ -476,7 +502,7 @@ return baseclass.extend({
                             break;
                         }
                         throw new Error();
-                    } catch (_) {
+                    } catch (error) {
                         status.textContent = _('Measurement unavailable. No strategy changes made.');
                     } finally {
                         buttons.forEach(b => b.disabled = false);
@@ -494,7 +520,7 @@ return baseclass.extend({
                     button(_('Compare 6 and 15 MB on one connection'), 'pair'), ' ',
                     button(_('1–25 MB in both orders (up to 113 MB)'), 'matrix'), ' ',
                     button(_('Video servers · last hour'), 'quality'),
-                    button(_('TCP and QUIC by device'), 'devices'), status
+                    button(_('TCP and QUIC by device'), 'devices'), ' ', button(_('Connection log · last hour'), 'log'), status
                 ]);
             },
 

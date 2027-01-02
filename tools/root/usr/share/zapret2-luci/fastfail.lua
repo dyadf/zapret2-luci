@@ -233,7 +233,7 @@ local function ff_rate(r, ack, now)
 	if elapsed < 8 then return end
 	local rate = math.floor(r.bytes / elapsed)
 	r.start, r.bytes = now, 0
-	if rate < 225000 or rate > 500000 then
+	if rate < 250000 or rate > 625000 then
 		r.samples = 0
 		return
 	end

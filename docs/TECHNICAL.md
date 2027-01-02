@@ -1388,15 +1388,26 @@ The Google side-by-side stage can use the current strategy and up to two confirm
 
 With fastfail rate auto, ACK monitoring still uses traffic already queued by wssize_fixer. On queues ACKs independently on the selected subnets. Off disables observation and clears temporary retries. ACK progress is sampled
 in four consecutive windows of at least eight seconds. A gap of three
-seconds resets the streak. Samples must be 225000–500000 B/s and within
+seconds resets the streak. Samples must be 250000–625000 B/s and within
 15% of the moving mean. A report is rate-limited per flow for five minutes.
 The last 16 device hints in /tmp/zapret2-fastfail.rate expire logically
 after 90 seconds. No URL, headers or content are logged. The minute job
 adds an IPv4 client to the two-minute scslow set when the normal cache
 fallback is available. The exception only applies in Auto and precedes
 the cache refusal, after the established-flow return and any explicit
-device override. It never resets connections or alters DNS. Active IPv6
-relay or hidden cache names suppress the temporary exception.
+device override. It never resets connections or alters DNS. Hidden cache
+names suppress the temporary exception. Since r237 the prerouting chain
+also checks the exception before redirecting new IPv4 TCP connections.
+Relay writes in the last 15 seconds protect that client unless its own
+relay connection has a sustained low rate.
+
+The private ytlog diagnostic shows up to 256 flow samples and 64 trial
+events from the last hour in RAM. The sampler needs conntrack accounting.
+After two minutes the watcher compares the original rate with new direct
+cache transfers from the same client with at least three measured intervals.
+A gain below 25% triggers a 30-minute cooldown. A clear gain or a lack
+of comparable data triggers a five-minute cooldown. These observations
+cannot establish that two connections carried the same video.
 
 The r230 updater probes previously available DNS resolution, IPv4 default
 route, dnsmasq, rpcd and uhttpd after package verification. It retries after

@@ -7,7 +7,7 @@ if [ "${1:-}" != --isolated ] || [ "$$" != 1 ]; then
     exec unshare -n -p -f --mount-proc --propagation private bash contrib/test/cache-stream.sh --isolated
 fi
 tmp=$(mktemp -d)
-trap 'rm -f "$tmp"/{nets,built,keys,modes,ready,go,listen,rules,sc.rules,sc.built,sc.live}; rmdir "$tmp"' EXIT
+trap 'rm -f "$tmp"/{map,nets,built,keys,modes,ready,go,listen,rules,sc.rules,sc.built,sc.live}; rmdir "$tmp"' EXIT
 for n in 1 2; do
     unshare -n sleep 60 &
     pid[$n]=$!
@@ -101,4 +101,36 @@ case "$before" in *"handle "*) ;; *) exit 1 ;; esac
 [ "$before" = "$(nft -a list table inet "$SC_T" | head -n 1)" ] || exit 1
 echo 'PASS identical cache rules keep the live table'
 touch "$tmp/go"
-wait "$client"
+wait "$client" || exit 1
+
+# No relay listener. Only a direct connection can reach the echo server.
+SC_NOOPEN=$tmp/keys
+C6_MAP=$tmp/map C6_NO6=/dev/null C6_LPORT=18499 C6_PORT0=18500
+GV_C=0x00100000 GV_G=0x00200000
+echo '192.0.2.2 2001:db8::2' > "$C6_MAP"
+echo '192.0.1.2|auto|on|1||' > "$SC_MODES"
+pd_devices(){ echo 192.0.1.2; }
+pd_match(){ echo "ip saddr $1"; }
+pd_mode(){ echo "$mode"; }
+pd_state(){ echo on; }
+dev_kind(){ echo i; }
+gvn_ready(){ return 0; }
+c6_active(){ return 0; }
+sed -n '/^sc_rate_rule()$/,/^}/p' tools/root/usr/libexec/zapret2-luci/diag.sh > "$tmp/rules"
+. "$tmp/rules"
+for mode in auto on; do
+    sc_apply || exit 1
+    nft add element inet "$SC_T" scslow '{ 192.0.1.2 timeout 2m }' || exit 1
+    nsenter -t ${pid[1]} -n python3 - "$mode" <<'PY' || exit 1
+import socket, sys
+try:
+    s = socket.create_connection(('192.0.2.2',443),timeout=2)
+except ConnectionRefusedError:
+    assert sys.argv[1] == 'on'
+else:
+    assert sys.argv[1] == 'auto'
+    s.sendall(b'trial')
+    assert s.recv(16) == b'trial'
+PY
+done
+echo 'PASS only automatic trials reach the cache directly through both hooks'

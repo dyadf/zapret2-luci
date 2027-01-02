@@ -25,6 +25,11 @@ end
 assert(not stream(375000,true))
 assert(not stream(2000000,false))
 assert(not stream(10000,false))
+assert(not stream(249999,false))
+assert(stream(250000,false))
+assert(stream(430750,false))
+assert(stream(625000,false))
+assert(not stream(625001,false))
 assert(stream(375000,false)=="32 192.0.2.4 198.51.100.5 375000\n")
 print("PASS plateau: 3 Mbps, wrap, gaps, idle traffic and fast transfers")
 

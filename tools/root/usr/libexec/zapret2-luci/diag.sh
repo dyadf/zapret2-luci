@@ -1533,7 +1533,7 @@ c6_active() { [ -s $C6_MAP ] && [ -s $C6_ARGS ] && c6_alive; }
 c6_stop()
 {
 	if c6_alive; then kill "$( cat $C6_PID )" 2>/dev/null; zap_log "YouTube cache: the relay to the cache over IPv6 is stopped"; fi
-	rm -f $C6_PID $C6_ARGS $C6_STAT
+	rm -f $C6_PID $C6_ARGS $C6_STAT "$C6_STAT.clients" "$C6_STAT.clients.new"
 }
 
 c6_wanted()
@@ -1547,7 +1547,7 @@ c6_nets6() { awk 'NF == 2 { n = split($2, a, ":"); if (n >= 4) { p = a[1] ":" a[
 
 c6_apply()
 {
-	local args now last
+	local args now last signature
 	if ! c6_wanted; then c6_stop; return 0; fi
 	now=$( pd_now ); last=$( cat $C6_AT 2>/dev/null )
 	c6_learn && last=0
@@ -1557,15 +1557,17 @@ c6_apply()
 	fi
 	args=$( c6_args )
 	if [ -z "$args" ]; then c6_stop; return 0; fi
-	if c6_alive && [ "$( cat $C6_ARGS 2>/dev/null )" = "$args" ]; then return 0; fi
+	# Package timestamps can predate the running process after an upgrade.
+	signature="$(md5sum "$C6_UC" 2>/dev/null | cut -c1-32) $args"
+	if c6_alive && [ "$( cat $C6_ARGS 2>/dev/null )" = "$signature" ]; then return 0; fi
 	c6_alive && kill "$( cat $C6_PID )" 2>/dev/null
-	rm -f $C6_PID
+	rm -f $C6_PID "$C6_STAT.clients"
 	if [ -n "$DIAG_C6_CALLS" ]; then
 		echo "start $args" >> "$DIAG_C6_CALLS"; sleep 600 & echo $! > $C6_PID
 	else
 		start-stop-daemon -S -b -m -p $C6_PID -x /usr/bin/ucode -- "$C6_UC" $C6_STAT $args
 	fi
-	echo "$args" > $C6_ARGS
+	echo "$signature" > $C6_ARGS
 	zap_log "YouTube cache: a device's connection to a cache server is carried on to the same server over IPv6 ($( grep -c . $C6_MAP ) servers) - the cache sees another address than the one in the player's link and sends the player to Google's servers itself"
 	return 0
 }
@@ -2423,7 +2425,7 @@ do_fastfail()
 				if [ "$old_rate" = auto ]; then rm -f "$FF_RATE"; else echo "$old_rate" > "$FF_RATE"; fi
 				return 1
 			fi
-			rm -f /tmp/zapret2-fastfail.rate "$YT_RAM.latest"
+			rm -f /tmp/zapret2-fastfail.rate "$YT_RAM.latest" "$YT_RAM.flows" "$YT_RAM.retry" "$YT_RAM.trials"
 			nft flush set inet "$SC_T" scslow 2>/dev/null || :
 			;;
 		method)
@@ -2697,19 +2699,97 @@ sc_rates()
 			return 1
 		}
 		NR<=48 && NF==4 && $1~/^[0-9]+$/ && now>=$1 && now-$1<90 &&
-		ip($2) && ip($3) && $4~/^[0-9]+$/ && $4>=225000 && $4<=500000 && !seen[$2]++ {print $1,$2,$3,$4}
+		ip($2) && ip($3) && $4~/^[0-9]+$/ && $4>=250000 && $4<=625000 && !seen[$2]++ {print $1,$2,$3,$4}
 	'
 }
 
-sc_rate_tick()
+# Resolve explicit device policy once per candidate. nft enforces it again on each SYN.
+sc_trial_allowed()
 {
-	local at client server rate
+	local key mac
+	if [ -n "$DIAG_SC_HOSTIPS" ]; then
+		mac=$(awk -v ip="$1" '$2==ip {print tolower($1); exit}' "$DIAG_SC_HOSTIPS")
+	else
+		mac=$(awk -v ip="$1" '$1==ip {print tolower($4); exit}' /proc/net/arp 2>/dev/null)
+	fi
+	key=$(awk -F'|' -v ip="$1" -v mac="$mac" '$1==ip || (mac!="" && tolower($1)==mac) {print $1; exit}' "$SC_MODES" 2>/dev/null)
+	[ "$(pd_mode "$SC_MODES" "${key:-$1}")" = auto ] &&
+		[ "$(pd_state "$SC_MODES" "${key:-$1}")" = on ]
+}
+
+# Use only a newly observed, direct cache transfer as the after sample.
+# Keep the client on cooldown if no comparable transfer was observed.
+sc_rate_tick()
+(
+	umask 077
+	local at client server rate now action after deadline started via
 	[ ! -f "$SC_HIDDEN" ] && [ "$(ff_rate_mode)" != off ] || return 0
-	c6_active && return 0
-	sc_rates | while read -r at client server rate; do
+	now=$(pd_now)
+	: > "$WORK/trials"
+	: > "$WORK/retry"
+	[ ! -s "$YT_RAM.retry" ] || awk -v t="$now" -v report="$WORK/trials" -v flows="$YT_RAM.flows" '
+		BEGIN {
+			while ((getline row < flows)>0) {
+				split(row,f," ")
+				if(f[5]!="tcp" || f[7]!="cache" || f[1]>t) continue
+				k=f[2] SUBSEP f[3] SUBSEP f[4]
+				if(!(k in seen) || seen[k]>f[10]) seen[k]=f[10]
+				if(f[11]>=3 && !(k in speed)) {speed[k]=f[6]; endtime[k]=f[1]}
+			}
+			close(flows)
+		}
+		NF==7 && $2<=t && t<$6 {
+			if($5=="pending" && t>=$2+120) {
+				sum=n=0
+				for(k in speed) {
+					split(k,a,SUBSEP)
+					if(a[1]==$1 && seen[k]>$2 && endtime[k]<=$2+120) {sum+=speed[k];n++}
+				}
+				after=n?int(sum/n):0
+				$5=!n?"unmeasured":(after>=$4*1.25?"improved":"ineffective")
+				$6=t+($5=="ineffective"?1800:300)
+				print t,$1,$3,$4,after,$5,$6,$7 > report
+			}
+			print
+		}' "$YT_RAM.retry" > "$WORK/retry" || return 1
+	# A relay is relevant only when this client has actually received data.
+	if c6_active && [ -s "$C6_STAT.clients" ]; then
+		awk -v t="$now" 'NF==3 && $2<=t && t-$2<15 && $3>0 {print $1}' "$C6_STAT.clients" > "$WORK/active"
+	else : > "$WORK/active"; fi
+	sc_rates > "$WORK/hints"
+	while read -r at client server rate; do
+		grep -q "^$(pd_re "$client") " "$WORK/retry" && continue
+		[ "$(wc -l < "$WORK/retry")" -lt 64 ] || break
+		sc_trial_allowed "$client" || continue
+		via=idle
+		if grep -Fxq "$client" "$WORK/active"; then
+			via=delivering
+			# Preserve a working relay unless that relay itself is slow.
+			awk -v ip="$client" -v t="$now" '$2==ip && $7=="relay" && $8==1 && t>=$1 && t-$1<90 {ok=1} END{exit !ok}' "$YT_RAM.flows" 2>/dev/null || continue
+		fi
 		nft add element inet "$SC_T" scslow "{ $client timeout 2m }" >/dev/null 2>&1 || continue
-		zap_log "YouTube: sustained $rate B/s from $server for $client. Two-minute cache retry subject to device policy"
-	done
+		echo "$client $now $server $rate pending $((now+300)) $via" >> "$WORK/retry"
+		echo "$now $client $server $rate 0 pending $((now+120)) $via" >> "$WORK/trials"
+	done < "$WORK/hints"
+	mv "$WORK/retry" "$YT_RAM.retry"
+	if [ -s "$WORK/trials" ]; then
+		while read -r started client server rate after action deadline via; do
+			zap_log "YouTube: cache trial $action for $client, relay $via, before $rate B/s, after $after B/s (0 if unavailable)"
+		done < "$WORK/trials"
+		{ cat "$WORK/trials"; cat "$YT_RAM.trials" 2>/dev/null; } |
+			awk -v t="$now" 'NF==8 && $1<=t && t-$1<3600 && ++n<=64' > "$WORK/history.trials"
+		mv "$WORK/history.trials" "$YT_RAM.trials"
+	fi
+)
+
+yt_log()
+{
+	local now
+	now=$(pd_now)
+	echo "monitor|$(ff_rate_mode)|$(cat /proc/sys/net/netfilter/nf_conntrack_acct 2>/dev/null || echo unknown)"
+	[ ! -s "$YT_RAM.trials" ] || awk -v t="$now" 'NF==8 && $1<=t && t-$1<3600 {print "trial|" $1 "|" $2 "|" $3 "|" $4 "|" $5 "|" $6 "|" $7 "|" $8}' "$YT_RAM.trials"
+	[ ! -s "$YT_RAM.flows" ] || awk -v t="$now" 'NF==11 && $1<=t && t-$1<3600 {print "flow|" $1 "|" $2 "|" $3 "|" $4 "|" $5 "|" $6 "|" $7 "|" $8 "|" $9 "|" $11}' "$YT_RAM.flows"
+	return 0
 }
 
 # Keep static addresses and chains in the fingerprint. Ignore counters
@@ -2829,6 +2909,10 @@ $( echo "$devs" | while read -r e; do
 		k6=$( echo "$devs" | while read -r e; do
 			m=$( pd_match "$e" ); [ -n "$m" ] || continue
 			if [ "$( pd_state $SC_MODES "$e" )" = on ]; then
+				# NAT runs before forward. Let only an Auto trial use a direct cache connection.
+				if [ -n "$gv" ] && [ "$(pd_mode "$SC_MODES" "$e")" = auto ]; then
+					echo "		$m ip saddr @scslow tcp dport 443 ip daddr @cache return"
+				fi
 				echo "		$m meta nfproto ipv4 tcp dport 443 ip daddr @c6k counter redirect to :ip daddr map @c6 comment \"$e|r6\""
 				echo "		$m meta nfproto ipv4 tcp dport 443 ip daddr @cache ip daddr != @c6no limit rate 4/minute burst 4 packets counter redirect to :$C6_LPORT comment \"$e|rl\""
 				[ "$( dev_kind "$e" )" = m ] && echo "		$m meta nfproto ipv6 tcp dport 443 ip6 daddr @c6k6 counter redirect to :ip6 daddr map @c66 comment \"$e|r4\""
@@ -3007,8 +3091,9 @@ sc_tick()
 		return 0
 	fi
 	if [ -n "$g" ] && [ "$(ff_rate_mode)" != off ]; then
-		if ! nft list set inet "$SC_T" scslow >/dev/null 2>&1; then
+		if ! nft list set inet "$SC_T" scslow >/dev/null 2>&1 || [ ! -f "$YT_RAM.rules237" ]; then
 			sc_apply >/dev/null || return 1
+			: > "$YT_RAM.rules237"
 		fi
 		sc_rate_tick
 	fi
@@ -3072,6 +3157,7 @@ yt_flows()
 	[ -r "$ct" ] || return 0
 	{ nft list set inet "$GVN_T" gvdns4 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+'
 	  nft list set inet "$GVN_T" gvdns6 2>/dev/null | awk '/ expires / {for(i=1;i<=NF;i++) if($i=="expires" && $(i-1) ~ /:/) print $(i-1)}'
+	  [ ! -s "$C6_MAP" ] || awk '{print $1}' "$C6_MAP"
 	  for file in "$YT_ISP" "$YT_NODES" "$C6_MAP"; do [ ! -s "$file" ] || awk '{print $2}' "$file"; done
 	} > "$WORK/hosts"
 	[ -s "$WORK/hosts" ] || return 0
@@ -3093,15 +3179,19 @@ yt_flows()
 	($3=="tcp" && / ESTABLISHED /) || $3=="udp" {
 		if(FNR>16384) exit
 		f["dst"]=f["src"]=f["sport"]=f["dport"]=""
-		k=0; a=b=-1
+		k=0; a=b=-1; reply=mark=0
 		for(i=1;i<=NF;i++) {
 			if ($i ~ /^src=/) k++
 			split($i,x,"=")
 			if(k==1 && x[1] ~ /^(src|dst|sport|dport)$/) f[x[1]]=x[2]
 			if(x[1]=="bytes") {if(k==1) a=x[2]; else b=x[2]}
+			if(k==2 && x[1]=="sport") reply=x[2]+0
+			if(x[1]=="mark") mark=x[2]+0
 		}
 		if (f["dport"]==443 && a>=0 && b>=65536 && (canonical(f["dst"]) in known)) {
-			print $3,f["src"],f["sport"],f["dst"],a,b
+			route=($3=="tcp" && reply>18500 && reply<=18700) ? "relay" :
+				(int(mark/1048576)%2 ? "cache" : (int(mark/2097152)%2 ? "google" : "unknown"))
+			print $3,f["src"],f["sport"],f["dst"],a,b,route
 			if(++n>=limit) exit
 		}
 	}' "$WORK/hosts" "$ct"
@@ -3229,17 +3319,20 @@ load_sample()
 
 yt_analyse()
 {
-	awk -v now="$1" '
+	awk -v now="$1" -v detail="${3:-}" '
 		$1=="time" {step++; t=$2;next}
-		NF==6 && ($1=="tcp" || $1=="udp") {
+		(NF==6 || NF==7) && ($1=="tcp" || $1=="udp") {
 			k=$1 SUBSEP $2 SUBSEP $3 SUBSEP $4
+			if (!(k in first)) first[k]=t
+			route[k]=($7==""?"unknown":$7)
 			if(step>1 && last[k]==step-1 && t>at[k] && t-at[k]<=12 && $5>sent[k] && $6>rx[k]) {
 				r=($6-rx[k])/(t-at[k])
-				if(r>=225000 && r<=500000 && (!n[k] || (r>=mean[k]*.85 && r<=mean[k]*1.15))) {
+				if(r>=250000 && r<=625000 && t-at[k]>=8 &&
+					(!n[k] || (r>=mean[k]*.85 && r<=mean[k]*1.15))) {
 					mean[k]=(mean[k]*n[k]+r)/(n[k]+1); n[k]++
 				} else n[k]=0
 				sum[k]+=r; samples[k]++
-				if(r>=1500000) fast[step]=1
+				if(r>=1500000) fast[$2]=1
 			}
 			if(last[k]==step-1 && $5>sent[k] && $6==rx[k] && t>at[k] && t-at[k]<=12) {
 				stalls[k]++; samples[k]++; n[k]=0
@@ -3248,7 +3341,9 @@ yt_analyse()
 		}
 		END {for(k in samples) if(last[k]==step && samples[k]>=2) {
 			split(k,f,SUBSEP)
-			printf "%d %s %s %.0f %s %d %d %d\n",now,f[2],f[4],sum[k]/samples[k],f[1],(n[k]==4),(fast[2]||fast[3]||fast[4]||fast[5]),stalls[k]+0
+			printf "%d %s %s %.0f %s %d %d %d\n",now,f[2],f[4],sum[k]/samples[k],f[1],(n[k]==4),fast[f[2]]+0,stalls[k]+0
+			if(detail!="") printf "%d %s %s %s %s %.0f %s %d %d %d %d\n", now,f[2],f[3],f[4],f[1],
+				sum[k]/samples[k],route[k],n[k]==4,stalls[k]+0,first[k],samples[k] > detail
 		}}' "$2"
 }
 
@@ -3262,13 +3357,19 @@ yt_sample()
 		[ "$(ff_rate_mode)" != off ] || return 0
 		now=$(date +%s)
 		yt_flows 32 > "$WORK/current"
-		[ -s "$WORK/current" ] || return 0
+		[ -s "$WORK/current" ] || break
 		echo "time $now" >> "$WORK/samples"
 		cat "$WORK/current" >> "$WORK/samples"
 		i=$((i+1))
 		[ "$i" -gt 4 ] || sleep 8
 	done
-	yt_analyse "$now" "$WORK/samples" > "$WORK/latest"
+	[ "$i" -ge 3 ] && [ "$(ff_rate_mode)" != off ] || return 0
+	umask 077
+	: > "$WORK/detail"
+	yt_analyse "$now" "$WORK/samples" "$WORK/detail" > "$WORK/latest"
+	{ cat "$WORK/detail"; cat "$YT_RAM.flows" 2>/dev/null; } |
+		awk -v now="$now" 'NF==11 && $1<=now && now-$1<3600 && ++n<=256' > "$WORK/flows"
+	mv "$WORK/flows" "$YT_RAM.flows"
 	mv "$WORK/latest" "$YT_RAM.latest"
 	# One sample per active connection, at most 256 records without client IPs.
 	{ awk '{print $1,$3,$5,$4,$6,$7,$8}' "$YT_RAM.latest"; cat "$YT_RAM.history" 2>/dev/null; } |
@@ -4109,6 +4210,7 @@ case "$1" in
 	ytdevices) yt_devices ;;
 	ytquality) yt_quality ;;
 	ytflows) yt_flows ;;
+	ytlog) yt_log ;;
 	ytload)
 		dir=/tmp/zapret2.d/ytload
 		mkdir -p "$dir"

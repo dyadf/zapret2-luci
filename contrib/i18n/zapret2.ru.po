@@ -3712,8 +3712,8 @@ msgstr "Первые данные, приложение %s мс · медиа %s
 msgid "Auto samples connection counters independently of TCP window settings and uses available ACKs. On also queues ACKs. Only automatic IPv4 TCP policies allow a two-minute cache retry."
 msgstr "«Авто» использует счётчики соединений независимо от окна TCP и доступные подтверждения. «Вкл» дополнительно обрабатывает подтверждения. Повтор через кэш на две минуты доступен только в автоматическом режиме для TCP по IPv4."
 
-msgid "Similar large transfers at 1.8–4 Mbps (%d). This alone does not identify the cause."
-msgstr "Похожие скорости крупных передач в диапазоне 1,8–4 Мбит/с (%d). Причину по ним определить нельзя."
+msgid "Similar large transfers at 2–5 Mbps (%d). This alone does not identify the cause."
+msgstr "Похожие скорости крупных передач в диапазоне 2–5 Мбит/с (%d). Причину по ним определить нельзя."
 
 msgid "Video servers · last hour"
 msgstr "Видеосерверы за час"
@@ -4038,3 +4038,42 @@ msgstr "HTTP 400. Доступность не определена для %s"
 
 msgid "Checked %s: %d of %d sites open."
 msgstr "Проверено в %s. Открываются %d из %d сайтов."
+
+msgid "Trial started"
+msgstr "Начата проверка"
+
+msgid "Faster"
+msgstr "Скорость выросла"
+
+msgid "No clear improvement"
+msgstr "Заметного улучшения нет"
+
+msgid "No comparable transfer"
+msgstr "Нет сопоставимой передачи"
+
+msgid "Direct cache"
+msgstr "Кеш напрямую"
+
+msgid "Rate monitoring is off."
+msgstr "Мониторинг скорости выключен."
+
+msgid "Connection byte counters are unavailable."
+msgstr "Счётчики байтов соединений недоступны."
+
+msgid "Relay sent data"
+msgstr "Реле передавало данные"
+
+msgid "No recent relay data"
+msgstr "Нет свежих данных от реле"
+
+msgid "Retry after %s"
+msgstr "Повтор после %s"
+
+msgid "Steady 2–5 Mbps"
+msgstr "Устойчивая скорость 2–5 Мбит/с"
+
+msgid "Quiet intervals: %d"
+msgstr "Интервалов без загрузки — %d"
+
+msgid "Connection log · last hour"
+msgstr "Журнал соединений за час"

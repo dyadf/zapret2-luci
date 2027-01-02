@@ -3,6 +3,7 @@ import * as fs from 'fs';
 
 const STAT = ARGV[0];
 const MAXBUF = 262144, IDLE = 90, CONNECT_MS = 5000, MAXCONN = 64;
+let delivery = {};
 let listeners = [], conns = [], lconns = [], known = {}, LEARN = null, stat = { accepted: 0, connected: 0, failed: 0, up: 0, down: 0, learned: 0 };
 
 function now() { let t = clock(true); return t[0] * 1000 + int(t[1] / 1000000); }
@@ -36,6 +37,21 @@ function save() {
 	f.write(sprintf('%d %d %d %d %d %d\n', time(), stat.accepted, stat.connected, stat.failed, stat.up, stat.down));
 	f.close();
 	fs.rename(STAT + '.new', STAT);
+	// Count only bytes successfully written to a LAN client.
+	if (trim(fs.readfile('/etc/zapret2-luci/fastfail.ratemode') ?? '') == 'off') delivery = {};
+	let t = time(), rows = [];
+	for (let ip in delivery) {
+		let d = delivery[ip];
+		if (t < d.at || t - d.at >= 90) delete delivery[ip];
+		else push(rows, sprintf('%s %d %s\n', ip, d.at, '' + d.bytes));
+	}
+	let path = STAT + '.clients';
+	if (!length(rows)) { fs.unlink(path); return; }
+	f = fs.open(path + '.new', 'w', 0600);
+	if (!f) return;
+	f.write(join('', rows));
+	f.close();
+	fs.rename(path + '.new', path);
 }
 
 function sni(b) {
@@ -136,7 +152,8 @@ while (true) {
 			let u = live < MAXCONN ? socket.create(w.l.family, socket.SOCK_STREAM | socket.SOCK_NONBLOCK, 0) : null;
 			if (!u) { a.close(); stat.failed++; continue; }
 			u.connect({ address: w.l.to, port: 443 });
-			push(conns, { c: a, u, cbuf: '', ubuf: '', ready: false, t0: t, seen: t, ceof: false, ueof: false, dead: false });
+			let peer = a.peername() || {};
+			push(conns, { c: a, ip: peer.address, u, cbuf: '', ubuf: '', ready: false, t0: t, seen: t, ceof: false, ueof: false, dead: false });
 			continue;
 		}
 		if (w.lc) {
@@ -166,7 +183,17 @@ while (true) {
 				if (b === false) c.ceof = true; else { stat.up += length(b) - n; c.cbuf = b; }
 				c.seen = t;
 			} else if (ev & socket.POLLHUP) c.ceof = true;
-			if (ev & socket.POLLOUT) c.ubuf = flush(c.c, c.ubuf);
+			if (ev & socket.POLLOUT) {
+				let n = length(c.ubuf);
+				c.ubuf = flush(c.c, c.ubuf);
+				n -= length(c.ubuf);
+				if (n > 0 && c.ip && (delivery[c.ip] || length(delivery) < 64)) {
+					let d = delivery[c.ip] ?? { bytes: 0 };
+					d.bytes += n;
+					d.at = time();
+					delivery[c.ip] = d;
+				}
+			}
 		} else {
 			if (ev & socket.POLLIN) {
 				let n = length(c.ubuf), b = pump(c.u, c.c, c.ubuf);

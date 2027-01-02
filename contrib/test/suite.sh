@@ -2208,8 +2208,9 @@ EOF
 	done > "$WORK/sample"
 	awk '$1!="time" {$6=100000} {print}' "$WORK/sample" > "$WORK/stalled"
 	yt_analyse 132 "$WORK/stalled" | grep -q ' 0 tcp 0 0 4$' || exit 1
-	yt_analyse 132 "$WORK/sample" > "$WORK/rates"
-	grep -q '375000 tcp 1 1' "$WORK/rates" && grep -q '2000000 udp 0 1' "$WORK/rates" &&
+	yt_analyse 132 "$WORK/sample" "$WORK/detail" > "$WORK/rates"
+	grep -q '192.0.2.1 1881 198.51.100.1 tcp 375000 unknown 1 0 100 4' "$WORK/detail" || exit 1
+	grep -q '375000 tcp 1 0' "$WORK/rates" && grep -q '2000000 udp 0 1' "$WORK/rates" &&
 		[ "$(grep -c 'tcp 1 ' "$WORK/rates")" = 1 ] || exit 1
 	now=$(date +%s)
 	printf '%s 192.0.2.3 tcp 500000 0\n%s 192.0.2.3 tcp 300000 1\n1 192.0.2.3 tcp 1000 0\n' "$now" "$now" > "$YT_RAM.history"
@@ -2938,17 +2939,33 @@ gvx skipcache apply >/dev/null 2>&1
 nft list chain inet zapret2_luci_skipcache luci_screfuse > /tmp/slow.nft
 check "automatic cache retry is scoped to new client connections after explicit device policy" "awk '/ct state established return/ {a=NR} /ee:01.*reject/ {b=NR} /ee:01.*@scslow/ {bad=1} /ee:02.*@scslow/ && !c {c=NR} /ee:02.*reject/ && !d {d=NR} END {exit !(!bad && a && a<b && b<c && c<d)}' /tmp/slow.nft"
 (
-	sed -n '/^sc_rates()$/,/^}/p; /^sc_rate_tick()$/,/^}/p' "$DG" > /tmp/slow.sh
+	sed -n '/^sc_rates()$/,/^}/p; /^sc_rate_tick()$/,/^)/p; /^sc_trial_allowed()$/,/^}/p; /^pd_re() /p; /^pd_mode() /p; /^pd_line() /p; /^pd_others() /p; /^pd_state()$/,/^}/p' "$DG" > /tmp/slow.sh
 	. /tmp/slow.sh
-	pd_now() { echo 1200; }
-	c6_active() { return 1; }
+	WORK=$(mktemp -d) || exit 1; YT_RAM=$WORK/yt
+	SC_MODES=/etc/zapret2-luci/skipcache.modes
+	C6_STAT=$WORK/c6; stamp=1200
+	pd_now() { echo "$stamp"; }
+	c6_active() { return 0; }
 	zap_log() { :; }
 	FF_CD=/tmp/slow.sh SC_T=zapret2_luci_skipcache SC_HIDDEN=/tmp/slow.hidden SC_NOOPEN=/tmp/slow.disabled
 	ff_rate_mode() { echo on; }
 	printf '%s\n' '1190 192.168.77.6 74.125.104.231 375000' '900 192.168.77.5 74.125.104.231 375000' '1190 999.1.1.1 74.125.104.231 375000' > /tmp/zapret2-fastfail.rate
 	[ "$(sc_rates | wc -l)" = 1 ] || exit 1
+	echo "192.168.77.6 1199 600000" > "$C6_STAT.clients"
 	sc_rate_tick
-	nft list set inet "$SC_T" scslow | grep -q '192.168.77.6'
+	[ ! -s "$YT_RAM.retry" ] || exit 1
+	echo "192.168.77.7 1199 600000" > "$C6_STAT.clients"
+	sc_rate_tick
+	nft list set inet "$SC_T" scslow | grep -q '192.168.77.6' || exit 1
+	echo "1290 192.168.77.6 32001 198.51.100.1 tcp 385000 cache 1 0 1258 4" > "$YT_RAM.flows"
+	stamp=1321
+	sc_rate_tick
+	grep -q 'ineffective 3121' "$YT_RAM.retry" || exit 1
+	echo '1322 192.168.77.6 74.125.104.231 375000' > /tmp/zapret2-fastfail.rate
+	stamp=1323
+	sc_rate_tick
+	[ "$(wc -l < "$YT_RAM.trials")" = 2 ] || exit 1
+	rm -f "$WORK"/*; rmdir "$WORK"
 ) && ok "slow video: timed entry only for the affected device" || bad "slow video timed cache retry"
 rm -f /tmp/zapret2-fastfail.rate /tmp/slow.nft /tmp/slow.sh
 printf '%s\n' '*|on|on|1||' > /etc/zapret2-luci/skipcache.modes
@@ -3078,6 +3095,7 @@ if ucode -l socket -e 'exit(0)' >/dev/null 2>&1; then
 	c6code6=$(curl -sk -m 8 -o /tmp/c6.page6 -w '%{http_code}' -H 'Host: open.test' --connect-to '85.113.32.140:443:[::1]:18601' https://85.113.32.140/ 2>/dev/null)
 	echo "    through the relay: IPv4 side HTTP $c6code, $(wc -c < /tmp/c6.page 2>/dev/null) bytes; IPv6 side HTTP $c6code6"
 	check "cache over IPv6: for real - a TLS connection through the relay port of a cache address reaches the other server and comes back untouched (the page arrives, the relay counted it)" "[ \"$c6code\" = 200 ] && [ -s /tmp/c6.page ] && sleep 6 && awk '{ exit !(\$2 >= 1 && \$3 >= 1 && \$6 > 0) }' /tmp/c6t.stat"
+	check "relay statistics count bytes sent to the client" "awk '\$1==\"127.0.0.1\" && \$3>0 {ok=1} END{exit !ok}' /tmp/c6t.stat.clients"
 	check "dual stack: the relay also listens on IPv6 and carries such a connection on over IPv4 (the same page arrives)" "[ \"$c6code6\" = 200 ] && cmp -s /tmp/c6.page /tmp/c6.page6"
 	check "cache over IPv6: the relay is one process and survives eight connections at once" "for i in 1 2 3 4 5 6 7 8; do curl -sk -m 8 -o /dev/null -H 'Host: open.test' --connect-to 85.113.32.140:443:127.0.0.1:18501 https://85.113.32.140/ & done; wait \$(jobs -p | grep -vx $C6P) 2>/dev/null; kill -0 $C6P && [ \"\$(curl -sk -m 8 -o /dev/null -w '%{http_code}' -H 'Host: open.test' --connect-to 85.113.32.140:443:127.0.0.1:18501 https://85.113.32.140/)\" = 200 ]"
 	kill $C6P 2>/dev/null; wait $C6P 2>/dev/null

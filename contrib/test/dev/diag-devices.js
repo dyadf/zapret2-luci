@@ -16,8 +16,9 @@ function E(tag, attrs, children) {
 const text = n => n == null ? '' : typeof n === 'string' ? n : (n.children || []).map(text).join(' ');
 const all = (n, f, out = []) => { if (n && typeof n === 'object') { if (f(n)) out.push(n); (n.children || []).forEach(c => all(c, f, out)); } return out; };
 String.prototype.format = function(...a) { let i = 0; return this.replace(/%[sd%]/g, (m) => m == '%%' ? '%' : a[i++]); };
-let sent = null, loadOut = '';
+let sent = null, loadOut = '', ytLog = null;
 const fs = { exec: async (c, a) => {
+    if (a[0] === 'ytlog') return ytLog;
     if (a[0] === 'load') return { code: 0, stdout: loadOut };
     if (a[1] === 'rate' || a[1] === 'method' || a[1] === 'mode' || a[1] === 'master' || a[1] === 'wintest' || a[1] === 'win' || a[1] === 'syn' || a[1] === 'self' || a[1] === 'item' ||(a[0] === 'skipcache' && a[1] === 'open') || ((a[0] === 'pin' || a[0] === 'ytauto' || a[0] === 'gvn') && a[1] !== 'status')) sent = a;
     return { code: 0, stdout: '' };
@@ -46,6 +47,21 @@ const btn = (n, label) => all(n, x => x.tag === 'button' && text(x) === label)[0
         request: { url: 'https://' + host + '/videoplayback?token=private', method: 'POST' },
         response: { status, content: { size: bytes.length, encoding: 'base64', text: Buffer.from(bytes).toString('base64') } }
     });
+    const panel = y.loadPanel();
+    const logButton = all(panel, b => b.tag === 'button' && text(b).includes('Connection log'))[0];
+    const status = all(panel, p => p.attrs && p.attrs.role === 'status')[0];
+    ytLog = {code:0, stdout:[
+        'monitor|auto|1',
+        'trial|1321|192.168.8.206|192.0.2.1|430750|600000|improved|1621|idle',
+        'flow|1290|192.168.8.206|32100|192.0.2.1|tcp|430750|relay|1|0|4'
+    ].join('\n')};
+    await logButton.attrs.click();
+    if (!status.textContent.includes('3.45 Mbps → 4.80 Mbps') ||
+        !status.textContent.includes('192.168.8.206 / 32100') ||
+        !status.textContent.includes('Steady 2–5 Mbps')) fail('YouTube log display');
+    ytLog = {code:1};
+    await logButton.attrs.click();
+    if (!status.textContent.includes('Measurement unavailable') || logButton.disabled) fail('YouTube log error');
     const report = (...entries) => y.playbackReport({ log: { entries } });
     const slow = { ...entry(206, [1,2]), timings:{ receive:6100 } };
     if (!report(slow).includes('Slow responses') || report(slow).includes('private')) fail('slow video');

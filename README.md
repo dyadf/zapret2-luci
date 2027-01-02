@@ -11,6 +11,11 @@ automatic selection of DPI bypass strategies.
 
 Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## Changes in r237
+
+- **YouTube playback.** A running IPv6 relay no longer blocks automatic cache trials for other devices. A trial affects only new IPv4 TCP connections for two minutes. Manual choices and existing streams stay in place.
+- **Connection log.** Open YouTube → Check video playback → Connection log to compare transfer rates by client, server and route. A gain of at least 25% counts as an improvement. A smaller gain postpones the next trial for 30 minutes. If no comparable new transfer appears, the result stays inconclusive.
+
 ## Changes in r236
 
 - **Telegram.** The private log separates possible client cancellations from interrupted transfers. A long pause after a large transfer is logged once per pause. The encrypted stream does not reveal the file type. Site checks report the direct HTTPS result separately from observed Relay activity.
@@ -82,7 +87,7 @@ Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
   **Compare 6 and 15 MB on one connection** requests two overlapping video ranges starting at byte zero (up to 21 MB). The comparison requires two partial responses on the same connection. It cannot identify who sets the rate.
 
-  Auto samples connection counters independently of the TCP window and uses available ACKs from wssize_fixer. On also observes ACKs independently of window changes and may raise CPU usage. The watcher flags sustained rates of 1.8–4 Mbps for at least 32 seconds. Under Auto, the minute check can allow new TCP connections from that device to the provider cache for two minutes if cache names are available. Established connections stay on the original server. The player decides whether to retry via the cache. An HTTPS router cannot resize the requests made by the player.
+  Auto samples connection counters independently of the TCP window and uses available ACKs from wssize_fixer. On also observes ACKs independently of window changes and may raise CPU usage. The watcher flags sustained rates of 2–5 Mbps for at least 32 seconds. Under Auto, the minute check can allow new TCP connections from that device to the provider cache for two minutes if cache names are available. Established connections stay on the original server. The player decides whether to retry via the cache. An HTTPS router cannot resize the requests made by the player.
 
   When started from r230 the updater prefetches signed recovery packages. Automatic updates wait when recovery files cannot be verified. Manual updates can still proceed but may need internet access to roll back.
 
