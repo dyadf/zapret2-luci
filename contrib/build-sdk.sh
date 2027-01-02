@@ -8,7 +8,11 @@ WORK_DIR=${WORK_DIR:-$PKG_DIR/.sdk}
 OUT_DIR=${OUT_DIR:-$PKG_DIR/dist}
 PKG_FORMAT=${PKG_FORMAT:-apk}
 
-SDK_URL=${SDK_URL:-https://downloads.openwrt.org/releases/25.12.5/targets/mediatek/filogic/openwrt-sdk-25.12.5-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst}
+DEFAULT_SDK_URL=https://downloads.openwrt.org/releases/25.12.5/targets/mediatek/filogic/openwrt-sdk-25.12.5-mediatek-filogic_gcc-14.3.0_musl.Linux-x86_64.tar.zst
+SDK_URL=${SDK_URL:-$DEFAULT_SDK_URL}
+if [ "$SDK_URL" = "$DEFAULT_SDK_URL" ]; then
+	SDK_SHA256=ff4a38a397caa2cfe1c39e18f84ddede14878221b3593c3f2c4cfe24e3ec4c25
+fi
 
 SDK_TAR=${SDK_URL##*/}
 SDK_NAME=${SDK_TAR%.tar.*}
@@ -17,11 +21,7 @@ mkdir -p "$WORK_DIR" "$OUT_DIR"
 cd "$WORK_DIR"
 
 if [ ! -d "$SDK_NAME" ]; then
-	if [ ! -f "$SDK_TAR" ]; then
-		echo ">>> downloading $SDK_TAR"
-		curl -fL --progress-bar "$SDK_URL" -o "$SDK_TAR.part"
-		mv "$SDK_TAR.part" "$SDK_TAR"
-	fi
+	sh "$PKG_DIR/contrib/download-sdk.sh" "$SDK_URL" "$SDK_TAR" "${SDK_SHA256:-}"
 	echo ">>> extracting $SDK_TAR"
 	case "$SDK_TAR" in
 		*.zst) tar --zstd -xf "$SDK_TAR" ;;
