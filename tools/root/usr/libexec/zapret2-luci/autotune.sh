@@ -2266,6 +2266,15 @@ job_dns()
 	[ -n "$all" ] || return 0
 	stage "DNS check"
 	"$EXE_DIR/diag.sh" dnsv "$all" > $AT_DIR/dns.raw 2>/dev/null
+	# Keep the warning visible during the scan even after the log scrolls.
+	awk -F'|' '
+		$2=="spoof" || $2=="stub" || $2=="nodns" {bad=bad (bad?",":"") $1}
+		$1=="#dnsplain" && $2=="tampered" {plain=$3}
+		END {
+			if (bad) print "Router DNS suspicious or missing: " bad
+			if (plain) print "Port 53 differs from encrypted DNS (possible interception or CDN): " plain
+		}' "$AT_DIR/dns.raw" > "$AT_DIR/dns.warning"
+	while IFS= read -r warning; do echo "WARNING: $warning"; done < "$AT_DIR/dns.warning"
 	[ "${AUTOTUNE_DNS_FIX:-1}" = 0 ] || awk -F'|' '$0 !~ /^#/ && ($2 == "spoof" || $2 == "nodns" || $2 == "stub") {
 			n = split($4, a, ","); o = ""; k = 0
 			for (i = 1; i <= n && k < 4; i++) {
@@ -2503,6 +2512,9 @@ cmd_status()
 		echo "state: interrupted"
 	else
 		echo "state: never run"
+	fi
+	if [ "$want" = "$pg" ] && [ -s "$AT_DIR/dns.warning" ]; then
+		sed 's/^/dns-warning: /' "$AT_DIR/dns.warning"
 	fi
 	[ "$want" = "$pg" ] && [ -f $AT_STAGE ] && echo "stage: $( cat $AT_STAGE )"
 }

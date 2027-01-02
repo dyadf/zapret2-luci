@@ -100,23 +100,32 @@ return baseclass.extend({
                 const list = E('div', {style:'max-height:24em;overflow:auto;overflow-wrap:anywhere'});
                 const filter = E('select', {'class':'cbi-input-select', 'aria-label':_('Filter by device')});
                 const labels = this.errorLabels();
-                let events = [];
+                const totals = E('p');
+                let events = [], clock = 0, clipped = false, counts = null;
                 const draw = () => {
                     list.replaceChildren();
+                    const retained = events.filter(r => !filter.value || filter.value == r[2]);
+                    const count = seconds => !filter.value && counts ? +counts[seconds == 3600 ? 1 : 2] :
+                        retained.filter(r => +r[1] <= clock && clock - +r[1] < seconds).length;
+                    totals.textContent = _('Recorded events in the last hour: %d. Last 24 hours: %d.').format(count(3600), count(86400)) +
+                        (clipped ? ' ' + _('Older events may have been overwritten.') : '');
                     for (const [,at,ip,port,kind,code,host,duration,bytes,gap,queued,backup] of events) {
                         if (filter.value && filter.value != ip) continue;
                         const info = [new Date(+at * 1000).toLocaleString(), ip + ':' + port];
                         if (+code) info.push((kind == 'ws-close' ? 'WebSocket ' : 'errno ') + code);
                         if (host != '-') info.push(host);
+                        let title = labels[kind] || kind;
                         if (kind === 'error-c') {
                             if (+queued > 0) info.push(_('Device disconnected with data still queued'));
-                            else if (+bytes > 0 && +gap >= 0 && +gap < 1500)
-                                info.push(_('Possible cancellation after receiving data'));
+                            else if ((+code === 104 || +code === 32) && +bytes > 0 && +gap >= 0 && +gap < 1500)
+                                title = _('Possible cancellation after receiving data');
+                            else if (+gap >= 15000 && +bytes >= 65536)
+                                info.push(_('Device disconnected after a long download pause. Cause unknown.'));
                             else info.push(_('Device disconnected. Cause unknown.'));
                         }
                         if (+backup) info.push(_('Backup server'));
                         list.appendChild(E('div', {style:'padding:.5em 0;border-bottom:1px solid #8884'}, [
-                            E('strong', {}, labels[kind] || kind),
+                            E('strong', {}, title),
                             E('div', {}, info.join(' · ')),
                             E('div', {}, _('Elapsed %d ms · Received %s · Queued for device %s').format(+duration,this.size(+bytes),this.size(+queued))),
                             E('div', {}, +gap < 0 ? _('No data received') : _('Last data arrived %d ms before the error').format(+gap))
@@ -126,8 +135,8 @@ return baseclass.extend({
                 };
                 filter.addEventListener('change', draw);
                 const fold = tools.fold(_('Telegram error log'), [
-                    E('p', {}, _('Last 64 errors across devices. The log stays in RAM until the router restarts.')),
-                    filter, list
+                    E('p', {}, _('Up to 256 recent events across devices. The log stays in RAM until the router restarts.')),
+                    filter, totals, list
                 ], false);
                 let request = 0;
                 this.refreshErrors = async () => {
@@ -136,11 +145,18 @@ return baseclass.extend({
                     const res = await L.resolveDefault(fs.exec(TG, ['errors']), null);
                     if (id != request || !fold.open) return;
                     if (!res || res.code) {
+                        totals.textContent = '';
                         list.textContent = _('Failed to read the error log.');
                         filter.disabled = true;
                         return;
                     }
-                    events = (res.stdout || '').split(NL).map(l => l.split('|'))
+                    const rows = (res.stdout || '').split(NL).filter(Boolean);
+                    const stamp = rows.find(l => l.startsWith('tgclock|'));
+                    clock = stamp ? +stamp.split('|')[1] : Math.floor(Date.now() / 1000);
+                    const aggregate = rows.find(l => /^tgcounts[|][0-9]+[|][0-9]+$/.test(l));
+                    counts = aggregate ? aggregate.split('|') : null;
+                    clipped = rows.filter(l => /^(tgevent|tggap)[|]/.test(l)).length >= 256;
+                    events = rows.map(l => l.split('|'))
                         .filter(r => r.length == 12 && r[0] == 'tgevent').reverse();
                     const selected = filter.value;
                     const ips = new Set(events.map(r => r[2]));

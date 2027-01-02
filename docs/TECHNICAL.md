@@ -604,6 +604,10 @@ zapret2_luci_ffdev`) marks their connections to the watched networks with
 0x00400000 in the ct mark, one counted rule per device, and its queue rule takes
 only marked ones; fastfail.lua counts per device address (`/tmp/zapret2-fastfail.dev`:
 watched, answered, reset, came back within 3 s, recovered).
+A new SYN-ACK for the same client and destination consumes one pending reset.
+Recovery requires the first response on that new connection within 10 seconds
+of the reset. Older parallel connections cannot claim it. This is a correlation,
+not proof that the application retried the same request.
 
 **The watcher's own mode.** The watcher follows the mode of "*"
 (`diag.sh fastfail master auto|on|off`, the page's Auto / On / Off): automatic
@@ -1349,7 +1353,7 @@ as root with the prepared 25.12.5 test root containing the socket module.
 In r230, `runtime|build|remaining` reports the build at process start (empty for
 older processes), and -1 when no change is pending. The first changed-code
 upgrade records the time in RAM. The minute tick can restart a busy relay
-after 600 seconds. Normal restarts preserve the last 64 events. The device
+after 600 seconds. Normal restarts preserve the last 256 events. The device
 profile holds at most 16 worker records per peer. Five minutes of inactivity
 reset rate, upgrade latency and the moving quality estimate. The backup waits
 750 ms without a history, then 300–1000 ms, with 300 ms after a lost race.
@@ -1410,7 +1414,7 @@ Setup failures also appear in the existing failed counter. Do not add the two to
 The rows expire with their peer or when the relay restarts. A client socket error
 alone does not establish that playback failed or that a user cancelled a transfer.
 
-The collapsed Telegram error log uses `tg.sh errors` to read the last 64 failures across
+The collapsed Telegram error log uses `tg.sh errors` to read up to 256 records across
 devices. The existing remote command `tg status` also returns the last five. The format is
 `tgevent|unix_time|ip|source_port|reason|code|server|elapsed_ms|rx_bytes|gap_ms|queued_bytes|backup`.
 Elapsed time starts at the first upstream attempt. The gap measures time since the last
@@ -1420,6 +1424,21 @@ promoted. The router writes a private snapshot to `/tmp/zapret2.d/tg.stat.events
 the five-second statistics cycle, only after changes. A sudden relay restart may lose
 unsaved events. Saved events survive a relay restart and are cleared by reboot or cleanup.
 The log contains LAN IPs, ports and server names. It is not part of anonymous export.
+
+The private log also records a tggap row for a possible transfer pause. After
+64 KiB of MTProto data, both the time since the last download and the wait for
+a reply must reach 15 seconds with empty buffers. Log once until new data arrives.
+This signal neither closes a connection nor changes a score. It cannot identify
+the file type or prove playback has stalled. The page excludes tggap rows.
+A reset or broken pipe with a recent payload and no queued data is labelled a
+possible cancellation only. Device errors retain their original errno.
+
+The RAM file tg.stat.events.minutes stores anonymous minute totals for the latest
+1,440 minutes. The hour and day include the current partial minute. Filtering by
+device uses only retained event details. The clock comes from the router.
+The Telegram site report separates the router HTTPS test from recent app and
+site payload through Relay. Without fresh payload a single configured Worker
+control endpoint can be checked. This does not confirm delivery from Telegram.
 
 The Telegram page shows full byte totals and counts closed connections by Worker hostname and reason.
 The same counts are available in `tg.sh status` as `wkcl|<hostname>|<reason>|<count>`. They distinguish

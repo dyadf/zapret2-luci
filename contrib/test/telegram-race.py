@@ -211,15 +211,17 @@ if __name__ == '__main__':
         # Fill the ring and verify eviction and restart retention on the next failure.
         log = root/'tmp/stats.events'
         log.write_text(''.join(f'tgevent|{i}|127.0.0.8|42|stall|0|test|0|0|-1|0|0\n'
-                               for i in range(64)))
+                               for i in range(256)))
         check(root, [2, 0], 2)
         check(root, [1.2, 1], 1)
         check(root, [-1.1, .6], 2)
         check(root, [1.4, -.1], 1)
         check(root, [4], None)
         rows = log.read_text().splitlines()
-        assert len(rows) == 64 and rows[0].startswith('tgevent|1|'), rows[:2]
+        assert len(rows) == 256 and rows[0].startswith('tgevent|1|'), rows[:2]
         assert '|upgrade-timeout|' in rows[-1] and 'testsecret' not in log.read_text()
+        minutes = (root/'tmp/stats.events.minutes').read_text().splitlines()
+        assert sum(int(x.split()[1]) for x in minutes) >= 6, minutes
         print('PASS log rotation and retention', flush=True)
         check(root, [0], 1, two_peers=True)
         check(root, [0, 0], 2, speed_test=True)

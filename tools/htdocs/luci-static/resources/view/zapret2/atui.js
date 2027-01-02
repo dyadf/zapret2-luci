@@ -256,7 +256,9 @@ return baseclass.extend({
                 if (files) this.files = files;
                 let running = (state == 'running');
                 this.running = running;
-                this.stateLine.textContent = state + (stage ? ' — ' + stage : '');
+                const warnings = (txt.match(/^dns-warning: .+$/gm) || []).map(s => s.slice(13));
+                this.stateLine.textContent = state + (stage ? ' — ' + stage : '') +
+                    (warnings.length ? ' ⚠ ' + warnings.join(' · ') : '');
                 this.btn_start.disabled = running || state == 'busy';
                 this.btn_abort.disabled = !running;
                 return running || state == 'busy';

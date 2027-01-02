@@ -315,7 +315,7 @@ try_site()
 
 verify()
 {
-	local d list ok=0 n=0 bad= result
+	local d list ok=0 n=0 bad= rejected= result
 	[ -n "$LITE_NOWAIT" ] || sleep 8
 	list=$( { tls_doms; echo; doms google "$LITE_GOOGLE"; } | tr ',' '\n' | awk 'NF && !s[$0]++' )
 	rm -f /tmp/zapret2.d/lite.v.*
@@ -326,10 +326,11 @@ verify()
 	ok=$( cat /tmp/zapret2.d/lite.v.* 2>/dev/null | grep -c ' ok$' )
 	n=$( cat /tmp/zapret2.d/lite.v.* 2>/dev/null | grep -c . )
 	awk '$2=="fail" && $3~/^[A-Z]+$/ {print "site " $1 " " $3}' /tmp/zapret2.d/lite.v.* >> "$LITE_LOG" 2>/dev/null
-	bad=$( cat /tmp/zapret2.d/lite.v.* 2>/dev/null | awk '$2 == "fail" { printf "%s%s", s, $1; s = "," }' )
+	rejected=$(awk '$3=="REJECTED" {printf "%s%s", s, $1; s=","}' /tmp/zapret2.d/lite.v.* 2>/dev/null)
+	bad=$( cat /tmp/zapret2.d/lite.v.* 2>/dev/null | awk '$2 == "fail" && $3 != "REJECTED" { printf "%s%s", s, $1; s = "," }' )
 	rm -f /tmp/zapret2.d/lite.v.*
-	echo "$( date +%s )|$ok|$n|$bad" > "$LITE_VERIFY"
-	say "after it: $ok of $n sites open${bad:+, not opening: $bad}"
+	echo "$( date +%s )|$ok|$n|$bad${rejected:+|$rejected}" > "$LITE_VERIFY"
+	say "after it: $ok of $n sites open${bad:+, not opening: $bad}${rejected:+, HTTP 400 (unknown): $rejected}"
 }
 
 verify_bg() { if [ -n "$LITE_FG" ]; then verify; else ( verify ) 8>&- </dev/null >/dev/null 2>&1 & fi; }
@@ -415,15 +416,20 @@ health()
 
 select_run()
 {
-	local st f
+	local st f warning shown=
 	if ! "$AT" start "$1" "$2" "$3" "$4" "$5" 2 0 1 catalog "$LITE_CDN" fast catalog "" "$LITE_CHECKS" >> "$LITE_LOG" 2>&1; then
 		return 1
 	fi
 	while :; do
 		sleep ${LITE_POLL:-5}
 		st=$( "$AT" status catalog 2>/dev/null )
+		warning=$(echo "$st" | sed -n 's/^dns-warning: //p' | tr '\n|' '  ')
+		if [ -n "$warning" ] && [ -z "$shown" ]; then
+			say "WARNING: $warning"
+			shown=1
+		fi
 		echo "$st" | grep -q '^state: running' || break
-		echo "select|$( date +%s )|$( echo "$st" | sed -n 's/^stage: //p' | head -n 1 )" > "$LITE_ST"
+		echo "select|$( date +%s )|$( echo "$st" | sed -n 's/^stage: //p' | head -n 1 )${warning:+ ⚠ $warning}" > "$LITE_ST"
 	done
 	f=$( echo "$st" | sed -n 's/^files: //p' | head -n 1 )
 	echo "$st" | grep -q '^state: finished' && [ -s "$f.res" ] || return 2

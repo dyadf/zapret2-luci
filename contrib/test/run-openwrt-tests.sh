@@ -119,9 +119,18 @@ run_one()
 			sleep 0.3
 		done
 		[ -n "$ok" ] || echo "  !!! the mirror on 127.0.0.1:8099 does not answer (log: /tmp/zapret2-mirror.$VER.log)"
+		# Give package post-install scripts a real, private bus in each PID namespace.
+		chroot "$DIR" /bin/mkdir -p /var/run/ubus || exit 1
+		chroot "$DIR" /sbin/ubusd &
+		BUS=$!
+		for i in $(seq 1 50); do
+			chroot "$DIR" /bin/ubus list >/dev/null 2>&1 && break
+			sleep 0.1
+		done
+		chroot "$DIR" /bin/ubus list >/dev/null || exit 1
 		SUITE_ONLY="$SUITE_ONLY" chroot "$DIR" /bin/sh /tmp/suite.sh "$PM"
 		rc=$?
-		kill $MP $SP $VP 2>/dev/null
+		kill $MP $SP $VP $BUS 2>/dev/null
 		exit $rc' || RC=$?
 
 	umount_all "$DIR" || RC=1

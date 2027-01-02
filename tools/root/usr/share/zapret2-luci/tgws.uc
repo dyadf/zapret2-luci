@@ -264,11 +264,15 @@ function score(u, kind, dev) {
 	return rank < 0 ? 0 : rank;
 }
 
+let lastAppPayload = 0, lastSitePayload = 0;
 function received(c, n) {
+	if (c.raw && !c.mt) lastSitePayload = time();
+	else lastAppPayload = time();
 	if (c.dev) {
 		c.dev.rx += n;
 		c.dev.last = now();
 		c.lastDownload = c.dev.last;
+		c.gapLogged = false;
 		if ((c.dn ?? 0) < 65536 && (c.dn ?? 0) + n >= 65536) c.dev.bulk++;
 	}
 	let u = c.up;
@@ -329,16 +333,46 @@ function worker_ready(u, t) { return t >= (u.bad ?? 0) && t >= (u.stalledUntil ?
 // one atomic write per stats interval and keep old rows out of the counters.
 const EVENTS = STAT + '.events';
 let events = [], dirtyEvents = false;
+// One aggregate per minute, without LAN addresses. Keep counts beyond ring eviction.
+let minutes = {};
+function count_event(at) {
+	let bucket = '' + int(at / 60);
+	minutes[bucket] = (minutes[bucket] ?? 0) + 1;
+}
 if (STAT) {
+	let history = fs.open(EVENTS + '.minutes', 'r');
+	let minute = int(time() / 60);
+	if (history) {
+		for (let line = history.read('line'); line; line = history.read('line')) {
+			let row = match(line, /^([0-9]+) ([0-9]+)\n$/);
+			if (row && +row[1] <= minute && minute - +row[1] < 1440)
+				minutes[row[1]] = +row[2];
+		}
+		history.close();
+	}
 	let log = fs.open(EVENTS, 'r');
 	if (log) {
 		for (let line = log.read('line'); line; line = log.read('line')) {
-			if (!match(line, /^tgevent\|[0-9]+\|[0-9.]+\|[0-9]+\|[a-z-]+\|[0-9]+\|[A-Za-z0-9.-]+\|[0-9]+\|[0-9]+\|-?[0-9]+\|[0-9]+\|[01]\n$/)) continue;
+			if (!match(line, /^tggap\|[0-9]+\|[0-9.]+\|[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+\n$/) &&
+			    !match(line, /^tgevent\|[0-9]+\|[0-9.]+\|[0-9]+\|[a-z-]+\|[0-9]+\|[A-Za-z0-9.-]+\|[0-9]+\|[0-9]+\|-?[0-9]+\|[0-9]+\|[01]\n$/)) continue;
+			if (!history && index(line, 'tgevent|') == 0) count_event(+split(line, '|')[1]);
 			push(events, line);
-			if (length(events) > 64) shift(events);
+			if (length(events) > 256) shift(events);
 		}
 		log.close();
 	}
+}
+
+// Sample large transfers with a pending request once per pause. Log only.
+function log_transfer_gap(c, t) {
+	if (!c.mt || !c.dev || !c.waiting || !c.lastDownload || c.gapLogged ||
+	    c.dn < 65536 || c.ceof || c.ueof || length(c.ubuf) || length(c.cbuf) ||
+	    t - c.waiting < 15000 || t - c.lastDownload < 15000) return;
+	c.gapLogged = true;
+	push(events, sprintf('tggap|%d|%s|%d|%s|%d|%d\n', time(), c.ip, c.peerPort,
+		'' + c.dn, t - c.lastDownload, t - c.waiting));
+	if (length(events) > 256) shift(events);
+	dirtyEvents = true;
 }
 
 function save_events() {
@@ -348,7 +382,18 @@ function save_events() {
 	let data = join('', events);
 	let complete = f.write(data) == length(data);
 	f.close();
-	if (complete && fs.rename(EVENTS + '.new', EVENTS)) dirtyEvents = false;
+	if (!complete || !fs.rename(EVENTS + '.new', EVENTS)) return;
+	let rows = [], minute = int(time() / 60);
+	for (let k in minutes) {
+		if (+k <= minute && minute - +k < 1440) push(rows, sprintf('%s %d\n', k, minutes[k]));
+		else delete minutes[k];
+	}
+	f = fs.open(EVENTS + '.minutes.new', 'w', 0600);
+	if (!f) return;
+	data = join('', rows);
+	complete = !length(data) || f.write(data) == length(data);
+	f.close();
+	if (complete && fs.rename(EVENTS + '.minutes.new', EVENTS + '.minutes')) dirtyEvents = false;
 }
 
 function save() {
@@ -358,6 +403,7 @@ function save() {
 	if (!f) return;
 	let live = length(filter(conns, x => !x.dead && x.st == 'relay'));
 	f.write(sprintf('%d %d %d %d %d %s %s %d\n', time(), stat.accepted, stat.opened, stat.failed, stat.refused, '' + stat.up, '' + stat.down, live));
+	f.write(sprintf('payload %d %d\n', lastAppPayload, lastSitePayload));
 	f.write(sprintf('race %d %d\n', races, backupWins));
 	devices = filter(devices, d => d.active || now() - d.last < 1800000);
 	for (let d in devices) {
@@ -409,10 +455,11 @@ function device_error(c, kind, code) {
 		route: c.up ? c.up.domain : '-'
 	};
 	let e = errors[kind], t = now();
+	count_event(e.at);
 	push(events, sprintf('tgevent|%d|%s|%d|%s|%d|%s|%d|%s|%d|%d|%d\n',
 		e.at, c.ip, c.peerPort, kind, e.code, e.route, t - c.ti, '' + e.rx,
 		c.lastDownload ? t - c.lastDownload : -1, length(c.ubuf), c.backup ? 1 : 0));
-	if (length(events) > 64) shift(events);
+	if (length(events) > 256) shift(events);
 	dirtyEvents = true;
 }
 
@@ -977,7 +1024,7 @@ while (true) {
 		if (c.ceof && !length(c.cbuf)) ended(c, 'client');
 		else if (c.ueof && !length(c.ubuf)) ended(c, 'server-' + (c.cc ?? 'tcp'));
 		else if (t - c.seen > IDLE * 1000) ended(c, 'idle');
-		else switch_stalled(c, t);
+		else { log_transfer_gap(c, t); switch_stalled(c, t); }
 	}
 	conns = filter(conns, x => !x.dead);
 	warm_keep(t);

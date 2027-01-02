@@ -81,12 +81,35 @@ for _,flags in ipairs({4,20,17}) do
     ff_timer("mock",{key=k})
     assert(FFW.reset==0)
 end
+-- A previously open socket must never take credit for a later retry.
+timer_set=function() end
+deepcopy=function(d) return { tcp={} } end
+u32add=function(a,b) return (a+b)%4294967296 end
+local function packet(port, flags, payload)
+    local dis={src="198.51.100.1",dst="192.0.2.1",tcp={th_flags=flags,th_ack=42,th_seq=1,th_dport=port,th_sport=443},payload=payload}
+    ff_watch(nil,{dis=dis,arg={},outgoing=false})
+    return FFW.conn[ff_key(dis)],ff_pair(dis)
+end
+local _,pair=packet(5010,18,"")
+FFW.last[pair]={os.time(),os.time()}
+packet(5010,16,"x")
+assert(FFW.recovered==0)
+local first=packet(5011,18,"")
+local second=packet(5012,18,"")
+assert(first.retry and second.retry and not FFW.last[pair])
+first.retry=os.time()-5
+second.retry=os.time()-12
+packet(5011,16,"x")
+packet(5012,16,"x")
+assert(FFW.recovered==1)
+print("PASS retry attribution and delayed answer")
 print("PASS window: slow live transfer counted; short FIN excluded; sustained reversal wins")
 LUA
 chroot "$R" "$base/nfqws2" --intercept=0 --lua-init=@"$base/window.lua" 2>&1 | grep 'PASS window'
 head -c 8192 /dev/urandom > "$tmp/random"
 cat > "$tmp/tg.uc" <<'UC'
 import * as fs from 'fs';
+let media={mt:true,dev:{},ip:'127.0.0.1',peerPort:42,dn:70000,lastDownload:1,waiting:10,ubuf:'',cbuf:''};
 let tick=100, stallMs=0, BAD_MS=60000, stat={down:0};
 function now() { return tick; }
 function ended(c, why) { c.reason=why; }
@@ -95,6 +118,11 @@ sed -n '/^function average(/,/^function save()/{ /^function save()/!p; }
  /^let entropy =/,/^function upstream(/{ /^function upstream(/!p; }
  /^function unframe(/,/^function start(/{ /^function start(/!p; }' "$src/tgws.uc" | sed "s@/dev/urandom@$base/random@" >> "$tmp/tg.uc"
 cat >> "$tmp/tg.uc" <<'UC'
+log_transfer_gap(media,15000);
+assert(!length(events));
+log_transfer_gap(media,16000);
+log_transfer_gap(media,17000);
+assert(length(events)==1 && index(events[0],'tggap|')==0 && !media.reason);
 let u={wk:true,n:1,attempts:1,failures:0,rx:0,profiles:{app:{},media:{},site:{}}};
 let c={mt:true,up:u,seen:1,t0:0,waiting:10,ubuf:'',cbuf:'',rbuf:'',left:0,ctl:''};
 let msg=chr(0,255,1,7,82,5,20);
@@ -161,3 +189,14 @@ info yt-no-h3 -" ]
 echo 'PASS protocols: HTTP 204, HTTP 429, TCP timeout, missing HTTP/3'
 SH
 } | chroot "$R" /bin/ash
+
+# Test the production HTTP verdict and observed Relay traffic without outside requests.
+{
+	sed -n '/^probe1()/,/^}/p' tools/root/usr/libexec/zapret2-luci/diag.sh
+	cat <<'SH'
+curl() { echo "400 1 0.1 0"; }
+result=$(probe1 demo.test 192.0.2.1 5)
+case "$result" in REJECTED\|HTTP\ 400*) ;; *) exit 1 ;; esac
+echo 'PASS HTTP 400 is inconclusive'
+SH
+} | chroot "$R" /bin/sh -e

@@ -125,6 +125,7 @@ EOF
 	zero() { case "$1" in *[1-9]*) return 1 ;; *) return 0 ;; esac; }
 	# A reply proves transport reachability even if the service rejects the request.
 	case "$code" in
+		400) echo "REJECTED|HTTP 400: HTTPS reached, root request rejected, service availability unknown"; return ;;
 		403) echo "DENIED|HTTP 403: access denied"; return ;;
 		429) echo "LIMIT|HTTP 429: too many requests"; return ;;
 		503) echo "UNAVAILABLE|HTTP 503: service unavailable"; return ;;
@@ -227,6 +228,7 @@ summary()
 	cat <<-EOT
 	  OK      HTTP response received
 	  DPI     possible block page
+	  REJECTED HTTPS reached, request rejected (HTTP 400)
 	  IPBLOCK TCP connection failed, cause undetermined
 	  DNS     an alternate address worked
 	  TLS / CERT handshake or certificate error
@@ -638,12 +640,13 @@ site_round()
 
 health_sites()
 {
-	local d r ipb= dpi= dns= frz= other= ok=0 n=0 pf=-
+	local d r ipb= dpi= dns= frz= rejected= other= ok=0 n=0 pf=-
 	site_round ${DIAG_HEALTH_SITES:-www.youtube.com discord.com x.com www.instagram.com www.facebook.com rutracker.org} > "$WORK/hs"
 	while IFS='|' read -r d r; do
 		n=$((n + 1))
 		case "$r" in
 			OK|PROXY) ok=$((ok + 1)) ;;
+			REJECTED) rejected="$rejected $d" ;;
 			IPBLOCK)  ipb="$ipb $d" ;;
 			DNS)      dns="$dns $d" ;;
 			FREEZE)   frz="$frz $d" ;;
@@ -660,8 +663,9 @@ health_sites()
 	[ -n "$ipb" ] && H info ipblock $pf "$ipb"
 	[ -n "$dns" ] && H warn dnsaddr $pf "$dns"
 	[ -n "$frz" ] && H info freeze - "$frz"
+	[ -z "$rejected" ] || H info http400 - "$rejected"
 	[ -z "$other" ] || H warn sitecause - "$other"
-	[ -z "$dpi$ipb$dns$frz$other" ] && H ok sites-ok - $ok $n
+	[ -z "$dpi$ipb$dns$frz$other$rejected" ] && H ok sites-ok - $ok $n
 }
 
 do_health()
@@ -4007,9 +4011,9 @@ WATCH_HIST=/tmp/zapret2.d/watch.hist
 
 do_watch()
 {
-	local ok=0 n=0 bad= prev again
+	local ok=0 n=0 bad= prev again rejected old_rejected
 	site_round $( watch_domains ) > "$WORK/w1"
-	again=$( grep -vE '\|(OK|PROXY)$' "$WORK/w1" | cut -d'|' -f1 )
+	again=$( grep -vE '\|(OK|PROXY|REJECTED)$' "$WORK/w1" | cut -d'|' -f1 )
 	if [ -n "$again" ]; then
 		site_round $again > "$WORK/w2"
 		awk -F'|' 'NR == FNR { v[$1] = $2; next } { print $1 "|" (($1 in v) ? v[$1] : $2) }' "$WORK/w2" "$WORK/w1" > "$WORK/w3" &&
@@ -4017,18 +4021,20 @@ do_watch()
 	fi
 	n=$( wc -l < "$WORK/w1" )
 	ok=$( grep -cE '\|(OK|PROXY)$' "$WORK/w1" )
-	bad=$( grep -vE '\|(OK|PROXY)$' "$WORK/w1" | tr '\n' ' ' )
-	prev=$( sed 1d $WATCH_STATE 2>/dev/null | grep -vE '\|(OK|PROXY)$' | tr '\n' ' ' )
-	{ echo "$( date +%s )|$ok|$n"; cat "$WORK/w1"; } > $WATCH_STATE.new && mv -f $WATCH_STATE.new $WATCH_STATE
-	if [ "$bad" != "$prev" ] || [ ! -f $WATCH_LOG ]; then
+	bad=$( grep -vE '\|(OK|PROXY|REJECTED)$' "$WORK/w1" | tr '\n' ' ' )
+	prev=$( sed 1d $WATCH_STATE 2>/dev/null | grep -vE '\|(OK|PROXY|REJECTED)$' | tr '\n' ' ' )
+	rejected=$(grep -E '\|REJECTED$' "$WORK/w1" | cut -d'|' -f1 | tr '\n' ' ')
+	old_rejected=$(grep -E '\|REJECTED$' "$WATCH_STATE" 2>/dev/null | cut -d'|' -f1 | tr '\n' ' ')
+	if [ "$bad" != "$prev" ] || [ "$rejected" != "$old_rejected" ] || [ ! -f $WATCH_LOG ]; then
 		mkdir -p "$( dirname $WATCH_LOG )"
-		if [ -n "$bad" ]; then
-			echo "$( date '+%Y-%m-%d %H:%M' ) $ok of $n open; not opening: $bad" >> $WATCH_LOG
+		if [ -n "$bad$rejected" ]; then
+			echo "$( date '+%Y-%m-%d %H:%M' ) $ok of $n open${bad:+; not opening: $bad}${rejected:+; HTTP 400 (unknown): $rejected}" >> $WATCH_LOG
 		else
 			echo "$( date '+%Y-%m-%d %H:%M' ) all $n sites open" >> $WATCH_LOG
 		fi
 		tail -n 200 $WATCH_LOG > $WATCH_LOG.new && mv -f $WATCH_LOG.new $WATCH_LOG
 	fi
+	{ echo "$( date +%s )|$ok|$n"; cat "$WORK/w1"; } > $WATCH_STATE.new && mv -f $WATCH_STATE.new $WATCH_STATE
 	local hok=0 hn=0 d ip
 	if [ -s $YT_NODES ]; then
 		while read -r d ip; do
@@ -4040,7 +4046,7 @@ do_watch()
 	fi
 	{ awk -F'|' -v T=$(( $( date +%s ) - 7 * 86400 )) '$1 + 0 >= T' $WATCH_HIST 2>/dev/null; echo "$( date +%s )|$ok|$n|$hok|$hn"; } > $WATCH_HIST.new &&
 		mv -f $WATCH_HIST.new $WATCH_HIST
-	echo "$ok of $n open${bad:+; not opening: $bad}$( [ $hn -gt 0 ] && echo "; video servers $hok of $hn" )"
+	echo "$ok of $n open${bad:+; not opening: $bad}${rejected:+; HTTP 400 (unknown): $rejected}$( [ $hn -gt 0 ] && echo "; video servers $hok of $hn" )"
 }
 
 do_watch_set()
@@ -4201,6 +4207,12 @@ case "$1" in
 		list=$( domain_list "$2" ) || exit 2
 		echo "### HTTPS check through the current zapret2 config ($(date))"
 		echo
+		case " $list " in
+			*" t.me "*|*" telegram.org "*|*" web.telegram.org "*|*" telegram.me "*)
+				echo "Telegram direct HTTPS from router (outside the LAN Relay path)"
+				"$EXE_DIR/tg.sh" evidence
+				echo ;;
+		esac
 		run_parallel site_job $list | sed 's/^  RESULT /  => /'
 		summary
 		d=$( awk -F'|' '$2 == "site" { print $1 }' $PIN_NEW 2>/dev/null | sort -u )

@@ -34,6 +34,10 @@ with sync_playwright() as pw:
             L:{resolveDefault: x=>x}, fs:{exec:async (_,args)=>{
               calls.push(args);
               if(args[0]=='errors') return {code:0,stdout:[
+                'tgclock|1700003601',
+                'tgcounts|11|455',
+                'tgevent|1700003600|192.0.2.43|55125|error-c|104|hidden.test|4099|8192|22|0|0',
+                'tggap|1700003555|192.0.2.42|55123|102400|15000|15000',
                 'tgevent|1700000000|192.0.2.42|55123|error-c|104|hidden.test|4099|8192|21|128|1',
                 'tgevent|1700000001|192.0.2.43|55222|stall|0|test2.test|15000|0|-1|0|0'
               ].join('\n')};
@@ -67,9 +71,13 @@ with sync_playwright() as pw:
         assert not page.evaluate("calls.some(a=>a[0]=='errors')")
         page.get_by_text('Telegram error log',exact=True).click()
         page.get_by_text('Last data arrived 21 ms before the error',exact=True).wait_for()
+        assert 'Possible cancellation after receiving data' in page.locator('body').text_content()
+        assert 'last hour: 11. Last 24 hours: 455.' in page.locator('body').text_content()
+        assert 'tggap' not in page.locator('body').text_content()
         assert 'data still queued' in page.locator('body').text_content()
         assert page.get_by_text('No data received',exact=True).is_visible()
         page.get_by_label('Filter by device').select_option('192.0.2.42')
+        assert 'last hour: 0. Last 24 hours: 1.' in page.locator('body').text_content()
         assert not page.get_by_text('No data received',exact=True).count()
         page.get_by_text('Refresh',exact=True).first.click()
         page.wait_for_function("calls.filter(a=>a[0]=='errors').length==2")

@@ -79,6 +79,7 @@ const HEALTH = {
     'dns-isp':        v => _('The provider replaces plain DNS answers (checked: %s), the router does not use them%s. Devices with a plain DNS server set by hand (8.8.8.8) still get the wrong ones.').format(v[0], v[1] ? ' (' + v[1] + ')' : ''),
     'dns-ok':         v => _('Plain DNS answers match the encrypted ones: no DNS spoofing seen.'),
     'dpi': v => _('Possible block page: %s').format(v[0]),
+    'http400': v => _('HTTPS reached, but the server rejected the root request (HTTP 400). Availability unknown: %s').format(v[0]),
     'ipblock': v => _('TCP connection failed. Check the route and destination: %s').format(v[0]),
     'dnsaddr': v => _('An alternate DNS address worked. Check DNS and routing: %s').format(v[0]),
     'freeze': v => _('Transfer stopped after the response began: %s').format(v[0]),
@@ -449,10 +450,13 @@ return baseclass.extend({
                 }
                 while (this.w_state.firstChild) this.w_state.removeChild(this.w_state.firstChild);
                 if (st.length) {
-                    let head = st[0], bad = st.slice(1).filter(f => f[1] != 'OK' && f[1] != 'PROXY');
+                    let head = st[0], bad = st.slice(1).filter(f => f[1] != 'OK' && f[1] != 'PROXY' && f[1] != 'REJECTED');
+                    const rejected = st.slice(1).filter(f => f[1] == 'REJECTED').map(f => f[0]);
+                    if (rejected.length) this.w_state.appendChild(E('div', {}, _('HTTP 400. Availability unknown: %s').format(rejected.join(', '))));
                     let when = new Date(+head[0] * 1000).toLocaleString();
-                    this.w_state.appendChild(E('div', { 'style': 'font-weight: bold; color: ' + (bad.length ? '#c00' : '#2ea256') },
+                    this.w_state.appendChild(E('div', { 'style': 'font-weight: bold; color: ' + (bad.length ? '#c00' : rejected.length ? 'inherit' : '#2ea256') },
                         bad.length ? _('Last check %s: %s of %s open. Not opening: %s').format(when, head[1], head[2], bad.map(f => f[0] + ' (' + f[1] + ')').join(', '))
+                                   : rejected.length ? _('Checked %s: %d of %d sites open.').format(when, +head[1], +head[2])
                                    : _('Last check %s: all %s sites open.').format(when, head[2])));
                 } else {
                     this.w_state.appendChild(E('div', {}, _('No check has run yet.')));

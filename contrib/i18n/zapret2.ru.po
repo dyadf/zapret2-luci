@@ -3592,8 +3592,8 @@ msgstr "Недавних ошибок нет."
 msgid "Telegram error log"
 msgstr "Журнал ошибок Telegram"
 
-msgid "Last 64 errors across devices. The log stays in RAM until the router restarts."
-msgstr "Последние 64 ошибки всех устройств. Журнал хранится в оперативной памяти до перезагрузки роутера."
+msgid "Up to 256 recent events across devices. The log stays in RAM until the router restarts."
+msgstr "До 256 последних событий по всем устройствам. Журнал хранится в оперативной памяти до перезагрузки роутера."
 
 msgid "Failed to read the error log."
 msgstr "Не удалось прочитать журнал ошибок."
@@ -4020,3 +4020,21 @@ msgstr "В этой прошивке GL.iNet не найдено совмест�
 
 msgid "Select this preset and repeat the DNS check before scanning. No settings were changed."
 msgstr "Выберите этот профиль и повторите проверку DNS перед сканированием. Настройки не изменялись."
+
+msgid "HTTPS reached, but the server rejected the root request (HTTP 400). Availability unknown: %s"
+msgstr "HTTPS работает, но сервер отклонил запрос к корню сайта (HTTP 400). Доступность не определена для %s"
+
+msgid "Recorded events in the last hour: %d. Last 24 hours: %d."
+msgstr "Событий в журнале за час — %d, за сутки — %d."
+
+msgid "Older events may have been overwritten."
+msgstr "Часть старых событий могла быть перезаписана."
+
+msgid "Device disconnected after a long download pause. Cause unknown."
+msgstr "Устройство отключилось после долгой паузы загрузки. Причина неизвестна."
+
+msgid "HTTP 400. Availability unknown: %s"
+msgstr "HTTP 400. Доступность не определена для %s"
+
+msgid "Checked %s: %d of %d sites open."
+msgstr "Проверено в %s. Открываются %d из %d сайтов."

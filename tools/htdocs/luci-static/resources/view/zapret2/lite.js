@@ -118,8 +118,11 @@ return baseclass.extend({
                 let v = get('verify');
                 if (v.length) {
                     let bad = (v[4] || '').split(',').filter(d => /^[A-Za-z0-9.-]+$/.test(d));
-                    this.verifyBox.appendChild(E('div', { 'style': 'font-weight: bold; color: ' + (bad.length ? '#c60' : '#2ea256') },
+                    const rejected = v[5] || '';
+                    if (rejected) this.verifyBox.appendChild(E('div', {}, _('HTTP 400. Availability unknown: %s').format(rejected)));
+                    this.verifyBox.appendChild(E('div', { 'style': 'font-weight: bold; color: ' + (rejected && !bad.length ? 'inherit' : bad.length ? '#c60' : '#2ea256') },
                         bad.length ? _('Checked %s: %d of %d sites open. Not opening: %s').format(new Date(+v[1] * 1000).toLocaleTimeString(), +v[2], +v[3], bad.join(', '))
+                                   : rejected ? _('Checked %s: %d of %d sites open.').format(new Date(+v[1] * 1000).toLocaleTimeString(), +v[2], +v[3])
                                    : _('Checked %s: all %d sites open.').format(new Date(+v[1] * 1000).toLocaleTimeString(), +v[3])));
                 }
                 if (get('service')[1] == 'stopped' && !running)

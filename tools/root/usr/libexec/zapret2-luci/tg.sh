@@ -791,8 +791,35 @@ case "$1" in
 		# A short tail for the existing restricted remote status command.
 		[ ! -s "$TG_EVENTS" ] || tail -n 5 "$TG_EVENTS"
 		;;
+	evidence)
+		# Report observed payload separately from a control endpoint check.
+		if [ ! -f "$TG_ON" ]; then echo "Telegram Relay: disabled"
+		elif ! tg_alive; then echo "Telegram Relay: not running"
+		else
+			activity=$(awk -v now="$(tg_now)" '
+				NR==1 { fresh=now>=$1 && now-$1<30 }
+				$1=="payload" && fresh {
+					if ($2>0 && now>=$2 && now-$2<90) print "Telegram Relay: app data received within 90 s"
+					if ($3>0 && now>=$3 && now-$3<90) print "Telegram Relay: site data received within 90 s"
+				}' "$TG_STAT" 2>/dev/null)
+			if [ -n "$activity" ]; then
+				echo "$activity"
+			elif [ -s "$TG_WKRUN" ] && read -r h ip k hh < "$TG_WKRUN" && tg_valid "$h"; then
+				if tg_wk_probe "$h" "$k" >/dev/null; then
+					echo "Telegram Relay: first Worker endpoint answered, data flow unconfirmed"
+				else
+					echo "Telegram Relay: first Worker endpoint unconfirmed, no recent data observed"
+				fi
+			else echo "Telegram Relay: running, no recent data confirmed"; fi
+		fi ;;
 	errors)
-		[ ! -s "$TG_EVENTS" ] || tail -n 64 "$TG_EVENTS"
+		now=$(tg_now)
+		echo "tgclock|$now"
+		if [ -s "$TG_EVENTS.minutes" ]; then
+			awk -v now="$now" '{age=int(now/60)-$1; if (age>=0 && age<1440) {day+=$2; if (age<60) hour+=$2}}
+				END {print "tgcounts|" hour+0 "|" day+0}' "$TG_EVENTS.minutes"
+		fi
+		[ ! -s "$TG_EVENTS" ] || tail -n 256 "$TG_EVENTS"
 		;;
 	on)
 		mkdir -p /etc/zapret2-luci; : > $TG_ON
@@ -985,7 +1012,7 @@ case "$1" in
 	clean)
 		tg_nft_down; tg_stop; tg_tls_stop; tg_calls_gone
 		for d in $( tg_dirs ); do [ -f "$d/$TG_SDROP" ] && { rm -f "$d/$TG_SDROP"; tg_dns_restart; }; done
-		rm -f "$TG_EVENTS" "$TG_EVENTS.new" $TG_UP $TG_CHK $TG_WKRUN $TG_HIST $TG_MONTH /tmp/zapret2.d/tg.err; rmdir $TG_LOCK 2>/dev/null
+		rm -f "$TG_EVENTS" "$TG_EVENTS.new" "$TG_EVENTS.minutes" "$TG_EVENTS.minutes.new" $TG_UP $TG_CHK $TG_WKRUN $TG_HIST $TG_MONTH /tmp/zapret2.d/tg.err; rmdir $TG_LOCK 2>/dev/null
 		;;
 	*)
 		echo "usage: tg.sh status|on|off|domain <name[,name]|->|worker <address[,address]|->|workercode|sites <name[,name]|->|check|relearn|tick"

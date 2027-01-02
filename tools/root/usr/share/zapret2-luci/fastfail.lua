@@ -1,4 +1,4 @@
-FFW = FFW or { conn = {}, last = {}, watched = 0, answered = 0, reset = 0, recovered = 0, synacks = 0, followed = 0, dev = {}, dlast = {},
+FFW = FFW or { conn = {}, last = {}, watched = 0, answered = 0, reset = 0, recovered = 0, synacks = 0, followed = 0, dev = {},
 	win = {}, abn = 0, ab = { at = 0, rt = 0, ap = 0, rp = 0 }, wverdict = nil,
 	ws = {}, wsn = 0, wsv = nil, wsab = { at = 0, rt = 0, ap = 0, rp = 0 } }
 
@@ -138,9 +138,13 @@ function ff_timer(name, data)
 	ff_ab(st, false)
 	ff_wsab(data.key, false)
 	FFW.reset = FFW.reset + 1
-	FFW.last[st.pair] = os.time()
+	-- Bind a retry to a new handshake, never to an older parallel socket.
+	local pending = FFW.last[st.pair] or {}
+	local now = os.time()
+	while #pending > 0 and now - pending[1] > 3 do table.remove(pending, 1) end
+	pending[#pending + 1] = now
+	FFW.last[st.pair] = pending
 	ff_dev(st.dev).reset = ff_dev(st.dev).reset + 1
-	FFW.dlast[st.dev] = os.time()
 	DLOG("ff_watch: the ClientHello was acknowledged, no answer, reset: " .. data.key)
 	rawsend_dissect(st.to_client, st.rawsend)
 	if FFW.reset >= (FFW.cutmax or 20) and FFW.recovered == 0 then
@@ -180,6 +184,9 @@ function ff_syntimer(name, data)
 end
 
 function ff_gc(name, data)
+	local st = FFW.conn[data.key]
+	local pending = st and FFW.last[st.pair]
+	if pending and os.time() - pending[#pending] > 3 then FFW.last[st.pair] = nil end
 	FFW.conn[data.key] = nil
 	FFW.win[data.key] = nil
 end
@@ -404,10 +411,16 @@ function ff_watch(ctx, desync)
 		FFW.conn[key] = { to_client = r, base = dis.tcp.th_ack, acked = false, answered = false, done = false,
 			followed = false, pair = ff_pair(dis), dev = dev, stat = stat, rawsend = { fwmark = desync.fwmark }, arm = FFW.win[key] }
 		FFW.synacks = FFW.synacks + 1
-		local dl = FFW.dlast[dev]
-		if dl then
-			if os.time() - dl <= 3 then ff_dev(dev).retried = ff_dev(dev).retried + 1 end
-			FFW.dlast[dev] = nil
+		local st = FFW.conn[key]
+		local pending = FFW.last[st.pair]
+		if pending then
+			local now = os.time()
+			while #pending > 0 and now - pending[1] > 3 do table.remove(pending, 1) end
+			if #pending > 0 and pending[1] <= now then
+				st.retry = table.remove(pending, 1)
+				ff_dev(dev).retried = ff_dev(dev).retried + 1
+			end
+			if #pending == 0 then FFW.last[st.pair] = nil end
 		end
 		timer_set("ffg_" .. key, "ff_gc", 30000, true, { key = key })
 		ff_stat(stat)
@@ -434,13 +447,9 @@ function ff_watch(ctx, desync)
 			if os.time() - sl <= 4 then FFW.srec = FFW.srec + 1; ff_synfile() end
 			FFW.slast[st.dev] = nil
 		end
-		local last = FFW.last[st.pair]
-		if last then
-			if os.time() - last <= 3 then
-				FFW.recovered = FFW.recovered + 1
-				ff_dev(st.dev).recovered = ff_dev(st.dev).recovered + 1
-			end
-			FFW.last[st.pair] = nil
+		if st.retry and os.time() - st.retry <= 10 then
+			FFW.recovered = FFW.recovered + 1
+			ff_dev(st.dev).recovered = ff_dev(st.dev).recovered + 1
 		end
 		ff_stat(stat)
 	elseif desync.arg.cut ~= "off" and not st.acked and bitand(flags, TH_ACK) ~= 0 and dis.tcp.th_ack ~= st.base then

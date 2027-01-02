@@ -11,6 +11,12 @@ automatic selection of DPI bypass strategies.
 
 Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 
+## Changes in r236
+
+- **Telegram.** The private log separates possible client cancellations from interrupted transfers. A long pause after a large transfer is logged once per pause. The encrypted stream does not reveal the file type. Site checks report the direct HTTPS result separately from observed Relay activity.
+- **Site checks.** HTTP 400 means the server rejected the probe. Lite and scheduled checks leave availability undecided. FastFail now attributes a recovery to a new connection to the same server.
+- **DNS.** Selection warns about suspicious router replies and flags differences on port 53 separately. On a second router behind a GPON gateway, let LAN clients use the second router as their DNS server. Configure encrypted forwarding there and keep local proxy rules in the resolver path. A different CDN address alone cannot establish DNS tampering.
+
 ## Changes in r235
 
 - **GL.iNet DNS checks.** Run **Diagnostics → DNS check** before selecting a strategy. The plugin compares firmware presets and recommends a protocol, profile and address. Apply the choice in GL.iNet's own panel and repeat the check. The plugin leaves the router settings unchanged.
@@ -66,7 +72,7 @@ Detailed technical reference: [docs/TECHNICAL.md](docs/TECHNICAL.md).
 - **Telegram** on OpenWrt 24.10 or later works without device configuration. Calls are unsupported.
   In r228, a slow app connection can try a second configured Worker after 750 ms. Only the first successful tunnel receives application data. The Telegram page groups connection times, retries and received bytes by LAN IP. These addresses stay out of anonymous reports.
   In r229, expand **App connections by device** and then **Connection errors** for a LAN IP to see error counts and the last occurrence for each reason. The details stay collapsed by default and are excluded from anonymous reports.
-  Open **Telegram error log** and select a device to see individual failures. Use Refresh after reproducing the issue. The last 64 app errors stay in RAM until reboot. The log contains LAN addresses and server names. Keep it private.
+  Open **Telegram error log** and select a device to see individual failures. Use Refresh after reproducing the issue. The router keeps up to 256 records in RAM until reboot. Hourly and daily totals use minute counters. A device filter counts only retained details. The log contains LAN addresses and server names. Keep it private.
   For t.me and Telegram Web, use a [Go server or Cloudflare Worker](relay/README.md).
   The Telegram page explains how to set up a Worker or host the Go relay on Oracle Cloud or Google Cloud. Google Cloud includes 1 GB of monthly outbound transfer, while a public IPv4 address costs about $3.65/month. The router checkpoints monthly usage every six hours.
 
