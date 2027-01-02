@@ -19,19 +19,29 @@ fi
 part=$(mktemp "./$archive.part.XXXXXX")
 trap 'rm -f "$part"' EXIT
 trap 'exit 1' HUP INT TERM
+fallback=$url
+case "$url" in
+	https://downloads.openwrt.org/releases/*)
+		fallback=https://mirror.math.princeton.edu/pub/openwrt/${url#https://downloads.openwrt.org/} ;;
+esac
 for attempt in 1 2 3; do
-	set --
-	if [ "$attempt" -gt 1 ]; then
-		sleep "$attempt"
-		set -- --http1.1
-	fi
-	echo ">>> downloading $archive (attempt $attempt/3 $*)"
-	if curl -fsSL --connect-timeout 20 --max-time 600 --speed-limit 1024 --speed-time 45 "$@" -o "$part" "$url"; then
+	case "$attempt" in
+		1) source_url=$url; set -- --max-time 180 ;;
+		2) source_url=$fallback; set -- --http1.1 --max-time 900 ;;
+		3) source_url=$url; set -- --http1.1 --max-time 1200 ;;
+	esac
+	if [ "$attempt" -gt 1 ]; then sleep "$attempt"; fi
+	echo ">>> downloading $archive (attempt $attempt/3, offset $(wc -c < "$part"))"
+	if curl -fsSL --connect-timeout 20 --speed-limit 32768 --speed-time 45 "$@" -C - -o "$part" "$source_url"; then
 		if valid "$part"; then
 			mv -f "$part" "$archive"
 			exit 0
 		fi
 		echo "SDK checksum mismatch" >&2
+		: > "$part"
+	else
+		# A server that rejected the requested range needs a fresh transfer.
+		case $? in 33|36) : > "$part" ;; esac
 	fi
 done
 echo "Failed to fetch a verified SDK archive" >&2

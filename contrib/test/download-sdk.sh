@@ -10,9 +10,12 @@ cat > curl <<'MOCK'
 set -eu
 echo "$*" >> calls
 while [ "$1" != -o ]; do shift; done
-printf partial > "$2"
+
 case "$MODE:$(wc -l < calls)" in
-	recover:1) exit 92 ;;
+	recover:1) printf partial > "$2"; exit 92 ;;
+	resume:1) printf veri > "$2"; exit 28 ;;
+	resume:2) printf fied >> "$2" ;;
+	resume:*) exit 1 ;;
 	recover:2|corrupt:*) exit 0 ;;
 	*) printf verified > "$2" ;;
 esac
@@ -27,6 +30,10 @@ MODE=recover sh "$fetch" test sdk "$digest"
 [ "$(grep -c -- --http1.1 calls)" = 2 ]
 sh "$fetch" test sdk "$digest"
 [ "$(wc -l < calls)" = 3 ]
+rm sdk calls
+MODE=resume sh "$fetch" https://downloads.openwrt.org/releases/test sdk "$digest"
+[ "$(cat sdk)" = verified ]
+grep -q -- '-C - .*https://mirror.math.princeton.edu/pub/openwrt/releases/test' calls
 rm sdk calls
 if MODE=corrupt sh "$fetch" test sdk "$digest"; then exit 1; fi
 [ "$(wc -l < calls)" = 3 ]
