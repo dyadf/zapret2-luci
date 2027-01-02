@@ -32,7 +32,8 @@ FF_CD="$ZAPRET_BASE/init.d/openwrt/custom.d/50-luci-fastfail"
 FF_MODES=/etc/zapret2-luci/fastfail.modes
 FF_WIN=/etc/zapret2-luci/fastfail.win
 FF_WINON=/etc/zapret2-luci/fastfail.winon
-FF_WS=/etc/zapret2-luci/fastfail.ws
+FF_WS=/etc/zapret2-luci/fastfail.ws109
+FF_METHOD=/etc/zapret2-luci/fastfail.method
 FF_SYNON=/etc/zapret2-luci/fastfail.synon
 FF_SELF=/etc/zapret2-luci/fastfail.self
 FF_BYHAND=/etc/zapret2-luci/fastfail.byhand
@@ -723,7 +724,11 @@ sc_cron_wanted()
 }
 apply_cron_task_skipcache()  { rm -f $SC_AUTO /tmp/zapret2.d/sc.samples; cron_task "$SC_MARKER" "$( sc_cron_wanted && echo 1 || echo 0 )" "* * * * *" "* * * * *" "$WATCH_SCRIPT" tick; }
 
-pk_on() { [ "$( uci -q get $ZAPRET_CFG_SEC.PODKOP_KILL )" = 1 ]; }
+pk_on()
+{
+	[ -f "${PK_PODKOP:-/etc/config/podkop}" ] || return 1
+	[ "$(uci -q get $ZAPRET_CFG_SEC.PODKOP_KILL || echo 1)" = 1 ]
+}
 
 pk_active() { pk_on && [ -s "$PK_HOSTS" ] && [ -f "$PK_LUA" ]; }
 
@@ -934,6 +939,7 @@ opt_new_check()
 {
 	opt_fold | awk "$OPT_AWK"'
 	END {
+		if (OPT_TEXT ~ /(^| )--interpreter(=| |$)/) { print "--interpreter is not a service option"; exit 1 }
 		opt_parse(OPT_TEXT)
 		p = 0
 		for (k = 1; k <= NP; k++) {
@@ -996,7 +1002,7 @@ decl_fix()
 	local t n
 	t=$( cat )
 	if [ -z "$1" ]; then
-		for n in $( printf '%s\n' "$t" | grep -oE '((blob|pattern|seqovl_pattern|fallback)=|=[#%])ext_[A-Za-z0-9_]+' | sed 's/^[a-z_]*=//; s/^[#%]//' | sort -u ); do
+		for n in $( printf '%s\n' "$t" | grep -oE '((blob|pattern|seqovl_pattern|fallback)=|=(-#|[#%]))ext_[A-Za-z0-9_]+' | sed 's/^[a-z_]*=//; s/^-\{0,1\}[#%]//' | sort -u ); do
 			[ -f "$CATALOG_BLOBS/$n.bin" ] && continue
 			[ -f "$CATALOG_SNAPSHOT_BLOBS/$n.bin" ] || continue
 			mkdir -p "$CATALOG_BLOBS" && cp -f "$CATALOG_SNAPSHOT_BLOBS/$n.bin" "$CATALOG_BLOBS/"
@@ -1028,6 +1034,7 @@ decl_fix()
 						if (a[1] == "tls_client_hello_clone" && key == "blob") { made[v] = 1; continue }
 						if (a[1] ~ /^z2l_/ && key == "to") { made[v] = 1; continue }
 						if (key ~ /^(blob|pattern|seqovl_pattern|fallback)$/) x = v
+						else if (v ~ /^-#/) x = substr(v, 3)
 						else if (v ~ /^[#%]/) x = substr(v, 2)
 						else continue
 						if (x !~ /^[A-Za-z_][A-Za-z0-9_]*$/ || (x in used)) continue
@@ -1113,6 +1120,7 @@ strat_fix()
 						if (c) {
 							key = substr(a[j], 1, c - 1); v = substr(a[j], c + 1)
 							if (key ~ /^(blob|pattern|seqovl_pattern|fallback)$/ && (v in ren)) { use[v] = 1; v = ren[v] }
+							else if (v ~ /^-#/ && (substr(v, 3) in ren)) { use[substr(v, 3)] = 1; v = "-#" ren[substr(v, 3)] }
 							else if (v ~ /^[#%]/ && (substr(v, 2) in ren)) { use[substr(v, 2)] = 1; v = substr(v, 1, 1) ren[substr(v, 2)] }
 							a[j] = key "=" v
 						}
@@ -1238,22 +1246,35 @@ pkt_from_opt()
 marks_free()
 {
 	local used=0 v c d= p= fm
-	for v in $( { ${MARKS_NFT:-nft list ruleset} 2>/dev/null | awk '/^table / { skip = ($3 ~ /^(zapret|blockcheck)/) } !skip && /mark set/' | grep -oE '(set|xor|or) 0x[0-9a-fA-F]{1,8}'
+	for v in $( { ${MARKS_NFT:-nft list ruleset} 2>/dev/null | awk '/^table / { skip = ($3 ~ /^(zapret|blockcheck)/) } !skip && /mark set/' | grep -oE '(set|xor|or|[|^])[[:space:]]+0x[0-9a-fA-F]{1,8}'
 			${MARKS_IPRULE:-ip rule show} 2>/dev/null | grep -oE 'fwmark 0x[0-9a-fA-F]{1,8}'; } | grep -oE '0x[0-9a-fA-F]+' | sort -u ); do
 		[ $(( v )) = $(( 0xffffffff )) ] && continue
 		used=$(( used | v ))
 	done
 	fm=$( uci -q get $ZAPRET_CFG_SEC.FILTER_MARK | tr -d ' \t' ); fm=${fm%%/*}
 	case "$fm" in 0x*) used=$(( used | fm )) ;; esac
+	# Keep a manually pinned bit out of the automatic partner's pool.
+	local fixed_d= fixed_p= name
+	for name in DESYNC_MARK DESYNC_MARK_POSTNAT; do
+		param_manual "$name" || continue
+		v=$(uci -q get "$ZAPRET_CFG_SEC.$name")
+		echo "$v" | grep -Eq '^0x[0-9a-fA-F]{1,8}$' || continue
+		if [ "$name" = DESYNC_MARK ]; then fixed_d=$v; else fixed_p=$v; fi
+		used=$((used | v))
+	done
 	for c in 0x40000000 0x80000000 0x10000000 0x20000000; do
 		[ $(( used & c )) = 0 ] && { d=$c; break; }
 	done
-	[ -n "$d" ] || d=0x40000000
+	[ -z "$fixed_d" ] || d=$fixed_d
+	[ -n "$d" ] || return 1
 	for c in 0x20000000 0x10000000 0x80000000 0x40000000; do
 		[ "$c" = "$d" ] && continue
 		[ $(( used & c )) = 0 ] && { p=$c; break; }
 	done
-	[ -n "$p" ] || { p=0x20000000; [ "$d" = "$p" ] && p=0x10000000; }
+	[ -z "$fixed_p" ] || p=$fixed_p
+	[ -n "$p" ] && [ $(( d & p )) = 0 ] || return 1
+	[ -n "$fixed_d" ] || [ $(( d & used )) = 0 ] || return 1
+	[ -n "$fixed_p" ] || [ $(( p & used )) = 0 ] || return 1
 	echo "$d $p"
 }
 
@@ -1266,8 +1287,12 @@ nfq_auto_values()
 	echo "NFQWS2_TCP_PKT_IN=${2:-3}"
 	echo "NFQWS2_UDP_PKT_OUT=${3:-5}"
 	echo "NFQWS2_UDP_PKT_IN=${4:-3}"
-	echo "DESYNC_MARK=${5:-0x40000000}"
-	echo "DESYNC_MARK_POSTNAT=${6:-0x20000000}"
+	if [ -n "$5" ] && [ -n "$6" ]; then
+		echo "DESYNC_MARK=$5"
+		echo "DESYNC_MARK_POSTNAT=$6"
+	else
+		zap_log "No free pair of packet marks. Keeping existing values." >&2
+	fi
 }
 
 sync_auto_params()

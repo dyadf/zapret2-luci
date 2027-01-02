@@ -113,9 +113,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return ""
 
     def _wk(self):
+        hh = (self.headers.get("Host") or "").split(":")[0]
+        if hh.startswith("dotonly") and not hh.endswith("."):
+            return self._send(403, b"no")
         if (self.headers.get("Upgrade") or "").lower() != "websocket":
             return self._send(200, b"ok", "text/plain")
         q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+        silent = False
         tag = ("raw:%s:%s:" % (q.get("h", [""])[0], q.get("p", [""])[0])).encode()
         self.wfile.write(b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n" + bytes([0x81, 1]) + b"o")
         self.close_connection = True
@@ -133,7 +137,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             data = bytes(b ^ mask[i % 4] for i, b in enumerate(self.rfile.read(n)))
             if (h[0] & 0x0f) == 8:
                 return
+            if not (h[1] & 0x80) or mask == bytes(4):
+                return
+            if (h[0] & 0x0f) == 9 and not silent:
+                self.wfile.write(bytes([0x8a, len(data)]) + data)
+                continue
             if (h[0] & 0x0f) > 2:
+                continue
+            if first and hh.startswith("dotonly") and data.endswith(b"CLOSE"):
+                self.wfile.write(bytes([0x88, 6, 3, 243]) + b"read")
+                return
+            if first and hh.rstrip(".") == "tgwk.test" and data.endswith(b"STALL"):
+                silent = True
                 continue
             if first:
                 data = tag + data
@@ -192,7 +207,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.unquote(self.path.split("?")[0])
-        if path == "/suitekey0123456789ab":
+        if path == "/relay" and self.headers.get("Authorization") == "Bearer suitekey0123456789ab":
             return self._wk()
         if path == "/apiws":
             return self._ws()

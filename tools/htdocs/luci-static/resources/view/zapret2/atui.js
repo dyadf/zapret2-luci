@@ -4,17 +4,18 @@
 'require uci';
 'require ui';
 'require view.zapret2.tools as tools';
+'require view.zapret2.encrypted_dns as encryptedDNS';
 
 const btn_style_action   = tools.BTN.action;
 const btn_style_positive = tools.BTN.positive;
 const btn_style_warning  = tools.BTN.negative;
 
 const PROFILES = [
-    { id: 'tls',    title: _('General TLS profile'), def: 'rutracker.org,rutor.info,nnmclub.to,x.com,discord.com,www.linkedin.com,www.instagram.com,www.facebook.com,soundcloud.com,www.patreon.com,signal.org,medium.com',
+    { id: 'tls',    title: _('General TLS profile'), def: 'rutracker.org,rutor.info,x.com,discord.com,linkedin.com,instagram.com,pornhub.com,flibusta.is',
       descr: _('Every TLS site without its own profile. Use domains that are blocked without zapret2 (blockcheck2 scans the first one).') },
-    { id: 'google', title: _('Google profile'),      def: 'www.youtube.com,i.ytimg.com,yt3.ggpht.com,youtubei.googleapis.com,youtube.googleapis.com', old: 'www.youtube.com,i.ytimg.com,yt3.ggpht.com', gv: true,
+    { id: 'google', title: _('Google profile'),      def: 'youtube.com,i.ytimg.com,yt3.ggpht.com', old: 'www.youtube.com,i.ytimg.com,yt3.ggpht.com', gv: true,
       descr: _('Hosts of zapret-hosts-google.txt (YouTube). The domains must be in that list, otherwise the profile is not used.') },
-    { id: 'quic',   title: _('QUIC profile'),        def: 'www.youtube.com,discord.com,cloudflare.com',
+    { id: 'quic',   title: _('QUIC profile'),        def: 'youtube.com,discord.com,cloudflare.com',
       descr: _('HTTP/3.') },
     { id: 'voice',  title: _('Discord voice'),       def: '', nodoms: true,
       descr: _('Voice calls in Discord: the first packet of a call (IP Discovery) goes to the voice servers Discord names as the nearest; an answer means the call can connect. A strategy found here goes into a voice profile (UDP 19294-19344, 50000-50100), made in front of the others when NFQWS2_OPT has none.') },
@@ -28,6 +29,7 @@ const CDN_FILES = [
     'cdn.akamai.steamstatic.com/steam/apps/570/ss_ad8eee787704745ccdecdfde3a5cd2733704898d.1920x1080.jpg',
     'upload.wikimedia.org/wikipedia/commons/thumb/3/3f/Fronalpstock_big.jpg/1280px-Fronalpstock_big.jpg',
     'yastatic.net/jquery/3.3.1/jquery.min.js',
+    'ei.phncdn.com/www-static/images/vmobile/eighteen-plus-ru.png',
 ];
 
 const CAT_LOG = '/tmp/zapret2.d/catalog.log';
@@ -60,7 +62,7 @@ let dnsBlock = function(bad, none, checked, dl, dnsx, plain, enc, open, key) {
         '• ' + _('all encrypted DNS is blocked: let zapret2 open the DoH server (its name in a profile), or use DNSCrypt.') + '\n\n' +
         _('Devices with their own secure DNS (a browser setting, Android Private DNS) do not use the router DNS, but the checks on the router do.');
     let where = (enc && enc.gl) ? _('GL.iNet panel: Network → DNS → Encrypted DNS (DNS over HTTPS or TLS).') :
-        _('OpenWrt: the package luci-app-https-dns-proxy (DoH) points dnsmasq at itself; stubby for DoT.');
+        _('OpenWrt: the package https-dns-proxy (DoH) points dnsmasq at itself; stubby for DoT.');
     let found = [ ];
     if (checked) {
         found.push(doh.length ? _('DoH answers from this router: %s.').format(doh.join(', ')) : _('No DoH server answered from this router.'));
@@ -82,12 +84,15 @@ let dnsBlock = function(bad, none, checked, dl, dnsx, plain, enc, open, key) {
         let title = (!none ? _('The router DNS gives wrong addresses') :
                 nf.length ? _('No strategy opened any blocked domain: the router DNS gives wrong addresses') :
                 _('No strategy opened any blocked domain, not even at the right addresses')) + ' (' + bad.map(x => x.d).join(', ') + ')';
+        let dnsSetup = !(enc && enc.gl) ? E('button', { 'class': tools.BTN.neutral,
+            'click': () => encryptedDNS.open() }, _('Choose and configure a working encrypted DNS server')) : null;
         return E('div', { 'class': 'cbi-section-descr', 'style': 'border-left: 3px solid #c00; padding-left: .6em;' }, tools.fold(title, [
             info(det, howto) ].concat(body, [
             E('br'), E('b', {}, nf.length ? _('First make the router resolve through an encrypted server, then run the selection again.') :
                 _('Make the router resolve through an encrypted server: until then these domains do not open on the devices, whatever the strategy.')), ' ', where,
             svc ? E('br') : '', svc,
-            found.length ? E('br') : '', found.join(' ') ]), false, dnsFold, key));
+            found.length ? E('br') : '', found.join(' '),
+            dnsSetup ? E('br') : '', dnsSetup ]), false, dnsFold, key));
     }
     let unk = dl.filter(x => x.v == 'unknown');
     let why = !checked ? _('DNS was not checked in this run: if the provider replaces DNS answers, every strategy fails like this - check DNS first (Diagnostics, DNS check).') :
@@ -106,8 +111,8 @@ let field = function(title, elems, descr) {
     ]);
 };
 
-let confirmSelect = function() {
-    return select([ 1, 3, 5, 10, 15, 20, 30 ].map(n => [ '' + n, '' + n ]), '5');
+let confirmSelect = function(profile) {
+    return select([ 1, 3, 5, 10, 15, 20, 30 ].map(n => [ '' + n, '' + n ]), profile == 'voice' || profile == 'vtls' ? '3' : '5');
 };
 
 let confirmNote = function() {
@@ -124,7 +129,8 @@ let h3Widget = function(onShow) {
         return o;
     };
     let render = async () => {
-        let r = await L.resolveDefault(fs.exec(H3_SCRIPT, [ 'status' ]), null);
+        let r = await L.resolveDefault(fs.exec(H3_SCRIPT, [ 'ensure' ]), null);
+        r = await L.resolveDefault(fs.exec(H3_SCRIPT, [ 'status' ]), null);
         let st = parse(r && r.stdout);
         let nodes = [ ];
         if (!r || st.HTTP3 == '1') {
@@ -133,7 +139,7 @@ let h3Widget = function(onShow) {
             return;
         }
         if (st.BUSY == '1') {
-            nodes.push(E('em', {}, _('Downloading curl with HTTP/3...') + (st.LAST ? ' ' + st.LAST : '')));
+            nodes.push(E('em', {}, _('Installing curl with HTTP/3 automatically...') + (st.LAST ? ' ' + st.LAST : '')));
             window.setTimeout(render, 2000);
         } else {
             nodes.push(E('div', { 'style': 'color:#c60' }, _('The curl of the router has no HTTP/3 (OpenWrt builds it without): QUIC strategies cannot be measured.')));
@@ -141,17 +147,9 @@ let h3Widget = function(onShow) {
                 nodes.push(E('div', {}, _('There is no ready-made curl with HTTP/3 for this CPU.')));
             } else {
                 if (st.RC && st.RC != '0' && st.LAST) {
-                    nodes.push(E('div', { 'style': 'color:#c00' }, _('The last download failed: %s').format(st.LAST)));
+                    nodes.push(E('div', { 'style': 'color:#c00' }, _('Automatic HTTP/3 curl installation failed: %s. Reinstall the package after fixing the cause.').format(st.LAST)));
                 }
-                let btn = E('button', { 'class': tools.BTN.action, 'title':
-                    _('stunnel/static-curl for %s from GitHub (about 4 MB, unpacked about 10 MB), checked against the SHA-256 GitHub publishes; used only by these checks. The curl of the router stays as it is. Nothing is downloaded until this button is pressed.').format(st.ARCH) },
-                    _('Download curl with HTTP/3'));
-                btn.onclick = ui.createHandlerFn(box, async () => {
-                    let res = await fs.exec(H3_SCRIPT, [ 'install' ]);
-                    if (res.code != 0) ui.addNotification(null, E('p', {}, ((res.stdout || '') + (res.stderr || '')).trim()));
-                    render();
-                });
-                nodes.push(tools.btnRow(btn));
+                nodes.push(E('div', {}, _('The package starts this setup automatically. The router curl stays unchanged.')));
             }
         }
         box.replaceChildren(...nodes);
@@ -371,6 +369,19 @@ return baseclass.extend({
                     let f = l.split('|');
                     hardn[f[1] + '|' + f.slice(4).join('|')] = { ok: +f[2], n: +f[3] };
                 });
+                const checks = new Map();
+                for (const l of lines.filter(l => l.startsWith('#vcheck|google|'))) {
+                    const [, , status, complete, partial, timeout, other, ...st] = l.split('|');
+                    const label = { complete:_('Two completed samples'), partial:_('Partial transfer'), timeout:_('Timeout'),
+                        changed:_('Video server changed'), unstable:_('Unstable rate'), error:_('Transfer error'), insufficient:_('Insufficient samples') };
+                    checks.set(st.join('|'), (label[status] || status) + ' · ' +
+                        _('Complete %s · partial %s · timeouts %s · other %s').format(complete, partial, timeout, other));
+                }
+                const video = new Map();
+                for (const l of lines.filter(l => l.startsWith('#video|google|'))) {
+                    const [, , score, speed, complete, first, ...st] = l.split('|');
+                    video.set(st.join('|'), { score:+score, speed, complete, first });
+                }
                 let hm = { }, hmr = { }, ispc = { };
                 lines.filter(l => l.startsWith('#hardmix|')).forEach(l => {
                     let f = l.split('|');
@@ -514,6 +525,7 @@ return baseclass.extend({
                     ]);
                     let mkRow = (f, idx) => {
                         let strat = f.slice(5).join('|');
+                        const vs = p.id == 'google' && video.get(strat);
                         let t = t1620[p.id + '|' + strat], b = brw[p.id + '|' + strat];
                         let pl = player[p.id + '|' + strat], hn = hardn[p.id + '|' + strat];
                         let rechecked = confirmed.has(p.id + '|' + strat);
@@ -527,7 +539,7 @@ return baseclass.extend({
                               si ? si.open + ' / ' + si.n : '-'),
                             E('td', { 'class': 'td', 'style': ok == total ? 'color:#2ea256' : '' },
                               ok + ' / ' + total + (rechecked ? ' ✓' : '')),
-                            E('td', { 'class': 'td' }, ok ? f[3] + ' ms' : '-'),
+                            E('td', { 'class': 'td' }, [ok ? f[3] + ' ms' : '-', vs ? E('div', {}, _('Video %s/100 · %s Mbps · %s/2 · TTFB %s ms').format(vs.score, vs.speed, vs.complete, vs.first)) : '', p.id == 'google' && checks.has(strat) ? E('small', {style:'display:block'}, checks.get(strat)) : '']),
                             !has.brw ? '' : E('td', { 'class': 'td', 'style': b ? (b.pass == b.tested ? 'color:#2ea256' : 'color:#c00') : '' },
                               b ? b.pass + ' / ' + b.tested : '-'),
                             !has.pl ? '' : E('td', { 'class': 'td', 'style': pl ? ((pl.bp == pl.bn && pl.hp == pl.hn) ? 'color:#2ea256' : 'color:#c00') : '' },
@@ -968,7 +980,7 @@ return baseclass.extend({
                 let ok = p.nomodule || (st == 'ok');
                 this['cb_' + p.id] = E('input', { 'type': 'checkbox', 'checked': ok ? 'checked' : null, 'disabled': ok ? null : 'disabled' });
                 this['in_' + p.id] = E('input', { 'type': 'hidden', 'value': '' });
-                this['conf_' + p.id] = confirmSelect();
+                this['conf_' + p.id] = confirmSelect(p.id);
                 let body = [ E('div', {}, _('The servers come from Discord (latency.discord.media), no list to enter.')) ];
                 if (ok) {
                     body.push(E('div', { 'style': 'margin-top: .3em;' }, [ _('Final checks'), ' ', this['conf_' + p.id], ' ', info(confirmNote()) ]));
@@ -1004,7 +1016,7 @@ return baseclass.extend({
                     this['in_' + p.id] = E('textarea', { 'class': 'cbi-input-textarea', 'rows': p.own ? 2 : 4,
                                                          'style': 'width: 100%; font-family: monospace;',
                                                          'placeholder': p.own ? 'example.com' : '' }, p.def.replace(/,/g, '\n'));
-                    this['conf_' + p.id] = confirmSelect();
+                    this['conf_' + p.id] = confirmSelect(p.id);
                     let gvRow = '';
                     if (p.gv) {
                         this.cb_gv = E('input', { 'type': 'checkbox', 'checked': 'checked' });

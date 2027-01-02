@@ -1,6 +1,6 @@
 FFW = FFW or { conn = {}, last = {}, watched = 0, answered = 0, reset = 0, recovered = 0, synacks = 0, followed = 0, dev = {}, dlast = {},
 	win = {}, abn = 0, ab = { at = 0, rt = 0, ap = 0, rp = 0 }, wverdict = nil,
-	ws = {}, wsn = 0, wsv = nil, wsab = { at = 0, rt = 0, ap = 0, rp = 0, bs = 0, ns = 0, bp = 0, np = 0 } }
+	ws = {}, wsn = 0, wsv = nil, wsab = { at = 0, rt = 0, ap = 0, rp = 0 } }
 
 local function ff_key(dis)
 	return ntop(dis_ipdst(dis)) .. ":" .. dis.tcp.th_dport .. ">" .. ntop(dis_ipsrc(dis)) .. ":" .. dis.tcp.th_sport
@@ -46,29 +46,51 @@ local function ff_ab(st, answered)
 	pcall(writefile, FFW.abstat or "/tmp/zapret2-fastfail.ab", FFW.abn .. " " .. ab.at .. " " .. ab.rt .. " " .. ab.ap .. " " .. ab.rp .. " " .. (FFW.wverdict or "test") .. "\n")
 end
 
+-- Bounded observations per arm. A quiet connection may have buffered enough.
+local function ff_arm()
+	return { early = {}, late = {}, short = 0, quiet = 0, gaps = 0 }
+end
+local fixed, plain = ff_arm(), ff_arm()
+local function median(values)
+	if #values == 0 then return 0 end
+	local v = {}
+	for i,x in ipairs(values) do v[i] = x end
+	table.sort(v)
+	return math.floor((v[math.ceil(#v/2)] + v[math.floor(#v/2)+1]) / 2)
+end
+
 local function ff_wsfile()
 	local a = FFW.wsab
-	pcall(writefile, FFW.wsstat or "/tmp/zapret2-fastfail.wsab", (FFW.wsv or "test") .. " " .. a.at .. " " .. (a.at + a.rt) .. " " .. a.ap .. " " .. (a.ap + a.rp) .. " " ..
-		(a.ns > 0 and math.floor(a.bs / a.ns / 1024) or 0) .. " " .. a.ns .. " " .. (a.np > 0 and math.floor(a.bp / a.np / 1024) or 0) .. " " .. a.np .. "\n")
+	local line = table.concat({ FFW.wsv or "test", a.at, a.at+a.rt, a.ap, a.ap+a.rp,
+		math.floor(median(fixed.early)/1024), #fixed.early, math.floor(median(plain.early)/1024), #plain.early }, " ")
+	for _,v in ipairs({fixed, plain}) do
+		line = line .. " " .. table.concat({math.floor(median(v.late)/1024), #v.late, v.short, v.quiet, v.gaps}, " ")
+	end
+	pcall(writefile, FFW.wsstat or "/tmp/zapret2-fastfail.wsab", line .. "\n")
+	if FFW.wsv then pcall(writefile, FFW.wsfile or "/tmp/zapret2-fastfail.ws", line .. "\n") end
 end
 
 local function ff_wsverdict()
 	local a, need = FFW.wsab, FFW.wsneed or 10
-	if FFW.wsv or a.ns < need or a.np < need then return end
+	if FFW.wsv or #fixed.early < need or #plain.early < need then return end
 	local ans_s = a.at / math.max(1, a.at + a.rt)
 	local ans_p = a.ap / math.max(1, a.ap + a.rp)
-	local kb_s, kb_p = a.bs / a.ns, a.bp / a.np
-	FFW.wsv = (kb_s >= kb_p * 1.25 and ans_s >= ans_p - 0.15) and "on" or "off"
-	pcall(writefile, FFW.wsfile or "/tmp/zapret2-fastfail.ws", FFW.wsv .. " " .. a.at .. " " .. (a.at + a.rt) .. " " .. a.ap .. " " .. (a.ap + a.rp) .. " " ..
-		math.floor(kb_s / 1024) .. " " .. a.ns .. " " .. math.floor(kb_p / 1024) .. " " .. a.np .. "\n")
+	local fs, ps = median(fixed.early), median(plain.early)
+	local better = fs > 0 and fs >= ps * 1.25
+	if #fixed.late >= 5 and #plain.late >= 5 then
+		local fl, pl = median(fixed.late), median(plain.late)
+		better = (better and fl >= pl * 0.9) or (fs >= ps * 0.9 and fl > pl * 1.25)
+		if fixed.gaps / #fixed.late > plain.gaps / #plain.late + 0.15 then better = false end
+	end
+	FFW.wsv = (better and ans_s >= ans_p - 0.15) and "on" or "off"
 end
 
 local function ff_wsab(key, answered)
 	local w = FFW.ws[key]
-	if not w or not w.test or w.counted then return end
+	if not w or not w.test or w.counted or FFW.wsv then return end
 	w.counted = true
 	local a = FFW.wsab
-	if w.sh then
+	if w.fixer then
 		if answered then a.at = a.at + 1 else a.rt = a.rt + 1 end
 	else
 		if answered then a.ap = a.ap + 1 else a.rp = a.rp + 1 end
@@ -78,11 +100,27 @@ end
 
 function ff_wsbytes(name, data)
 	local w = FFW.ws[data.key]
-	if not w or not w.test or not w.ack or not w.sbase then return end
+	if not w or not w.test or FFW.wsv or not w.ack or not w.sbase or w.id ~= data.id then return end
 	local b = (w.ack - w.sbase) % 4294967296
-	if b < 131072 or b > 1073741824 then return end
-	local a = FFW.wsab
-	if w.sh then a.bs = a.bs + b; a.ns = a.ns + 1 else a.bp = a.bp + b; a.np = a.np + 1 end
+	local arm = w.fixer and fixed or plain
+	if b > 1073741824 or #arm.early >= 64 then return end
+	if not data.late and not w.closed then
+		w.early = b
+		timer_set("ffl_" .. data.key, "ff_wsbytes", 22000, true, { key=data.key, id=w.id, late=true })
+		return
+	end
+	w.test = false
+	if w.closed and b < 131072 then
+		arm.short = arm.short + 1
+	else
+		table.insert(arm.early, w.early or b)
+		if data.late and w.early and not w.closed then
+			if b > w.early then
+				table.insert(arm.late, b - w.early)
+				if w.gap then arm.gaps = arm.gaps + 1 end
+			else arm.quiet = arm.quiet + 1 end
+		end
+	end
 	ff_wsverdict()
 	ff_wsfile()
 end
@@ -171,6 +209,46 @@ local function ff_innets(ip, list)
 	return false
 end
 
+-- Observe ACK progress on packets already queued for window correction.
+-- A fast initial burst, short clip or idle player must not count as a plateau.
+local recent = {}
+local function ff_rate(r, ack, now)
+	local delta = (ack - r.ack) % 4294967296
+	if delta == 0 or delta >= 2147483648 then return end
+	local gap = now - r.last
+	r.last, r.ack = now, ack
+	if gap < 0 or gap >= 3 then
+		r.start, r.bytes, r.samples = now, 0, 0
+		return
+	end
+	r.bytes = r.bytes + delta
+	local elapsed = now - r.start
+	if elapsed < 8 then return end
+	local rate = math.floor(r.bytes / elapsed)
+	r.start, r.bytes = now, 0
+	if rate < 225000 or rate > 500000 then
+		r.samples = 0
+		return
+	end
+	if r.samples == 0 or math.abs(rate - r.mean) > r.mean * 0.15 then
+		r.samples, r.mean = 1, rate
+		return
+	end
+	r.samples = r.samples + 1
+	r.mean = math.floor((r.mean * 3 + rate) / 4)
+	if r.samples < 4 or now < (r.nextReport or 0) then return end
+	r.nextReport = now + 300
+	local row = string.format("%d %s %s %d", now, r.client, r.server, r.mean)
+	local rows, keep = {row}, {{client=r.client, at=now, row=row}}
+	for _, entry in ipairs(recent) do
+		if entry.client ~= r.client and now - entry.at < 90 and #rows < 16 then
+			rows[#rows + 1], keep[#keep + 1] = entry.row, entry
+		end
+	end
+	recent = keep
+	pcall(writefile, "/tmp/zapret2-fastfail.rate", table.concat(rows, "\n") .. "\n")
+end
+
 local function ff_win(desync)
 	local dis = desync.dis
 	local win = tonumber(desync.arg.win)
@@ -179,19 +257,14 @@ local function ff_win(desync)
 	local flags = dis.tcp.th_flags
 	local syn = bitand(flags, TH_SYN) ~= 0 and bitand(flags, TH_ACK) == 0
 	local w = FFW.ws[key]
-	if w and not syn then
-		w.last = os.time()
+	if w and w.test and not FFW.wsv and not syn then
+		local now = os.time()
+		if bitand(flags, bitor(TH_FIN, TH_RST)) ~= 0 then w.closed = true end
+		if w.early and now - w.last >= 3 and w.ack ~= dis.tcp.th_ack then w.gap = true end
+		w.last = now
 		if bitand(flags, TH_ACK) ~= 0 then w.ack = dis.tcp.th_ack end
-		if w.sh then
-			if w.ans then
-				local v = math.floor(dis.tcp.th_win * 2 ^ (w.sh - 1))
-				dis.tcp.th_win = v > 65535 and 65535 or v
-			else
-				dis.tcp.th_win = 1
-			end
-			return VERDICT_MODIFY
-		end
 	end
+	if desync.track and desync.track.lua_state.ff_method then return end
 	if desync.arg.winnets and not ff_innets(ntop(dis_ipdst(dis)), desync.arg.winnets) then return end
 	if desync.arg.wfile then FFW.wfile = desync.arg.wfile end
 	if desync.arg.abstat then FFW.abstat = desync.arg.abstat end
@@ -204,27 +277,25 @@ local function ff_win(desync)
 		timer_set("ffg_" .. key, "ff_gc", 30000, true, { key = key })
 		local ws = desync.arg.ws
 		local i = find_tcp_option(dis.tcp.options, TCP_KIND_SCALE)
-		if arm and ws and i then
+		if arm and ws and i and desync.track and wssize_fixer and wssize then
 			if desync.arg.wsf then FFW.wsfile = desync.arg.wsf end
 			if desync.arg.wsab then FFW.wsstat = desync.arg.wsab end
 			FFW.wsneed = tonumber(desync.arg.wsn) or 10
-			if ws == "on" then FFW.wsv = FFW.wsv or "on" end
+			if ws == "on" or ws == "plain" then FFW.wsv = ws == "on" and "on" or "off" end
 			local orig = u8(dis.tcp.options[i].data)
 			local test = FFW.wsv == nil
 			local s1
 			if FFW.wsv then s1 = FFW.wsv == "on" else FFW.wsn = FFW.wsn + 1; s1 = (FFW.wsn % 2 == 1) end
-			if orig < 2 then s1 = false; test = false end
-			w = { sh = s1 and orig or nil, test = test, last = os.time() }
-			FFW.ws[key] = w
-			if not FFW.wssweep then FFW.wssweep = true; timer_set("ffws", "ff_wssweep", 60000, true, {}) end
-			if s1 then
-				dis.tcp.options[i].data = bu8(1)
-				dis.tcp.th_win = win
-				return VERDICT_MODIFY
+			FFW.ws[key] = nil
+			if test and orig > 6 then
+				FFW.ws[key] = { fixer = s1, test = true, last = os.time(), id = FFW.wsn }
+				if not FFW.wssweep then FFW.wssweep = true; timer_set("ffws", "ff_wssweep", 60000, true, {}) end
 			end
+			desync.track.lua_state.ff_method = s1 and "wssize_fixer" or "wssize"
+			return
 		end
 	end
-	if not FFW.win[key] then return end
+	if desync.arg.scaleonly or not FFW.win[key] then return end
 	local st = FFW.conn[key]
 	if st and st.answered then return end
 	if bitand(flags, TH_SYN) ~= 0 then
@@ -261,17 +332,61 @@ local function ff_syn(desync)
 	timer_set("ffh_" .. key, "ff_syngc", math.max(30000, ms + 10000), true, { key = key })
 end
 
+-- Separate instance: stock cutoff must never disable the reply watcher.
+function ff_window(ctx, desync)
+	if not desync.outgoing or not desync.track then return end
+	local method = desync.track.lua_state.ff_method
+	if method == "wssize_fixer" then return wssize_fixer(ctx, desync) end
+	if method == "wssize" then return wssize(ctx, desync) end
+end
+
+-- Observe ACKs independently of which (if any) window rewrite ran.
+local function ff_observe(desync)
+	if not desync.track or desync.arg.rate == "off" then return end
+	local state, dis = desync.track.lua_state, desync.dis
+	local flags = dis.tcp.th_flags
+	if bitand(flags, TH_SYN) ~= 0 then
+		if not state.ff_rate and (state.ff_method == "wssize_fixer" or
+			(desync.arg.ratenets and ff_innets(ntop(dis_ipdst(dis)), desync.arg.ratenets))) then
+			state.ff_rate = { client=ntop(dis_ipsrc(dis)), server=ntop(dis_ipdst(dis)), bytes=0, samples=0 }
+		end
+		return
+	end
+	local r = state.ff_rate
+	if not r or bitand(flags, TH_ACK) == 0 then return end
+	local now = os.time()
+	if not r.ack then
+		r.ack, r.last, r.start = dis.tcp.th_ack, now, now
+	else
+		ff_rate(r, dis.tcp.th_ack, now)
+	end
+end
+
 function ff_watch(ctx, desync)
 	local dis = desync.dis
 	if not dis.tcp then return end
+	local flags = dis.tcp.th_flags
+	if bitand(flags, TH_RST) ~= 0 or bitand(flags, TH_FIN) ~= 0 then
+		local key = desync.outgoing and
+			(ntop(dis_ipsrc(dis)) .. ":" .. dis.tcp.th_sport .. ">" .. ntop(dis_ipdst(dis)) .. ":" .. dis.tcp.th_dport) or ff_key(dis)
+		-- A closing FIN can carry the first response or the final download ACK.
+		local fin = bitand(flags, TH_RST) == 0
+		local response = fin and not desync.outgoing and #dis.payload > 0
+		if not response and FFW.conn[key] then FFW.conn[key].done = true end
+		if FFW.syn[key] then FFW.syn[key].answered = true end
+		if FFW.ws[key] then FFW.ws[key].closed = true end
+		if fin and desync.outgoing then ff_win(desync) end
+		if not response then return end
+	end
 	if desync.outgoing then
 		ff_syn(desync)
-		return ff_win(desync)
+		local verdict = ff_win(desync)
+		ff_observe(desync)
+		return verdict
 	end
 	local stat = desync.arg.stat or "/tmp/zapret2-fastfail.stat"
 	if desync.arg.dev then FFW.devfile = desync.arg.dev end
 	if desync.arg.cutmax then FFW.cutmax = tonumber(desync.arg.cutmax) end
-	local flags = dis.tcp.th_flags
 	local key = ff_key(dis)
 	if bitand(flags, TH_SYN) ~= 0 then
 		local sy = FFW.syn[key]
@@ -308,7 +423,10 @@ function ff_watch(ctx, desync)
 		st.answered = true
 		ff_ab(st, true)
 		local w = FFW.ws[key]
-		if w then w.ans = true; ff_wsab(key, true); if w.test then timer_set("ffb_" .. key, "ff_wsbytes", 8000, true, { key = key }) end end
+		if w and w.test and not FFW.wsv then
+			ff_wsab(key, true)
+			timer_set("ffb_" .. key, "ff_wsbytes", 8000, true, { key = key, id = w.id })
+		end
 		FFW.answered = FFW.answered + 1
 		ff_dev(st.dev).answered = ff_dev(st.dev).answered + 1
 		local sl = FFW.slast[st.dev]
@@ -325,7 +443,7 @@ function ff_watch(ctx, desync)
 			FFW.last[st.pair] = nil
 		end
 		ff_stat(stat)
-	elseif not st.acked and bitand(flags, TH_ACK) ~= 0 and dis.tcp.th_ack ~= st.base then
+	elseif desync.arg.cut ~= "off" and not st.acked and bitand(flags, TH_ACK) ~= 0 and dis.tcp.th_ack ~= st.base then
 		st.acked = true
 		FFW.watched = FFW.watched + 1
 		ff_dev(st.dev).watched = ff_dev(st.dev).watched + 1

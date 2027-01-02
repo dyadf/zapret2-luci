@@ -7,6 +7,8 @@ EXE_DIR=$(cd "$(dirname "$0")" 2>/dev/null || exit 1; pwd)
 PS_CFG=${PK_PODKOP:-/etc/config/podkop}
 PS_UCI=${PK_UCI:-uci}
 PS_T=zapret2_luci_pksrv
+# mangle_output (-150) must see the exact outbound mark before we OR in DESYNC_MARK.
+PS_PRIO=-148
 PS_SIG=/tmp/zapret2.d/pksrv.sig
 PS_MARKER="zapret2-luci-pksrv"
 
@@ -65,7 +67,7 @@ do_apply()
 		nft delete table inet $PS_T 2>/dev/null; rm -f $PS_SIG
 		return 0
 	fi
-	sig="$( ps_dm ) $( echo $ips )"
+	sig="$PS_PRIO $( ps_dm ) $( echo $ips )"
 	ps_on && [ "$( cat $PS_SIG 2>/dev/null )" = "$sig" ] && return 0
 	e=$( echo "$ips" | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }' )
 	nft -f - <<-EOF || return 1
@@ -74,7 +76,7 @@ do_apply()
 	table inet $PS_T {
 		set srv4 { type ipv4_addr; elements = { $e } }
 		chain luci_pksrv {
-			type filter hook output priority -150; policy accept;
+			type filter hook output priority $PS_PRIO; policy accept;
 			ip daddr @srv4 counter meta mark set meta mark or $( ps_dm )
 		}
 	}

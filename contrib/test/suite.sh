@@ -123,9 +123,39 @@ echo
 echo "================ [t+$(( $(date +%s) - T0 ))s] 2. installed files ================"
 for f in comfunc.sh def-cfg.sh renew-cfg.sh restore-def-cfg.sh script-exec.sh \
          sync_config.sh update-pkg.sh autoupdate.sh check-opt.sh safe-apply.sh \
-         diag.sh blockcheck.sh customd.sh status-info.sh autotune.sh hostlist-ext.sh curl-h3.sh; do
+         diag.sh blockcheck.sh customd.sh status-info.sh autotune.sh hostlist-ext.sh curl-h3.sh encrypted-dns.sh dns-monitor.sh gl-dns.sh; do
 	check "$LUCI/$f executable" "[ -x $LUCI/$f ]"
 done
+check "encrypted DNS module exposes DoH and DoT package status" "$LUCI/encrypted-dns.sh status | grep -q '^https-dns-proxy|missing$' && $LUCI/encrypted-dns.sh status | grep -q '^stubby|missing$'"
+check "encrypted DNS auto-selection uses packaged resolvers and validates DoH responses without optional binary tools" "[ -s /usr/share/zapret2-luci/dns-resolvers.tsv ] && grep -qF 'doh|Cloudflare|cloudflare-dns.com|1.1.1.1|/dns-query' /usr/share/zapret2-luci/dns-resolvers.tsv && grep -qF 'doh|Google|dns.google|8.8.8.8|/dns-query' /usr/share/zapret2-luci/dns-resolvers.tsv && grep -qF 'dot|Quad9|dns.quad9.net|9.9.9.9|' /usr/share/zapret2-luci/dns-resolvers.tsv && grep -qF 'application/dns-message' $LUCI/dns-monitor.sh && grep -qF -- '--data-binary' $LUCI/dns-monitor.sh && grep -qF '%{http_code}|%{content_type}' $LUCI/dns-monitor.sh && ! grep -qF 'od -An' $LUCI/dns-monitor.sh && grep -qF 'restore_state' $LUCI/encrypted-dns.sh && ! $LUCI/encrypted-dns.sh setup invalid >/dev/null 2>&1"
+mkdir -p /tmp/encrypted-dns-test/bin
+cat > /tmp/encrypted-dns-test/bin/nslookup <<'DNSLOOKUPEOF'
+#!/bin/sh
+echo "$1" >> /tmp/encrypted-dns-test/calls
+[ "$1" != discord.com ] || [ ! -f /tmp/encrypted-dns-test/fail-discord ] || exit 1
+printf 'Server: 127.0.0.1\nName: %s\nAddress: 192.0.2.1\n' "$1"
+DNSLOOKUPEOF
+cat > /tmp/encrypted-dns-test/bin/sleep <<'SLEEPEOF'
+#!/bin/sh
+exit 0
+SLEEPEOF
+chmod 755 /tmp/encrypted-dns-test/bin/nslookup /tmp/encrypted-dns-test/bin/sleep
+awk '/^case / { exit } { print }' $LUCI/encrypted-dns.sh | sed "s@^EXE_DIR=.*@EXE_DIR=$LUCI@" > /tmp/encrypted-dns-test/functions.sh
+cat > /tmp/encrypted-dns-test/restore.sh <<'DNSRESTORE'
+#!/bin/sh
+set -e
+. /tmp/encrypted-dns-test/functions.sh
+BASE=/tmp/encrypted-dns-test/base
+TMP=/tmp/encrypted-dns-test/run
+restore=/tmp/encrypted-dns-test/restore
+mkdir -p "$BASE.original" "$TMP.uci/deltas" "$restore"
+printf "config dnsmasq\\n list server '127.0.0.1#5053'\\n list server '127.0.0.1#5054'\\n option noresolv '1'\\n" > "$BASE.original/dhcp"
+original_dhcp
+test "$(uci -c "$restore" get "$DNSMASQ.server")" = '127.0.0.1#5053 127.0.0.1#5054'
+test "$(uci -c "$restore" get "$DNSMASQ.noresolv")" = 1
+DNSRESTORE
+check "encrypted DNS restores original upstreams from isolated UCI snapshot" "sh /tmp/encrypted-dns-test/restore.sh"
+check "encrypted DNS validates DNS answers for bypass domains and rejects a resolver missing one" "PATH=/tmp/encrypted-dns-test/bin:\$PATH; . /tmp/encrypted-dns-test/functions.sh; verify_dns && grep -qx example.com /tmp/encrypted-dns-test/calls && grep -qx youtube.com /tmp/encrypted-dns-test/calls && grep -qx discord.com /tmp/encrypted-dns-test/calls && grep -qx t.me /tmp/encrypted-dns-test/calls && touch /tmp/encrypted-dns-test/fail-discord && : > /tmp/encrypted-dns-test/calls && ! verify_dns && [ \$(grep -c '^discord.com$' /tmp/encrypted-dns-test/calls) = 3 ]"
 check "uci-defaults script shipped or already consumed" \
       "[ -f /etc/uci-defaults/99-luci-app-zapret2 ] || [ -f /etc/config/zapret2 ]"
 check "LuCI views installed" "[ -f /www/luci-static/resources/view/zapret2/service.js ]"
@@ -274,7 +304,7 @@ $LUCI/autoupdate.sh off > /tmp/au3.log 2>&1
 echo "    on: $(cat /tmp/au1.log) ($AU1 cron lines), status: $(cat /tmp/au2.log), off: $(cat /tmp/au3.log)"
 check "the zapret2 auto update switch of the Service page: on = the option and the cron line (a weekly schedule shows no time of day), off = both gone" "grep -q '^auto|on|$' /tmp/au1.log && [ $AU1 = 1 ] && grep -q '^auto|on|$' /tmp/au2.log && grep -q '^auto|off|$' /tmp/au3.log && ! grep -q zapret2-luci-autoupdate /etc/crontabs/root && [ \"\$(uci -q get zapret2.config.AUTOUPDATE_ENABLE)\" = 0 ]"
 check "daemon log cron removed" "! grep -q 'zapret2+\*.log' /etc/crontabs/root"
-check "no duplicate cron lines (the nightly update of the plugin is the one that stays)" "[ \$(grep -vc zapret2-luci-selfupdate /etc/crontabs/root) -le 1 ] && [ \$(grep -c zapret2-luci-selfupdate /etc/crontabs/root) = 1 ]"
+check "no duplicate cron lines (plugin updates default to off)" "[ \$(grep -vc zapret2-luci-selfupdate /etc/crontabs/root) -le 1 ] && [ \$(grep -c zapret2-luci-selfupdate /etc/crontabs/root) = 0 ]"
 }
 
 sec_10()
@@ -353,8 +383,23 @@ check "second rollback refused"   "[ $rc != 0 ] && grep -q 'no backup' /tmp/rb2.
 mv /etc/init.d/zapret2 /tmp/zapret2.initd.saved 2>/dev/null
 }
 
+use_bundled_core()
+{
+	# The offline update mirror may contain an earlier release.
+	local archive version
+	for archive in /usr/share/zapret2-luci/bundle/*-openwrt-embedded.tar.gz; do
+		[ -f "$archive" ] || return 1
+		version=${archive##*/zapret2-v}; version=${version%-openwrt-embedded.tar.gz}
+		[ "$(cat /opt/zapret2/.zapret2-version)" = "$version" ] && return 0
+		$LUCI/update-pkg.sh -f -u "$archive" > /tmp/test-bundle.log 2>&1 || return 1
+		[ "$(cat /opt/zapret2/.zapret2-version)" = "$version" ]
+		return $?
+	done
+}
+
 sec_14()
 {
+check "use the bundled core for section 14" "use_bundled_core"
 echo
 echo "================ [t+$(( $(date +%s) - T0 ))s] 14. option check (check-opt.sh, real nfqws2) ================"
 SUM0=$(cfgsum)
@@ -388,6 +433,12 @@ printf '%s\n' '--payload=tls_client_hello --lua-desync=multisplit:pos=1,midsld -
 $LUCI/check-opt.sh -t /tmp/nofilt.txt > /tmp/cow.log 2>&1; rc=$?
 grep -E 'WARNING|ERROR|RESULT' /tmp/cow.log | sed 's/^/    /'
 check "zapret2 1.0.8: a profile without a filter in front of another one passes and the warning of nfqws2 is shown" "[ $rc = 0 ] && grep -q '^WARNING ! Profile 1 .*empty filter' /tmp/cow.log"
+echo '--interpreter' > /tmp/interp.txt
+check "interpreter rejected in service options" "! $LUCI/check-opt.sh -t /tmp/interp.txt >/tmp/interp.log 2>&1 && grep -q 'not a service option' /tmp/interp.log"
+if [ "$(cat /opt/zapret2/.zapret2-version)" = 1.0.9 ]; then
+	echo '--filter-tcp=443 --lua-desync=wssize_fixer:wsize=1:scale=6' > /tmp/fix109.txt
+	check "1.0.9 wssize_fixer dry run" "$LUCI/check-opt.sh -t /tmp/fix109.txt > /tmp/fix109.log 2>&1"
+fi
 OPT0=$(uci -q get zapret2.config.NFQWS2_OPT)
 uci set zapret2.config.NFQWS2_OPT="$(cat /tmp/nonew.txt)"; uci commit zapret2
 $LUCI/safe-apply.sh apply 0 sync > /tmp/co8.log 2>&1; rc=$?
@@ -726,6 +777,11 @@ sec_18()
 echo
 echo "================ [t+$(( $(date +%s) - T0 ))s] 18. diagnostics and status helpers ================"
 UH=$LUCI/ui-helper.sh
+sed -n '/^redirect_result()$/,/^}/p' "$DG" > /tmp/redirect-result.sh
+. /tmp/redirect-result.sh
+check "ordinary HTTP redirects preserve success" "redirect_result 301 https://www.site.test/a site.test | grep -qx 'OK|HTTP 301 redirect to www.site.test'"
+check "cross-domain redirect alone is not DPI" "redirect_result 302 https://login.other.test/a?token=secret site.test | grep -qx 'OK|HTTP 302 external redirect to login.other.test'"
+check "possible block page, no query exposed" "redirect_result 307 https://warning.rt.ru/?token=secret site.test | grep -qx 'DPI|HTTP 307 redirect to warning.rt.ru, possible block page'"
 check "helper: process list, release, packages, presets" "$UH ps | grep -q PID && $UH release | grep -q DISTRIB_ && $UH pkgs | grep -q luci-app-zapret2 && [ \$($UH strats | wc -l) -ge 1 ]"
 echo x > '/tmp/zapret2+nfqws2+7.log'; echo secret > /tmp/other.log
 check "helper: lists only the daemon logs" "$UH logs | grep -qx '/tmp/zapret2+nfqws2+7.log' && ! $UH logs | grep -q other"
@@ -759,14 +815,54 @@ $LUCI/diag.sh sites 'bad domain;' >/dev/null 2>&1; rc=$?
 check "diag rejects bad domains"  "[ $rc = 2 ]"
 $LUCI/diag.sh nosuchmode >/dev/null 2>&1; rc=$?
 check "diag rejects bad mode"     "[ $rc = 2 ]"
+# Feed multiple answers to a shell inheriting ignored SIGPIPE, as with rpcd.
+(
+	trap '' PIPE
+	WORK=$(mktemp -d)
+	DOH_LIST=fixture; DOT_LIST=
+	sed -n '/^dns_ways()$/,/^}/p' "$LUCI/diag.sh" > "$WORK/ways"
+	. "$WORK/ways"
+	resolve_doh() { echo 1.1.1.1; sleep 1; echo 1.0.0.1; }
+	dns_ways > "$WORK/log" 2>&1
+	grep -qx '#dnsdoh|fixture|ok' "$WORK/log" && ! grep -qi 'broken pipe' "$WORK/log" &&
+		grep -qx 1.0.0.1 "$WORK/doh.fixture" || exit 1
+	. "$LUCI/dns-monitor.sh"
+	sed "s@/etc/dnsproxy/provider@$WORK/provider@g" "$LUCI/gl-dns.sh" > "$WORK/gl"
+	. "$WORK/gl"
+	mkdir "$WORK/provider"
+	echo '{"provider":"test","server_list":[{"name":"Family","url_doh":"https://family.example.net/dns-query","address":["1.1.1.3"]},{"name":"Standard","url_doh":"https://dns.example.net/dns-query","url_dot":"tls://dns.example.net","address":["1.1.1.1"]}]}' > "$WORK/provider/public"
+	echo '{"provider":"bad","server_list":[{"name":"Default","url_doh":"https://bad.example.net/private?token=hidden","url_dot":"tls://bad.example.net","address":["127.0.0.1"]}]}' > "$WORK/provider/local"
+	gl_catalog > "$WORK/candidates"
+	[ "$(wc -l < "$WORK/candidates")" = 2 ] || exit 1
+	printf '%s\n' 'ordinary.org|ok' 'proxy.org|fakeip' 'wrong.org|spoof' 'empty.org|nodns' > "$WORK/check"
+	probe_doh() { [ "$i" != 2 ]; }
+	probe_dot() { return 0; }
+	gl_recommend "$WORK/check" > "$WORK/output"
+	grep -q '^GL-DNS|3|[0-9]*|3|dot|test|Standard|tls://dns.example.net|1.1.1.1$' "$WORK/output" &&
+		grep -q 'sample 2: wrong.org' "$WORK/output" && ! grep -Eq 'proxy.org|hidden|family.example' "$WORK/output" || exit 1
+	probe_doh() { return 1; }; probe_dot() { return 1; }
+	gl_recommend "$WORK/check" > "$WORK/output"
+	grep -qx 'GL-DNS|failed' "$WORK/output" || exit 1
+	DNS_PACKET=$WORK/question.1
+	DNS_QUESTION=$(hexdump -v -e '1/1 "%02x"' "$DNS_PACKET" | cut -c25-)
+	for ip in '\001\001\001\001' '\012\000\000\001' '\306\022\000\001'; do
+		{ printf '\000\001\201\200\000\001\000\001\000\000\000\000'
+		  dd if="$DNS_PACKET" bs=1 skip=12 2>/dev/null
+		  printf '\300\014\000\001\000\001\000\000\000\074\000\004%b' "$ip"
+		} > "$WORK/answer"
+		if valid_answer "$WORK/answer"; then [ "$ip" = '\001\001\001\001' ] || exit 1
+		else [ "$ip" != '\001\001\001\001' ] || exit 1; fi
+	done
+	rm -rf "$WORK"
+) && ok "GL DNS: multiple addresses, profile choice, DNS validation and no stale winner" || bad "GL DNS recommendation"
 $LUCI/diag.sh sites nonexistent.invalid > /tmp/dg.log 2>&1; rc=$?
 sed 's/^/    /' /tmp/dg.log | head -n 8
 check "diag sites runs to the end" "[ $rc = 0 ] && grep -q 'summary' /tmp/dg.log"
 check "missing DNS answer classified" "grep -q 'RESULT NODNS\|=> NODNS' /tmp/dg.log"
-check "diag: silence after the TCP handshake = DPI, not an IP block" "DIAG_TEST=1 DIAG_TMO=3 $LUCI/diag.sh _probe silent.test $STUB_SILENT | grep -q '^DPI|'"
+check "diag: silence after TCP is a TLS timeout, cause unknown" "DIAG_TEST=1 DIAG_TMO=3 $LUCI/diag.sh _probe silent.test $STUB_SILENT | grep -q '^TLS|'"
 echo 2 > /tmp/pdrop; PD2=$(DIAG_TEST=1 DIAG_TMO=3 DIAG_PROBE_DROP=/tmp/pdrop $LUCI/diag.sh _probe at1.test 127.0.0.1); echo 3 > /tmp/pdrop; PD3=$(DIAG_TEST=1 DIAG_TMO=3 DIAG_PROBE_DROP=/tmp/pdrop $LUCI/diag.sh _probe at1.test 127.0.0.1); rm -f /tmp/pdrop
 check "diag: a connection that got no answer is tried twice more - two lost tries are not called a blocked address, three are" "[ -n '$PD2' ] && ! echo '$PD2' | grep -q 'connect timeout' && echo '$PD3' | grep -q '^IPBLOCK|TCP connect timeout'"
-check "diag: a refused connection = blocked address" "DIAG_TEST=1 DIAG_TMO=3 $LUCI/diag.sh _probe hard.test $STUB_HARD | grep -q '^IPBLOCK|'"
+check "diag: a refused connection is a TCP failure" "DIAG_TEST=1 DIAG_TMO=3 $LUCI/diag.sh _probe hard.test $STUB_HARD | grep -q '^IPBLOCK|'"
 $LUCI/diag.sh dns nonexistent.invalid > /tmp/dg2.log 2>&1; rc=$?
 check "diag dns runs"             "[ $rc = 0 ] && grep -q 'DoH cloudflare' /tmp/dg2.log"
 $LUCI/status-info.sh > /tmp/si.log 2>&1; rc=$?
@@ -816,13 +912,32 @@ uci set zapret2.config.NFQWS2_OPT="$ATOPT"; uci commit zapret2
 $LUCI/safe-apply.sh apply 0 sync >/dev/null 2>&1
 check "test config applied"       "grep -q 'name=discord_tls' /opt/zapret2/config"
 LT=$LUCI/lite.sh; rm -rf /tmp/lited; mkdir -p /tmp/lited
-printf '%s\n' '#!/bin/sh' '[ "$1" != medium.com ]' > /tmp/lt-probe.sh; chmod 755 /tmp/lt-probe.sh
+printf '%s\n' '#!/bin/sh' '[ "$1" != flibusta.is ]' > /tmp/lt-probe.sh; chmod 755 /tmp/lt-probe.sh
 export LITE_DIR=/tmp/lited LITE_ST=/tmp/lite.st LITE_LOG=/tmp/lite.log LITE_VOICE=0 LITE_FG=1 LITE_NOWAIT=1 LITE_PROBE=/tmp/lt-probe.sh
+cat > /tmp/lt-repair.sh <<'FIXEOF'
+#!/bin/sh
+if [ "$1" = fix ]; then
+    [ "$2" = ipv6 ] && [ "$RESULT" != failed ]
+    exit $?
+fi
+echo '@warn|other|kmod'
+[ "$RESULT" = remains ] && echo '@warn|ipv6|ipv6'
+[ "$RESULT" = unchecked ] && exit 1
+echo '### done'
+FIXEOF
+chmod 755 /tmp/lt-repair.sh
+mkdir -p /tmp/zapret2.d
+for outcome in done remains unchecked failed; do
+    RESULT=$outcome LITE_REPAIR=1 LITE_DIAG=/tmp/lt-repair.sh $LT _repair ipv6 || :
+    check "lite repair $outcome" "grep -Fq 'repair|ipv6|$outcome|' /tmp/zapret2.d/lite.repair"
+    check "lite repair keeps other warnings" "grep -Fq '@warn|other|kmod' /tmp/lited/lite.health"
+done
+rm -f /tmp/zapret2.d/lite.repair /tmp/lt-repair.sh /tmp/lited/lite.health
 cat > /tmp/lited/lite.res <<'LTEOF'
 #open|tls|x.test
 tls|0|6|0|baseline|--payload=tls_client_hello --lua-desync=pass
 tls|6|6|100|catalog|--payload=tls_client_hello --lua-desync=multisplit:pos=2
-tls|5|6|120|catalog|--payload=tls_client_hello --lua-desync=multisplit:pos=1
+tls|6|6|120|catalog|--payload=tls_client_hello --lua-desync=multisplit:pos=1
 google|5|5|90|catalog|--payload=tls_client_hello --lua-desync=multidisorder:pos=1
 quic|0|3|0|catalog|--payload=quic_initial --lua-desync=fake:blob=fake_default_quic
 LTEOF
@@ -832,14 +947,27 @@ LS1=$($LT status | grep '^profile|' | cut -d'|' -f1-4 | tr '\n' ' ')
 $LT next sites > /tmp/lt1.log 2>&1; rc1=$?
 LA1=$($AT actions | sed -n 's/^tls|//p'); LG1=$($LT status | grep '^profile|google|' | cut -d'|' -f1-4)
 LS2=$($LT status | grep '^profile|tls|' | cut -d'|' -f1-4); LV=$($LT status | grep '^verify|' | cut -d'|' -f3-)
+$LT save tls; saved=$?
 $LT next sites > /tmp/lt2.log 2>&1; rc2=$?
-check "Lite mode: the run's ranked strategies are kept per profile (baseline and the ones that opened nothing left out); 'something does not work' puts in the next one through the checked apply, and says when none is left" "[ '$LS1' = 'profile|tls|1|2 profile|google|1|1 profile|quic|0|0 ' ] && [ $rc1 = 0 ] && grep -qx applied /tmp/lt1.log && echo '$LA1' | grep -q 'multisplit:pos=1' && [ '$LS2' = 'profile|tls|2|2' ] && [ $rc2 = 4 ] && grep -q 'no other strategy' /tmp/lt2.log && grep -q 'multisplit:pos=1' /opt/zapret2/config"
-check "Lite mode: only the part that was named moves (other sites = the general profile, Google stays); the sites are checked after the change and the one that does not open is named" "[ '$LG1' = 'profile|google|1|1' ] && echo '$LV' | grep -qE '^[0-9]+\|[0-9]+\|medium.com\$'"
+wrap=$($LT status | grep '^profile|tls|' | cut -d'|' -f3)
+$LT prev tls >/dev/null; back=$($LT status | grep '^profile|tls|' | cut -d'|' -f3)
+$LT pick tls 1 >/dev/null; pick=$($LT status | grep '^profile|tls|' | cut -d'|' -f3)
+$LT stable tls >/dev/null; restored=$?
+check "Lite mode: saved results wrap in both directions, explicit choice and stable restore" "[ '$LS1' = 'profile|tls|1|2 profile|google|1|1 profile|quic|0|0 profile|vtls|0|0 ' ] && [ $rc1 = 0 ] && grep -qx applied /tmp/lt1.log && echo '$LA1' | grep -q 'multisplit:pos=1' && [ '$LS2' = 'profile|tls|2|2' ] && [ $rc2 = 0 ] && [ '$wrap:$back:$pick:$saved:$restored' = '1:2:1:0:0' ] && grep -q 'multisplit:pos=1' /opt/zapret2/config"
+$LT pick tls 99 >/dev/null; invalid=$?
+sed -i 's/^tls|6|6|100|/tls|1|6|100|/' /tmp/lited/lite.res
+$LT next tls >/dev/null; weak=$?
+check "Lite mode: invalid choice refused, partial result only selectable explicitly" "[ $invalid = 2 ] && [ $weak = 4 ] && $LT choices tls | grep -q '^1|partial|'"
+check "Lite mode: only the part that was named moves (other sites = the general profile, Google stays); the sites are checked after the change and the one that does not open is named" "[ '$LG1' = 'profile|google|1|1' ] && echo '$LV' | grep -qE '^[0-9]+\|[0-9]+\|flibusta.is\$'"
 LM1=$($LT status | grep '^lite|')
 LOPT=$(uci -q get zapret2.config.NFQWS2_OPT)
 uci set zapret2.config.NFQWS2_OPT="$(echo "$LOPT" | sed 's/multisplit:pos=1/multisplit:pos=3/')"; uci commit zapret2
 LM2=$($LT status | grep '^lite|' | cut -d'|' -f1,2,4); $LT next all > /tmp/lt4.log 2>&1; rc6=$?
-LM3=$($LT status | grep '^lite|' | cut -d'|' -f1,2,4)
+$LT next google >/dev/null; independent=$?
+$LT resume tls; resumed=$($LT status | grep '^lite|')
+check "Lite mode: other profile not locked and resume needs no scan" "[ $independent = 4 ] && [ '$resumed' = 'lite|on' ] && [ -s /tmp/lited/lite.res ]"
+LM3=$($LT status | grep '^lite|')
+echo "tls|2" > /tmp/lited/lite.pos
 rm -f /tmp/lited/lite.on /tmp/lited/lite.off; LM6=$($LT status | grep '^lite|' | cut -d'|' -f1,2,4)
 uci set zapret2.config.NFQWS2_OPT="$LOPT"; uci commit zapret2
 $LT _on; LM4=$($LT status | grep '^lite|')
@@ -848,7 +976,7 @@ LM5=$($LT status | grep '^lite|' | cut -d'|' -f1,2,4)
 if [ -f /tmp/byhand.keep ]; then mv /tmp/byhand.keep /etc/zapret2-luci/fastfail.byhand; else rm -f /etc/zapret2-luci/fastfail.byhand; fi
 $LT _on
 echo "    Lite mode: after its own change '$LM1'; a strategy changed outside '$LM2' (next: rc $rc6), later '$LM3'; no record and the config differs '$LM6'; set up again '$LM4'; a YouTube switch changed outside '$LM5'"
-check "Lite mode is on after its own change and goes off when a strategy of its profiles is changed outside it: the status says what changed, 'next' is refused, it stays off until a new setup" "[ '$LM1' = 'lite|on' ] && echo '$LM2' | grep -q '^lite|off|.*tls' && [ $rc6 = 6 ] && grep -q 'Lite mode is off' /tmp/lt4.log && [ '$LM3' = '$LM2' ] && [ '$LM4' = 'lite|on' ]"
+check "Lite mode is on after its own change and goes off when a strategy of its profiles is changed outside it: the status says what changed, 'next' is refused, resume keeps the saved selection" "[ '$LM1' = 'lite|on' ] && echo '$LM2' | grep -q '^lite|off|.*tls' && [ $rc6 = 6 ] && grep -q 'Lite mode is off' /tmp/lt4.log && [ '$LM3' = 'lite|on' ] && [ '$LM4' = 'lite|on' ]"
 check "Lite mode: a YouTube switch changed outside it switches it off too; a router that ran Lite before this build is judged by whether its strategies are still the chosen ones" "[ '$LM5' = 'lite|off|youtube' ] && echo '$LM6' | grep -q '^lite|off|.*tls'"
 LK=$($AT actions | sed -n 's/^tls|//p' | tr -s ' ')
 lk() { printf '%s\n' "tls|0|6|0|baseline|--payload=tls_client_hello --lua-desync=pass" "tls|6|6|$1|catalog|--payload=tls_client_hello --lua-desync=multisplit:pos=7" "tls|${4:-6}|6|$2|current|$LK" "google|5|5|90|catalog|--payload=tls_client_hello --lua-desync=multidisorder:pos=1" ${3:+"$3"} > /tmp/lited/lite.res; }
@@ -860,7 +988,7 @@ lk 100 110 "#hardmix|tls|28|30|28|300|500|2|1|0.5000|cand|--payload=tls_client_h
 lk 100 110 "#hardmix|tls|30|30|30|300|100|0|0|1.0000|cand|--payload=tls_client_hello --lua-desync=multisplit:pos=7" 5; echo "#hardmix|tls|30|30|30|300|100|0|0|1.0000|current|$LK" >> /tmp/lited/lite.res; K6=$($LT _keep tls)
 echo "    keep the one in use: as good $K1 ($K1R first), 2x slower $K2, fewer sites $K3, side by side lost $K4, side by side luck $K5, one miss of the one in use with side by side equal $K6"
 check "Lite mode: the strategy in use stays when the best found is not clearly better (same sites, not 20 % faster, no clear side by side win) and is moved to the top, so 'next' gives the best found" "[ '$K1' = kept ] && [ '$K1R' = current ] && [ '$K2' = first ] && [ '$K3' = first ] && [ '$K4' = first ] && [ '$K5' = kept ]"
-check "Lite mode: when both were side by side, only a side by side win replaces the one in use (one miss in the final checks does not)" "[ '$K6' = kept ]"
+check "Lite mode: when both were side by side, a more reliable result wins even with a tied side by side check" "[ '$K6' = first ]"
 $LT next nosuch > /dev/null 2>&1; rc3=$?
 $LT add 'not a site' > /tmp/lt3.log 2>&1; rc5=$?
 ( . $LUCI/comfunc.sh; LITE_SITES=/tmp/lited/lite.sites; : ) ; echo 'my.site.test' > /tmp/lited/lite.sites
@@ -871,6 +999,28 @@ rm -f /tmp/lited/lite.res; $LT next all > /dev/null 2>&1; rc4=$?
 check "Lite mode: 'next' before any run is refused" "[ $rc4 = 1 ]"
 unset LITE_DIR LITE_ST LITE_LOG LITE_VOICE LITE_FG LITE_NOWAIT LITE_PROBE; rm -rf /tmp/lited /tmp/lite.st /tmp/lite.log /tmp/lt-probe.sh
 uci set zapret2.config.NFQWS2_OPT="$ATOPT"; uci commit zapret2; $LUCI/safe-apply.sh apply 0 sync >/dev/null 2>&1
+# The stock preset lacks a Google profile and the Google list starts empty.
+(
+	. "$LUCI/comfunc.sh"
+	eval "$(sed -n '/^opt_tool()$/,/^}/p' "$AT")"
+	ZAPRET_BASE=/tmp/fresh-google
+	mkdir -p "$ZAPRET_BASE/ipset"
+	list=$ZAPRET_BASE/ipset/zapret-hosts-google.txt
+	: > "$list"
+	base='--filter-tcp=443 --filter-l7=tls <HOSTLIST> --lua-desync=pass --new --filter-udp=443 --lua-desync=pass'
+	echo "$base" | opt_tool actions google >/dev/null || exit 1
+	echo "$base" | opt_tool split google | grep -q -- '--hostlist-domains=youtube.com,.*googlevideo.com' || exit 1
+	general="--filter-tcp=443 --filter-l7=tls --lua-desync=pass"
+	google="--name=google_tls --filter-tcp=443 --filter-l7=tls --lua-desync=pass"
+	[ "$(echo "$general --new $google" | opt_tool check-order -)" = 1 ] || exit 1
+	[ -z "$(echo "$google --new $general" | opt_tool check-order -)" ] || exit 1
+	result=$(echo "$base" | opt_tool render google --lua-desync=multisplit:pos=2)
+	echo "$result" | grep -q -- '--hostlist-exclude=.* --lua-desync=multisplit:pos=2 --new' || exit 1
+	echo "$result" | grep -qF '<HOSTLIST> --lua-desync=pass' || exit 1
+	[ "$(echo "$result" | opt_tool render google --lua-desync=pass | grep -c -- '--name=google_tls')" = 1 ] || exit 1
+	echo youtube.com > "$list"
+	echo "$base" | opt_tool split google | grep -qF -- "--hostlist=$list"
+) && ok "Google profile created once on clean TLS preset, custom list respected" || bad "Google profile on clean preset"
 $AT render tls '--payload=tls_client_hello --lua-desync=tcpseg:pos=0,-1' > /tmp/at-r1.txt 2>&1; rc=$?
 sed 's/^/    /' /tmp/at-r1.txt | cut -c1-140
 check "render rc=0"               "[ $rc = 0 ]"
@@ -1138,7 +1288,7 @@ printf '%s\n' '#!/bin/sh' 'exit 0' > /tmp/lt-probe-ok.sh; chmod 755 /tmp/lt-prob
 printf '%s\n' '#!/bin/sh' 'echo "$*" >> /tmp/lt-diag.calls' > /tmp/lt-diag.sh; chmod 755 /tmp/lt-diag.sh; rm -f /tmp/lt-diag.calls
 printf '%s\n' '#!/bin/sh' 'echo "OK    z2k: 5 strategies, 5 pass the checks, 0 rejected, 0 blobs"' 'echo "FAIL  flowseal: none of the expected files"' 'exit 1' > /tmp/lt-cat.sh; chmod 755 /tmp/lt-cat.sh
 t0=$(date +%s)
-LITE_CATALOG=/tmp/lt-cat.sh AUTOTUNE_PROBE=/tmp/at-probe2.sh LITE_DIAG=/tmp/lt-diag.sh LITE_DIR=/tmp/lited2 LITE_ST=/tmp/lite2.st LITE_LOG=/tmp/lite2.log LITE_VOICE=0 LITE_FG=1 LITE_NOWAIT=1 LITE_POLL=2 LITE_PROBE=/tmp/lt-probe-ok.sh $LT start > /tmp/lt-run.log 2>&1; rcl=$?
+LITE_TG=/tmp/lt-diag.sh LITE_CATALOG=/tmp/lt-cat.sh AUTOTUNE_PROBE=/tmp/at-probe2.sh LITE_DIAG=/tmp/lt-diag.sh LITE_DIR=/tmp/lited2 LITE_ST=/tmp/lite2.st LITE_LOG=/tmp/lite2.log LITE_VOICE=0 LITE_FG=1 LITE_NOWAIT=1 LITE_POLL=2 LITE_PROBE=/tmp/lt-probe-ok.sh $LT start > /tmp/lt-run.log 2>&1; rcl=$?
 echo "    the whole Lite run: rc=$rcl, $(( $(date +%s) - t0 )) s, stage: $(cat /tmp/lite2.st 2>/dev/null)"
 grep '^###' /tmp/lite2.log | cut -c1-150 | sed 's/^/    /'
 LB=$(awk -F'|' '$1 == "tls" && $2 + 0 > 0 && $5 != "baseline" { print substr($0, length($1) + length($2) + length($3) + length($4) + length($5) + 6); exit }' /tmp/lited2/lite.res 2>/dev/null | tr -s ' ')
@@ -1147,7 +1297,7 @@ LSL=$(LITE_DIAG=/tmp/lt-diag.sh LITE_DIR=/tmp/lited2 LITE_ST=/tmp/lite2.st LITE_
 LST=$(LITE_DIR=/tmp/lited2 LITE_ST=/tmp/lite2.st LITE_VOICE=0 $LT status)
 check "Lite mode: the setup switches it on" "[ '$LSL' = 'lite|on' ]"
 check "Lite mode, one click from start to end: zapret2's autostart is seen to, the router checked, the strategies measured on the domains of the Selection tab for all three profiles, the best one of the general profile is in the config, the YouTube switches are set to automatic, the sites are checked after it" "[ $rcl = 0 ] && grep -q '^done|' /tmp/lite2.st && [ -n '$LB' ] && [ '$LB' = '$LC' ] && echo \"\$LST\" | grep -q '^profile|tls|1|[1-9]' && echo \"\$LST\" | grep -q '^profile|google|1|[1-9]' && echo \"\$LST\" | grep -q '^profile|quic|1|[1-9]' && echo \"\$LST\" | grep -qE '^verify\|[0-9]+\|2\|2\|\$' && grep -qE 'applied:|kept' /tmp/lite2.log && grep -qx health /tmp/lt-diag.calls && grep -qx 'skipcache mode others auto' /tmp/lt-diag.calls && grep -qx 'skipcache hide auto' /tmp/lt-diag.calls && grep -qx 'fastfail self on' /tmp/lt-diag.calls"
-check "Lite mode: one catalog source failing is named, the others count as updated (not 'no connection')" "grep -q 'the catalogs were updated except: flowseal (' /tmp/lite2.log && ! grep -q 'no connection' /tmp/lite2.log"
+check "Lite mode: no catalog auto-update by default, Telegram and YouTube automatic" "! grep -q 'updating the strategy catalogs' /tmp/lite2.log && grep -qx on /tmp/lt-diag.calls && grep -qx 'ytauto on' /tmp/lt-diag.calls"
 if [ -f /tmp/lt.prefs.keep ]; then mv -f /tmp/lt.prefs.keep /etc/zapret2-luci/ui-prefs.json; else rm -f /etc/zapret2-luci/ui-prefs.json; fi
 rm -rf /tmp/lited2 /tmp/lite2.st /tmp/lite2.log /tmp/lt-cat.sh /tmp/lt-probe-ok.sh /tmp/lt-run.log /tmp/lt-diag.sh /tmp/lt-diag.calls
 uci set zapret2.config.NFQWS2_OPT="$ATOPT"; uci commit zapret2; $LUCI/safe-apply.sh apply 0 sync >/dev/null 2>&1
@@ -1172,6 +1322,7 @@ DIAG_DNS_TEST=$DF DIAG_DNS_DOMAINS=h.test DIAG_HEALTH_SITES=at1.test $LUCI/diag.
 DIAG_DNS_TEST=$DF DIAG_DNS_DOMAINS=i.test DIAG_HEALTH_SITES=at1.test $LUCI/diag.sh health 2>&1 | grep '^@.*|dns-' > /tmp/dnsi.out
 cat /tmp/dnsh.out /tmp/dnsi.out | cut -c1-100 | sed 's/^/    /'
 check "health: port 53 replaced while the router answers something else = only the provider is named (dns-isp); the router handing the replaced answer out = dns-router" "grep -q '^@ok|dns-isp|' /tmp/dnsh.out && grep -q '^@warn|dns-router|' /tmp/dnsi.out"
+check "DNS spoofing on stock OpenWrt offers the packaged automatic encrypted-DNS setup; GL.iNet keeps its own DNS controls" "grep -q '^@warn|dns-router|dns-encrypted|' /tmp/dnsi.out && grep -q 'dns_fix=dns-encrypted' $LUCI/diag.sh && grep -q 'encrypted-dns.sh' $LUCI/diag.sh && grep -q 'setup auto' $LUCI/diag.sh && grep -qF ': > /etc/config/stubby' $LUCI/encrypted-dns.sh && grep -qF ': > /etc/config/https-dns-proxy' $LUCI/encrypted-dns.sh && grep -q \"'dns-encrypted': () => _('Choose and configure a working encrypted DNS server')\" /www/luci-static/resources/view/zapret2/diagnost.js"
 check "dnsv: which encrypted resolvers answer from here, port 53 replaced" "grep -qx '#dnsdoh|cloudflare|ok' /tmp/dnsv.out && grep -qx '#dnsdoh|nextdns|fail' /tmp/dnsv.out && grep -qx '#dnsdot|dns.google|ok' /tmp/dnsv.out && grep -qx '#dnsdot|dns.quad9.net|fail' /tmp/dnsv.out && grep -qx '#dnsplain|tampered|blk.test' /tmp/dnsv.out"
 DIAG_DNS_TEST=$DF $LUCI/diag.sh dns blk.test,blk2.test > /tmp/dnst.out 2>&1
 check "diag dns (the page): in words, what answers here, what to do" "grep -q 'SPOOF' /tmp/dnst.out && grep -q 'DoH cloudflare *answers' /tmp/dnst.out && grep -q 'DoT dns.google:853 *handshake ok' /tmp/dnst.out && grep -q 'https-dns-proxy' /tmp/dnst.out"
@@ -1628,6 +1779,8 @@ PK() { printf '%s\n' "$1" | sh -c ". $LUCI/comfunc.sh; pkt_from_opt $2"; }
 check "automatic packet counts: 20 3 5 3; the automatic host list or an --in-range = 10 incoming TCP; -d<N> counts the handshake; a range past 200 or without an end changes nothing" "[ \"\$(PK '--filter-tcp=443 --lua-desync=multisplit:pos=1' 0)\" = '20 3 5 3' ] && [ \"\$(PK '--filter-tcp=443 --lua-desync=multisplit:pos=1' 1)\" = '20 10 5 3' ] && [ \"\$(PK '--filter-tcp=443 --in-range=-s5556 --out-range=-d40 --lua-desync=wssize:wsize=1:scale=6 --new --filter-udp=443 --out-range=-n300 --in-range=-n7 --lua-desync=fake:blob=0x00' 0)\" = '43 10 5 7' ] && [ \"\$(PK '--filter-tcp=443 --out-range=s1- --in-range=x --lua-desync=multisplit:pos=1' 0)\" = '20 3 5 3' ]"
 printf '%s\n' 'table inet zapret2 {' '  meta mark set mark or 0x40000000' '}' 'table inet other {' '  meta mark set mark and 0xbfffffff xor 0x40000000' '  ct mark set 0x00100000' '}' > /tmp/mk-nft.txt
 MK() { MARKS_NFT="$1" MARKS_IPRULE="$2" sh -c ". $LUCI/comfunc.sh; marks_free"; }
+printf '%s\n' 'table inet other {' 'meta mark set meta mark | 0x40000000' '}' >/tmp/mark233
+check "symbolic nft OR reserves a used bit" "[ \"\$(MK 'cat /tmp/mark233' true)\" = '0x80000000 0x20000000' ]"
 check "automatic marks: the stock ones while nothing else sets them (zapret2's own table and a mask do not count); a table of other software that sets 0x40000000 -> another free bit; a routing rule on 0x20000000 -> the second mark moves" "[ \"\$(MK true true)\" = '0x40000000 0x20000000' ] && [ \"\$(MK 'head -n 3 /tmp/mk-nft.txt' true)\" = '0x40000000 0x20000000' ] && [ \"\$(MK 'cat /tmp/mk-nft.txt' true)\" = '0x80000000 0x20000000' ] && [ \"\$(MK true 'echo 100: from all fwmark 0x20000000/0x20000000 lookup 100')\" = '0x40000000 0x10000000' ]"
 uci set zapret2.config.DESYNC_MARK=0x10000000; uci set zapret2.config.NFQWS2_TCP_PKT_IN=7; uci -q delete zapret2.config.NFQWS2_MANUAL; uci commit zapret2
 $LUCI/renew-cfg.sh >/dev/null 2>&1; A_MAN=$(uci -q get zapret2.config.NFQWS2_MANUAL)
@@ -1828,6 +1981,7 @@ check "the update logs have no noise of the shell (Broken pipe)" "[ -s /tmp/cx1.
 
 sec_25()
 {
+check "use the bundled core for section 25" "use_bundled_core"
 echo
 echo "================ [t+$(( $(date +%s) - T0 ))s] 25. health check, scheduled check, devices, voice presets ================"
 fx_env; fx_at
@@ -1839,7 +1993,249 @@ $DG health > /tmp/hl.log 2>&1; rc=$?
 grep '^@' /tmp/hl.log | cut -c1-120 | sed 's/^/    /'
 check "health runs to the end, findings as @level|code|fix" "[ $rc = 0 ] && grep -q '^### done' /tmp/hl.log && grep -qE '^@(ok|crit)\|(running|stopped|disabled|notable|norules|nobind)\|' /tmp/hl.log"
 echo '  300  1234     0 2 65531     0     0        5  1' > /tmp/nfq.proc; : > /tmp/nfq.empty
-check "health: a queue listed by the kernel = bound (the file has no size, its text is read); an empty list = not bound; no such file = not judged" "DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.proc $DG _nfqbound && ! DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.empty $DG _nfqbound && DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.none $DG _nfqbound && [ ! -s /proc/uptime ]"
+check "health: a queue listed by the kernel = bound (the file has no size, its text is read); an empty list = not bound; no such file = not judged" "DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.proc $DG _nfqbound 300 && ! DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.proc $DG _nfqbound 44111 && ! DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.empty $DG _nfqbound && DIAG_TEST=1 DIAG_NFQ_PROC=/tmp/nfq.none $DG _nfqbound && [ ! -s /proc/uptime ]"
+# r232: the dashboard never includes client IP addresses.
+(
+	WORK=/tmp/net232; mkdir -p "$WORK"; YT_RAM=$WORK/yt
+	sed -n '/^yt_devices()$/,/^}/p; /^pod_audit()$/,/^}/p; /^sc_capacity()$/,/^}/p' "$DG" > "$WORK/functions"
+	. "$WORK/functions"
+	now=$(date +%s)
+	cat > "$YT_RAM.latest" <<EOF
+$now 192.0.2.1 192.0.2.2 375000 tcp 1 0 1
+$now 192.0.2.1 192.0.2.3 125000 tcp 0 0 0
+$now 192.0.2.1 192.0.2.3 125000 udp 0 0 0
+$now 2001:db8::1 2001:db8::3 250000 udp 0 0 0
+1 192.0.2.4 192.0.2.2 125000 udp 0 0 0
+EOF
+	yt_devices > "$WORK/devices"
+	[ "$(wc -l < "$WORK/devices")" -eq 3 ] && grep -q '^192.0.2.1|tcp|2|500000|1|1|' "$WORK/devices" || exit 1
+	echo 192.0.2.1 > "$WORK/excluded"; echo 192.0.2.0/24 > "$WORK/poddevices"
+	echo '12: from all lookup 251' > "$WORK/routes"
+	cat > "$WORK/nft" <<EOF
+table inet zapret2 {
+ chain devmark {
+ type filter hook prerouting priority -150; policy accept;
+ meta mark set meta mark | 0x10000000 tproxy ip to 127.0.0.1:18488
+ udp dport 53 redirect to :1053
+ }
+}
+table inet podkop {
+ chain proxy {
+ type filter hook prerouting priority -150; policy accept;
+ meta mark set 0x10000001
+ udp dport 53 redirect to :5353
+ }
+}
+EOF
+	pod_audit > "$WORK/result"
+	for name in mark chain dns route device; do grep -q "^risk|$name|" "$WORK/result" || exit 1; done
+	sed -i 's/meta mark set 0x10000001/ct mark set 0x10000001/' "$WORK/nft"
+	if pod_audit | grep -q '^risk|mark|'; then exit 1; fi
+
+	# An AND assignment clears only the complement. A match reads the mask itself.
+	echo '10: from all fwmark 0x100000/0x100000 lookup podkop' > "$WORK/routes"
+	cat > "$WORK/nft" <<EOF
+table inet PodkopTable {
+ chain mangle {
+ type filter hook prerouting priority -150; policy accept;
+ meta mark set meta mark | 0x00100000
+ meta mark & 0x00200000 != 0
+ }
+ chain mangle_output {
+ type route hook output priority -150; policy accept;
+ }
+}
+table inet zapret2 {
+ chain devmark {
+ meta mark and 0x00800000 != 0 tcp sport 443 meta mark set meta mark & 0x9fffffff
+ }
+}
+table inet zapret2_luci_tg {
+ chain luci_tgtp {
+ type filter hook prerouting priority -150; policy accept;
+ meta mark & 0x00100000 != 0x00000000 return
+ }
+}
+table inet zapret2_luci_pksrv {
+ chain luci_pksrv {
+ type filter hook output priority -150; policy accept;
+ meta mark set meta mark or 0x40000000
+ }
+}
+EOF
+	pod_audit > "$WORK/result"
+	[ "$(grep -c '^risk|chain|' "$WORK/result")" = 2 ] || exit 1
+	if grep -q '^risk|mark|' "$WORK/result"; then exit 1; fi
+	for expr in 'set meta mark and 0xffefffff' 'set meta mark & 0xffefffff' '& 0x00100000 != 0' 'set (meta mark & 0x9fffffff) | 0x00100000'; do
+		sed -i "/chain devmark {/a\\ meta mark $expr" "$WORK/nft"
+		pod_audit > "$WORK/result"
+		[ "$(grep -c '^risk|mark|' "$WORK/result")" = 1 ] && grep -qx 'risk|mark|meta 0x00100000 / 0x00100000' "$WORK/result" || exit 1
+		sed -i '/chain devmark {/{n;d;}' "$WORK/nft"
+	done
+) && ok "network r232 regression" || bad "network r232 regression"
+
+
+# r234: replay saved measurements and incomplete video transfers without live traffic.
+(
+	LITE_DIR=/tmp/lt234; mkdir -p "$LITE_DIR"
+	LITE_RES=$LITE_DIR/lite.res
+	rm -f "$LITE_DIR/lite.rejected" "$LITE_DIR/notes"
+	sed -n '/^choices()$/,/^}/p; /^best_pos()$/,/^}/p; /^reject_choice()$/,/^}/p' "$LUCI/lite.sh" > "$LITE_DIR/lib"
+	sed -n '/^video_scores()$/,/^}/p; /^family_check()$/,/^}/p; /^probe()$/,/^}/p' "$AT" >> "$LITE_DIR/lib"
+	. "$LITE_DIR/lib"
+	printf '%s\n' 'google|5|5|100|catalog|A' 'google|5|5|110|catalog|B' 'google|1|5|90|current|C' > "$LITE_RES"
+	printf '1|3|cand|A\n2|4|cand|B\n' > "$LITE_DIR/in"
+	printf '#hardmix|google|10|10|10|20|10|0|0|1|cand|A\n#hardmix|google|10|10|10|20|10|0|0|1|cand|B\n' > "$LITE_DIR/hm"
+	printf '1 7500000 0.1 1.1 0 20\n1 0 0 5 timeout 20\n2 5625000 0.1 5 partial 20\n2 5625000 0.1 5 partial 20\n' > "$LITE_DIR/raw"
+	video_scores "$LITE_DIR/in" "$LITE_DIR/hm" "$LITE_DIR/raw" >> "$LITE_RES"
+	[ "$(best_pos google)" = 2 ] || exit 1
+	echo '#endurance|google|stall|B' >> "$LITE_RES"
+	[ -z "$(best_pos google)" ] || exit 1
+	reject_choice google B; reject_choice google B
+	[ "$(wc -l < "$LITE_DIR/lite.rejected")" = 1 ] && choices google | grep -q '^2|refused|' || exit 1
+	choices google | grep -q '^3|partial|' || exit 1
+	AT_DIR=$LITE_DIR; HM_PK=tls; CURLT=fixture; deadline=$(date +%s); reserve=100
+	sed -n '/^yt_finalists()$/,/^}/p' "$DG" | sed "s#/tmp/zapret2.d/autotune#$LITE_DIR#g" > "$LITE_DIR/endurance"
+	. "$LITE_DIR/endurance"
+	echo '2 51011-51020' > "$LITE_DIR/hm.video"
+	sc_api() { echo '{}'; }
+	jsonfilter() { echo 'https://rr1---sn-abc.googlevideo.com/videoplayback?fixture'; }
+	yt_target() { echo "$1"; }
+	curl() { case "$*" in *"--local-port 51011-51020"*"--limit-rate 500000"*) echo "$response"; return "$mock_rc" ;; *) return 2 ;; esac; }
+	YT_LONG=51011-51020; response='206 30000000 60'; mock_rc=0
+	[ "$(yt_finalists)" = ok ] || exit 1
+	mock_rc=28; response='206 512 9'
+	[ "$(yt_finalists)" = stall ] || exit 1
+	response='429 0 1'; mock_rc=0
+	[ "$(yt_finalists)" = limited ] || exit 1
+	YT_LONG=50000-50002; if yt_finalists; then exit 1; fi
+	cp "$AT_DIR/in" "$AT_DIR/hm.in"
+	printf '3|1|51000-51010\n4|2|51011-51020\n' > "$AT_DIR/hm.ports"
+	fixture() { case "$1" in -6) echo 429 ;; *) echo 200 ;; esac; }
+	family_check google media.test
+	grep -qx '#family|google|4|ok|A' "$AT_DIR/notes" && grep -qx '#family|google|6|limited|B' "$AT_DIR/notes" || exit 1
+	fixture() { echo '429 0.1 512'; }
+	AUTOTUNE_PROBE= probe media.test tls 55000 | grep -q '^limited http=429' || exit 1
+	sed -n '/^merge_results()$/,/^}/p; /^retry_profiles()$/,/^}/p' "$LUCI/lite.sh" | sed "s#/tmp/zapret2.d/lite.wider#$LITE_DIR/wider#g" > "$LITE_DIR/retry"
+	. "$LITE_DIR/retry"
+	stage() { :; }
+	select_run() { LITE_F=$LITE_DIR/scan; }
+	printf 'tls|5|5|90|current|A\nquic|2|5|10|catalog|Q\ngoogle|3|3|20|catalog|G\n' > "$LITE_RES"
+	printf 'tls|1|5|20|current|A\nquic|5|5|15|catalog|R\n' > "$LITE_DIR/scan"
+	retry_profiles 'tls quic' - - - standard || exit 1
+	grep -qx 'tls|5|5|90|current|A' "$LITE_RES" && grep -qx 'quic|5|5|15|catalog|R' "$LITE_RES" &&
+		grep -qx 'google|3|3|20|catalog|G' "$LITE_RES" || exit 1
+) && ok "Lite r234 timeout, partial transfer, long stall, rejected entries and IP families" || bad "Lite r234 selection"
+# r233: isolate HTTP status, loss accounting and local history.
+(
+	WORK=/tmp/net233; mkdir -p "$WORK"; YT_RAM=$WORK/yt
+	sed -n '/^probe1()$/,/^}/p; /^device_record()$/,/^}/p; /^device_history()$/,/^}/p; /^queue_sample()$/,/^}/p; /^nfq_expected()$/,/^}/p' "$DG" > "$WORK/functions"
+	sed -n '/^video_order()$/,/^}/p; /^video_scores()$/,/^}/p' "$AT" >> "$WORK/functions"
+	sed -i "s#/tmp/zapret2.d/tg[.]#$WORK/tg.#g" "$WORK/functions"
+	. "$WORK/functions"
+	curl() { echo "$status 1 0.045 8192"; return "$result"; }
+	result=0
+	for pair in 403:DENIED 429:LIMIT 503:UNAVAILABLE 200:OK; do
+		status=${pair%:*}; probe1 a.test 192.0.2.1 3 | grep -q "^${pair#*:}|" || exit 1
+	done
+	result=28; probe1 a.test 192.0.2.1 3 | grep -q '^FREEZE|' || exit 1
+	nft() { printf 'table inet zapret2 {\n chain main {\n queue num 300\n chain luci_ff {\n queue num 301\n'; }
+	DIAG_NFQ_PROC=$WORK/nfq
+	printf '300 1 2 0 0 10 5\n301 2 1 0 0 1 0\n900 3 0 0 0 0 5\n' > "$WORK/nfq"
+	queue_sample
+	printf '300 1 2 0 0 11 6\n301 4 1 0 0 9 0\n900 3 0 0 0 0 8\n' > "$WORK/nfq"
+	queue_sample
+	grep -q '300 1 main 17 2 ' "$YT_RAM.queues" && grep -q '301 4 youtube 9 0 ' "$YT_RAM.queues" && grep -q '900 3 other 8 3 ' "$YT_RAM.queues" || exit 1
+	now=$(date +%s)
+	echo "$now 192.0.2.1 198.51.100.1 375000 tcp 1 0 0" > "$YT_RAM.latest"
+	echo "$((now/300-6)) 192.0.2.2 tg 2 100 0 1" > "$YT_RAM.devices"
+	device_record; device_record
+	device_history 15 | grep -qx '192.0.2.1|tcp|1|375000|1|0' || exit 1
+	if device_history 15 | grep -q '|tg|'; then exit 1; fi
+	device_history 60 | grep -qx '192.0.2.2|tg|2|50|0|1' || exit 1
+	if grep -q '198.51.100.1' "$YT_RAM.devices"; then exit 1; fi
+	echo 881 > "$WORK/tg.pid"
+	echo "881 192.0.2.3 $((now-60)) 1000 2" > "$YT_RAM.tg"
+	printf '%s 0\ndevice 192.0.2.3 1 4 3 0 0 6001000 0 0\n' "$now" > "$WORK/tg.stat"
+	device_record; device_record
+	device_history 15 | grep -qx '192.0.2.3|tg|1|100000|0|1' || exit 1
+	printf 'google|3|3|3|current|old\ngoogle|3|3|5|catalog|new\n#confirmed|google|new\n#sites|google|1|1|new\n#sites|google|1|1|old\n#video|google|50|3|1|100|old\n#video|google|90|12|2|100|new\n' > "$WORK/order"
+	video_order "$WORK/order" | head -n1 | grep -q '|new$' || exit 1
+	echo '#browser|google|1|2|new' >> "$WORK/order"
+	video_order "$WORK/order" | head -n1 | grep -q '|old$' || exit 1
+	echo '1|3|cand|tls' > "$WORK/in"
+	echo '#hardmix|google|3|3|3|50|50|0|0|1|cand|tls' > "$WORK/hm"
+	printf '1 7500000 0.1 4.1 0 20\n1 0 0 5 timeout 20\n' > "$WORK/raw"
+	video_scores "$WORK/in" "$WORK/hm" "$WORK/raw" | grep -q '^#vcheck|google|timeout|1|0|1|' || exit 1
+	if video_scores "$WORK/in" "$WORK/hm" "$WORK/raw" | grep -q '^#video|'; then exit 1; fi
+	sed -i 's/timeout/changed/' "$WORK/raw"
+	if video_scores "$WORK/in" "$WORK/hm" "$WORK/raw" | grep -q '^#video|'; then exit 1; fi
+) && ok "network r233 regression" || bad "network r233 regression"
+
+# r231: exercise the installed helpers with deterministic counters and DNS.
+(
+	WORK=/tmp/net231
+	mkdir -p "$WORK"; YT_RAM=$WORK/yt
+	sed -n '/^nfq_expected()$/,/^}/p; /^nfq_health()$/,/^}/p; /^yt_flows()$/,/^}/p; /^queue_sample()$/,/^}/p; /^load_sample()$/,/^}/p; /^yt_analyse()$/,/^}/p; /^yt_quality()$/,/^}/p; /^H()$/,/^}/p' "$DG" > "$WORK/functions"
+	sed -n '/^video_order()$/,/^}/p; /^video_scores()$/,/^}/p; /^pre_dns_retry()$/,/^}/p' "$AT" >> "$WORK/functions"
+	. "$WORK/functions"
+	DIAG_NFQ_PROC=/tmp/nfq.proc
+	printf 'chain main {\n tcp dport 443 queue num 300-301 bypass\n}\n' > "$WORK/rules"
+	if nfq_health > "$WORK/status"; then exit 1; fi
+	grep -q '^@warn|nfqmissing|-|301|main' "$WORK/status" || exit 1
+	echo "301 123 4 2 65535 5 6 7 1" >> "$DIAG_NFQ_PROC"
+	nfq_health > "$WORK/status" && grep -q '^@info|nfqstats|-|301|main|4|5|6' "$WORK/status" || exit 1
+	unused=zapret2_r231_test
+	nft add table inet "$unused" && nft add chain inet "$unused" verify &&
+		nft add rule inet "$unused" verify tcp dport 9999 queue num 300-301 bypass || exit 1
+	nft list table inet "$unused" | nfq_expected > "$WORK/nft.actual"
+	nft delete table inet "$unused"
+	[ "$(wc -l < "$WORK/nft.actual")" = 2 ] && grep -qx '301 inet/zapret2_r231_test/verify' "$WORK/nft.actual" || exit 1
+	echo "    NFQUEUE range: missing listener and individual drops verified"
+	load_sample
+	load_sample
+	[ -s "$YT_RAM.load" ] || exit 1
+	DIAG_CONNTRACK=$WORK/conntrack YT_ISP=$WORK/isp
+	echo 'host 2001:db8::1' > "$YT_ISP"
+	echo 'ipv6 10 udp 17 10 src=2001:db8::3 dst=2001:0db8:0000:0000:0000:0000:0000:0001 sport=888 dport=443 bytes=9 src=2001:db8::1 bytes=80000' > "$DIAG_CONNTRACK"
+	yt_flows | grep -q '^udp 2001:db8::3 888 ' || exit 1
+	for i in 0 1 2 3 4; do
+		echo "time $((100+i*8))"
+		echo "tcp 192.0.2.1 1881 198.51.100.1 $i $((i*3000000))"
+		echo "udp 2001:db8::1 1882 2001:db8::2 $i $((i*16000000))"
+		echo "tcp 192.0.2.2 1883 198.51.100.2 $i $((i%3*3000000))"
+	done > "$WORK/sample"
+	awk '$1!="time" {$6=100000} {print}' "$WORK/sample" > "$WORK/stalled"
+	yt_analyse 132 "$WORK/stalled" | grep -q ' 0 tcp 0 0 4$' || exit 1
+	yt_analyse 132 "$WORK/sample" > "$WORK/rates"
+	grep -q '375000 tcp 1 1' "$WORK/rates" && grep -q '2000000 udp 0 1' "$WORK/rates" &&
+		[ "$(grep -c 'tcp 1 ' "$WORK/rates")" = 1 ] || exit 1
+	now=$(date +%s)
+	printf '%s 192.0.2.3 tcp 500000 0\n%s 192.0.2.3 tcp 300000 1\n1 192.0.2.3 tcp 1000 0\n' "$now" "$now" > "$YT_RAM.history"
+	yt_quality | grep -qx '192.0.2.3 tcp 2 400000 1 0 0' || exit 1
+	echo '1|3|cand|tls' > "$WORK/in"
+	echo '#hardmix|google|3|3|3|50|50|0|0|1|cand|tls' > "$WORK/hm"
+	echo '1 7500000 0.1 4.1 0 20' > "$WORK/raw"
+	video_scores "$WORK/in" "$WORK/hm" "$WORK/raw" | grep -q "^#vcheck|google|insufficient|" || exit 1
+	echo '1 7500000 0.1 4.1 0 20' >> "$WORK/raw"
+	video_scores "$WORK/in" "$WORK/hm" "$WORK/raw" | grep -q '^#video|google|97|15.00|2|100|tls' || exit 1
+	AT_DIR=$WORK EXE_DIR=$WORK AUTOTUNE_DNS=1 AUTOTUNE_DNS_FIX=1
+	printf '#pre|x.test|192.0.2.9|0|2|0|3|3|addr\n#pre|bad.test|192.0.2.9|0|2|0|3|3|addr\n' > "$WORK/pre.raw"
+	cat > "$WORK/diag.sh" <<'STUB'
+#!/bin/sh
+if [ "$1" = dnsv ]; then
+	echo 'x.test|spoof|192.0.2.9|192.0.2.1'
+	echo 'bad.test|stub|192.0.2.9|192.0.2.2'
+else
+	echo '#prectl|ok|2|2'
+	echo '#pre|x.test|192.0.2.1|2|2|3|0|3|open'
+	echo '#pre|bad.test|192.0.2.2|0|2|0|3|3|addr'
+fi
+STUB
+	chmod +x "$WORK/diag.sh"
+	pre_dns_retry
+	[ "$(cat "$WORK/recovered")" = 'x.test|192.0.2.1' ] && grep -q 'bad.test|192.0.2.9' "$WORK/pre.raw"
+) && ok "video counters, IPv6, reset, score, median expiry and isolated DNS recovery" || bad "network r231 regression"
 rm -f /tmp/nfq.proc /tmp/nfq.empty
 KL=/tmp/zapret2.d/diag-last
 check "every check keeps its own last result: the health run is kept whole, listed with its time, its findings given for the page" "cmp -s /tmp/hl.log $KL.health && $DG last | grep -q '^kind|health|[0-9][0-9]*\$' && $DG last | grep -qx 'find|health|[0-9]*' && $DG last | grep -q '^F@info|glinet|' && $DG last health | cmp -s - /tmp/hl.log"
@@ -1863,6 +2259,37 @@ check "stock OpenWrt: no GL.iNet finding, offloading off" "! grep -q glinet /tmp
 rm -rf /tmp/ytfx; mkdir -p /tmp/ytfx
 echo '10.1.2.3 => testisp-abc1 (10.1.2.0/24)' > /tmp/ytfx/map
 echo '{"url":"https://rr2---sn-tsta-x1.googlevideo.com/videoplayback?expire=1&mn=sn-tsta-x1%2Csn-tstb&ms=au"}' > /tmp/ytfx/player
+# No public video, credentials or minute-long sleeps in this fixture.
+(
+	sed -n '/^yt_matrix()$/,/^}/p; /^yt_target()$/,/^}/p; /^yt_pair()$/,/^}/p; /^yt_load()$/,/^}/p' "$DG" > /tmp/yt-load.sh
+	. /tmp/yt-load.sh
+	sc_api() { echo '{"streamingData":{"adaptiveFormats":[{"itag":140,"url":"https://invalid/"},{"itag":136,"url":"https://rr1---sn-test.googlevideo.com/videoplayback?fake"}]}}'; }
+	sleep() { :; }
+	curl() {
+		case "$*" in *"https://rr1---sn-test.googlevideo.com/videoplayback?fake") ;; *) exit 2 ;; esac
+		case "$*" in
+			*redirect_url*) [ -z "$unsafe" ] || echo https://example.invalid/path; return 0 ;;
+			*--next*)
+				case "$*" in *--max-filesize\ 1000000\ *) for item in 1 2 3 4 5; do echo '206 1 1000000 1 0.1 192.0.2.44 0'; done; return 0 ;; esac
+				echo "206 1 6000000 0.5 192.0.2.44"
+				echo "206 $reconnected 3750000 10 192.0.2.44"
+				return 28 ;;
+		esac
+		if [ -n "$redirect" ]; then echo "302 0"; return 35; fi
+		if [ -n "$slow" ]; then echo "206 1024"; return 28; fi
+		while [ "$1" != --max-filesize ] && [ "$#" -gt 0 ]; do shift; done
+		echo "206 $2"
+	}
+	[ "$(yt_load 1440)" = "done 1440 90000000 12 0 0 0" ] &&
+	[ "$(yt_load 2160)" = "done 2160 187500000 12 0 0 0" ] &&
+	[ "$(slow=1 yt_load 1440)" = "done 1440 12288 0 12 12 28" ] &&
+	[ "$(redirect=1 yt_load 1440)" = "done 1440 0 0 12 12 35" ] &&
+	[ "$(yt_load matrix | wc -l)" = 11 ] &&
+	[ "$(unsafe=1 yt_load matrix)" = unavailable ] &&
+	[ "$(reconnected=0 yt_load pair)" = "pair 96.00 3.00 3750000 28 0 0" ] &&
+	[ "$(reconnected=1 yt_load pair)" = unavailable ] &&
+	! yt_load 1080
+) && ok "video-only load targets, stalled ranges and invalid mode" || bad "video load check"
 cp /etc/hosts /tmp/hosts.yt
 for i in 1 2 3; do echo "$STUB_IP rr$i---sn-tsta-x1.googlevideo.com"; echo "$STUB_SILENT rr$i---sn-tstb.googlevideo.com"; done >> /etc/hosts
 echo "$STUB_IP www.youtube.com" >> /etc/hosts
@@ -1942,6 +2369,8 @@ check "automatic again: tested once more; a device that went to Google even once
 echo 'aa:bb:cc:dd:ee:01|2|1|0|0|0|2|1' > /tmp/scc
 DIAG_SC_COUNTERS=/tmp/scc $DG skipcache tick > /tmp/sc.log 2>&1
 check "automatic: fewer than 6 refusals = no verdict yet" "$DG skipcache status | grep -q '^dev|aa:bb:cc:dd:ee:01|auto|auto|on|'"
+# Force a rebuild by simulating an external change to the live chain.
+nft add rule inet zapret2_luci_skipcache luci_screfuse counter
 DIAG_SC_COUNTERS=/tmp/scc $DG skipcache apply > /tmp/sc.log 2>&1
 DIAG_SC_COUNTERS=/tmp/scc $DG skipcache tick > /tmp/sc.log 2>&1
 check "automatic: the refusals counted before the table was built again are kept - 3 before and 3 after make the verdict" "$DG skipcache status | grep -q '^dev|aa:bb:cc:dd:ee:01|auto|auto|off|[0-9]*|refused 6 times, not one connection to Google'"
@@ -2132,7 +2561,7 @@ export PK_PODKOP=/tmp/pkcfg PK_UCI=/tmp/pk-uci2.sh PK_DIR=/tmp/pkd PK_HOSTS=/tmp
 $PKS build > /tmp/pkb.log 2>&1
 check "Podkop kill switch: the list is built from Podkop's sections - its own names, a community list, a local file; an exclusion section goes to the list of names left alone; what cannot be read is said" "[ \"\$(tr '\n' ' ' < /tmp/pkh.txt)\" = 'ai.test kill.test local.test wild.test ' ] && [ \"\$(tr '\n' ' ' < /tmp/pkx.txt)\" = 'direct.test other.test ' ] && grep -q 'could not be read: community list nosuch' /tmp/pkb.log && ! grep -rq secret /tmp/pkh.txt /tmp/pkb.log"
 $LUCI/sync_config.sh -o /tmp/pk.cand > /dev/null 2>&1
-check "kill switch: off by default - nothing in the config, the status says off and names the sections" "! grep -q podkop_kill /tmp/pk.cand && $PKS status | grep -qx 'kill|off' && $PKS status | grep -qx 'names|4|2' && $PKS status | grep -qx 'section|main|proxy' && $PKS status | grep -qx 'section|ex|exclusion'"
+check "kill switch: enabled by default with Podkop and names the sections" "grep -q podkop_kill /tmp/pk.cand && $PKS status | grep -qx 'kill|on' && $PKS status | grep -qx 'names|4|2' && $PKS status | grep -qx 'section|main|proxy' && $PKS status | grep -qx 'section|ex|exclusion'"
 uci set zapret2.config.PODKOP_KILL=1; uci commit zapret2
 $LUCI/sync_config.sh -o /tmp/pk.cand > /dev/null 2>&1
 $LUCI/check-opt.sh -c /tmp/pk.cand > /tmp/pkc.log 2>&1; rcp=$?
@@ -2219,8 +2648,8 @@ echo 10.20.30.41 > /tmp/psd/srv.example.net; echo 198.18.0.9 > /tmp/psd/fake.exa
 : > /tmp/pscfg
 export PK_PODKOP=/tmp/pscfg PK_UCI=/tmp/ps-uci.sh PS_DNS=/tmp/psd
 $PSS apply > /dev/null 2>&1
-PT1=$(nft list table inet zapret2_luci_pksrv 2>/dev/null | tr -s ' \t\n' ' '); PSV=$($PSS status | tr '\n' ' ')
-check "zapret2 leaves Podkop's own server alone: its addresses from Podkop's settings (a name resolved, an address as it is, no IPv6 literal, never a fake address), the router's packets to them carry the desync mark (output hook) so zapret2 skips them, a refresh every 10 minutes" "echo '$PT1' | grep -q '10.20.30.40, 10.20.30.41 }' && ! echo '$PT1' | grep -q '198.18' && echo '$PT1' | grep -qE 'hook output priority (-150|mangle)' && echo '$PT1' | grep -q 'meta mark set meta mark | 0x40000000' && echo '$PSV' | grep -q 'active|1 servers|2' && grep -q 'podkop-srv.sh refresh.*zapret2-luci-pksrv' /etc/crontabs/root"
+PT1=$(nft -y list table inet zapret2_luci_pksrv 2>/dev/null | tr -s ' \t\n' ' '); PSV=$($PSS status | tr '\n' ' ')
+check "zapret2 leaves Podkop's own server alone: its addresses from Podkop's settings (a name resolved, an address as it is, no IPv6 literal, never a fake address), the router's packets to them carry the desync mark (output hook) so zapret2 skips them, a refresh every 10 minutes" "echo '$PT1' | grep -q '10.20.30.40, 10.20.30.41 }' && ! echo '$PT1' | grep -q '198.18' && echo '$PT1' | grep -qE 'hook output priority -148;' && echo '$PT1' | grep -q 'meta mark set meta mark | 0x40000000' && echo '$PSV' | grep -q 'active|1 servers|2' && grep -q 'podkop-srv.sh refresh.*zapret2-luci-pksrv' /etc/crontabs/root"
 rm -f /tmp/psd/srv.example.net; PS_DNS=/tmp/psd $PSS refresh; PT2=$(nft list set inet zapret2_luci_pksrv srv4 2>/dev/null | grep -c 10.20.30.41)
 check "Podkop's own server: a name that cannot be resolved right now does not take the rule away (refresh keeps it), a change of the addresses rebuilds it" "[ '$PT2' = 1 ] || nft list set inet zapret2_luci_pksrv srv4 | grep -q 10.20.30.40"
 PK_PODKOP=/tmp/nosuch $PSS apply > /dev/null 2>&1
@@ -2350,7 +2779,7 @@ $DG fastfail syn off >/dev/null 2>&1
 if [ -f /tmp/ffn.keep3 ]; then mv /tmp/ffn.keep3 /etc/zapret2-luci/fastfail.nets; else rm -f /etc/zapret2-luci/fastfail.nets; fi
 rm -f /tmp/ffw.stat /tmp/ffw.ws /tmp/ffw.wsab
 /opt/zapret2/nfq2/nfqws2 --qnum=41777 --fwmark=0x40000000 --reasm-disable --lua-init=@/opt/zapret2/lua/zapret-lib.lua --lua-init=@/opt/zapret2/lua/zapret-antidpi.lua --lua-init=@$FFD/fastfail.lua \
-	--filter-tcp=443 --in-range=a --out-range=a --payload=all --lua-desync=ff_watch:t=1500:stat=/tmp/ffw.stat:win=2:wv=on:ws=1:wsn=1:wsf=/tmp/ffw.ws:wsab=/tmp/ffw.wsab > $FFD/nfq.log 2>&1 &
+	--filter-tcp=443 --in-range=a --out-range=a --payload=all --lua-desync=ff_watch:t=1500:stat=/tmp/ffw.stat:win=2:wv=on:ws=1:wsn=1:wsf=/tmp/ffw.ws:wsab=/tmp/ffw.wsab --lua-desync=ff_window:wsize=2:scale=6 > $FFD/nfq.log 2>&1 &
 FFP=$!; sleep 1
 nft delete table inet zapret2_fftest 2>/dev/null
 nft -f - <<EON
@@ -2363,20 +2792,23 @@ table inet zapret2_fftest {
 		ip daddr $STUB_IP tcp dport 443 meta mark and 0x40000000 == 0 ct original packets gt 6 queue num 41777 bypass
 	}
 	chain after { type filter hook output priority 100;
-		ip daddr $STUB_IP tcp dport 443 tcp flags & (syn | ack) == syn tcp window 2 tcp option window count 1 counter comment "s1"
+		ip daddr $STUB_IP tcp dport 443 tcp flags & (syn | ack) == syn tcp window 2 tcp option window count 6 counter comment "s1"
 		ip daddr $STUB_IP tcp dport 443 tcp flags & (syn | ack) == syn tcp window 2 tcp option window missing counter comment "small"
-		ip daddr $STUB_IP tcp sport 47001 tcp dport 443 tcp flags & syn == 0 tcp window > 8000 counter comment "fixed"
-		ip daddr $STUB_IP tcp sport 47002 tcp dport 443 tcp flags & syn == 0 tcp window > 8000 counter comment "plain"
+		ip daddr $STUB_IP tcp sport 47001 tcp dport 443 tcp flags & syn == 0 tcp window > 500 counter comment "fixed"
+		ip daddr $STUB_IP tcp sport 47002 tcp dport 443 tcp flags & syn == 0 tcp window 3-500 counter comment "plain"
 	}
 }
 EON
 ws_get() { curl -s -k -o /dev/null --local-port $1 --max-time 10 --resolve "at1.test:443:$STUB_IP" -w '%{size_download}' https://at1.test/big; echo " $?"; }
-g1=$(ws_get 47001); g2=$(ws_get 47002); sleep 9
-echo "    scale 1: downloads '$g1' '$g2'; SYNs s1 $(ffw_cnt s1) small $(ffw_cnt small); windows rewritten $(ffw_cnt fixed), plain $(ffw_cnt plain); verdict '$(cat /tmp/ffw.ws 2>/dev/null)'; A/B '$(cat /tmp/ffw.wsab 2>/dev/null)'"
+g1=$(ws_get 47001); g2=$(ws_get 47002)
+for i in $(seq 1 35); do [ -s /tmp/ffw.ws ] && break; sleep 1; done
+echo "    scale 6: downloads '$g1' '$g2'; SYNs s1 $(ffw_cnt s1) small $(ffw_cnt small); windows rewritten $(ffw_cnt fixed), plain $(ffw_cnt plain); verdict '$(cat /tmp/ffw.ws 2>/dev/null)'; A/B '$(cat /tmp/ffw.wsab 2>/dev/null)'"
 grep -i 'error\|lua' $FFD/nfq.log | head -n 5 | sed 's/^/    nfq: /'
-check "small window with scaling: the 1st connection's SYN keeps the scale option with a shift of 1 and window 2, the 2nd leaves without the option (the arms alternate); both download the whole 512 KB" "kill -0 $FFP && [ \"$g1\" = '524288 0' ] && [ \"$g2\" = '524288 0' ] && [ \"\$(ffw_cnt s1)\" = 1 ] && [ \"\$(ffw_cnt small)\" = 1 ]"
-check "small window with scaling: after the server's answer the windows the client announces are rewritten to their meaning at a shift of 1 (large again), the arm without scaling keeps its own" "[ \"\$(ffw_cnt fixed)\" -gt 5 ] && [ \"\$(ffw_cnt plain)\" -gt 5 ]"
-check "small window with scaling: the first 8 s of each counted (512 KB of data both, a few more with TLS) - not a quarter more with it = off, written with its numbers" "grep -qE '^off 1 1 1 1 51[2-9] 1 51[2-9] 1\$' /tmp/ffw.ws"
+check "small window with scaling: the 1st connection's SYN keeps the scale option with a shift of 6 and window 2, the 2nd uses the same scale; both download the whole 512 KB" "kill -0 $FFP && [ \"$g1\" = '524288 0' ] && [ \"$g2\" = '524288 0' ] && [ \"\$(ffw_cnt s1)\" = 2 ] && [ \"\$(ffw_cnt small)\" = 0 ]"
+check "small window with scaling: after the server's answer wssize_fixer restores the advertised window while wssize keeps the original value" "[ \"\$(ffw_cnt fixed)\" -gt 5 ] && [ \"\$(ffw_cnt plain)\" -gt 5 ]"
+# The final FIN can arrive outside the observation window. Only the quiet
+# counter of each arm can then be 1, with no more payload in either arm.
+check "small window with scaling: equal 512 KiB downloads select off, with no late data or gaps" "grep -qE '^off 1 1 1 1 51[2-9] 1 51[2-9] 1( 0 0 0 [01] 0){2}\$' /tmp/ffw.ws"
 kill $FFP 2>/dev/null; wait $FFP 2>/dev/null; nft delete table inet zapret2_fftest 2>/dev/null
 rm -f /tmp/ffw.ws /tmp/ffw.wsab
 FFCT=/opt/zapret2/init.d/openwrt/custom.d/50-luci-fastfail; FFW=/etc/zapret2-luci/fastfail.win
@@ -2388,36 +2820,42 @@ echo '74.125.104.0/24' > /tmp/ffn.test; [ -f /etc/zapret2-luci/fastfail.nets ] &
 cp /tmp/ffn.test /etc/zapret2-luci/fastfail.nets
 rm -f /etc/zapret2-luci/fastfail.winon /etc/zapret2-luci/fastfail.winoff
 ffc_out > /tmp/ffc.log
-check "small window off by default: no switch file = the watcher starts without it, the status says off" "grep -q 'ff_watch:t=1500\$' /tmp/ffc.log && ! grep -q 'win=' /tmp/ffc.log && $DG fastfail status | grep -qx 'winsw|off'"
+check "small window off by default: no switch file = the watcher starts without it, the status says off" "grep -q 'ff_watch:t=1500:.*:scaleonly=1:ws=' /tmp/ffc.log && ! grep -q ':ab=' /tmp/ffc.log && $DG fastfail status | grep -qx 'winsw|off'"
 $DG fastfail win on >/dev/null 2>&1
 ffc_out > /tmp/ffc.log
+check "TCP scaling off preserves the independent small window and watcher" "$DG fastfail method off && $DG fastfail status | grep -qx 'method|off' && ffc_out > /tmp/ffc-off.log && grep -q 'ff_watch:t=1500:win=2:ab=40' /tmp/ffc-off.log && ! grep -Eq ':ws=|ff_window' /tmp/ffc-off.log"
+check "TCP window auto restores testing" "$DG fastfail method auto && ffc_out > /tmp/ffc.log"
 check "fastfail small window: no verdict yet - the Lua tests it on 40 connections, the devices' first packets are queued" "grep -q 'ff_watch:t=1500:win=2:ab=40:winnets=74.125.104.0/24\$' /tmp/ffc.log && grep -q 'rule .*tcp dport 443 .*ct original packets 1-6 queue' /tmp/ffc.log"
 echo 'off 9 20 10 20' > /tmp/zapret2-fastfail.win
 cp /usr/share/zapret2-luci/fastfail.custom $FFCT
 $DG fastfail mode others on >/dev/null 2>&1; $DG tick > /tmp/fft.log 2>&1
 ffc_out > /tmp/ffc.log
-check "fastfail small window: the tick keeps the verdict 'off'; the status shows it with its numbers; then no small window and no device rule" "[ \"\$(cat $FFW)\" = 'off 9 20 10 20' ] && $DG fastfail status | grep -qx 'win|off|9|20|10|20' && grep -q 'ff_watch:t=1500\$' /tmp/ffc.log && ! grep -q 'win=' /tmp/ffc.log"
+check "fastfail small window: the tick keeps the verdict 'off'; the status shows it with its numbers; then only independent TCP scaling" "[ \"\$(cat $FFW)\" = 'off 9 20 10 20' ] && $DG fastfail status | grep -qx 'win|off|9|20|10|20' && grep -q 'ff_watch:t=1500:.*:scaleonly=1:ws=' /tmp/ffc.log && ! grep -q ':ab=' /tmp/ffc.log"
 echo 'on 9 10 4 10' > /tmp/zapret2-fastfail.win; $DG tick > /tmp/fft.log 2>&1; ffc_out > /tmp/ffc.log
-check "fastfail small window: a verdict 'on' - for every connection, no test" "grep -q 'ff_watch:t=1500:win=2:wv=on:winnets=74.125.104.0/24:ws=1:wsn=10\$' /tmp/ffc.log && grep -q 'ct original packets 1-6' /tmp/ffc.log"
-rm -f /etc/zapret2-luci/fastfail.ws /etc/zapret2-luci/fastfail.wsoff /tmp/zapret2-fastfail.ws /tmp/zapret2-fastfail.wsab
+check "fastfail small window: a verdict 'on' - for every connection, no test" "grep -q 'ff_watch:t=1500:win=2:wv=on:winnets=74.125.104.0/24:ws=1:wsn=10 --lua-desync=ff_window:wsize=2:scale=6\$' /tmp/ffc.log && grep -q 'ct original packets 1-6' /tmp/ffc.log"
+rm -f /etc/zapret2-luci/fastfail.ws109 /etc/zapret2-luci/fastfail.wsoff /tmp/zapret2-fastfail.ws /tmp/zapret2-fastfail.wsab
 uci set firewall.@defaults[0].flow_offloading=0; uci commit firewall
 ffc_out > /tmp/ffc.log
-check "window scaling: no verdict yet = tested on 10 video connections each way; the rest of the client's packets to the filtered nets queued" "grep -q 'ff_watch:t=1500:win=2:wv=on:winnets=74.125.104.0/24:ws=1:wsn=10\$' /tmp/ffc.log && grep -q 'rule .*ip daddr { 74.125.104.0/24 } ct original packets gt 6 queue' /tmp/ffc.log && $DG fastfail status | grep -qx 'wssw|on'"
+check "window scaling: no verdict yet = tested on 10 video connections each way; the rest of the client's packets to the filtered nets queued" "grep -q 'ff_watch:t=1500:win=2:wv=on:winnets=74.125.104.0/24:ws=1:wsn=10 --lua-desync=ff_window:wsize=2:scale=6\$' /tmp/ffc.log && grep -q 'rule .*ip daddr { 74.125.104.0/24 } ct original packets gt 6 queue' /tmp/ffc.log && $DG fastfail status | grep -qx 'wssw|on'"
 echo 'on 9 10 8 10 2100 10 900 10' > /tmp/zapret2-fastfail.ws; $DG tick > /tmp/fft.log 2>&1; ffc_out > /tmp/ffc.log
-check "window scaling: the tick keeps the verdict 'on' with its numbers; then for every connection" "[ \"\$(cat /etc/zapret2-luci/fastfail.ws)\" = 'on 9 10 8 10 2100 10 900 10' ] && grep -q ':ws=on\$' /tmp/ffc.log && $DG fastfail status | grep -qx 'ws|on|9|10|8|10|2100|10|900|10'"
-echo 'off 9 10 9 10 700 10 690 10' > /etc/zapret2-luci/fastfail.ws; ffc_out > /tmp/ffc.log
-check "window scaling: a verdict 'off' = the small window without scaling and no rule for the rest of the packets" "grep -q 'winnets=74.125.104.0/24\$' /tmp/ffc.log && ! grep -q ':ws=' /tmp/ffc.log && ! grep -q 'packets gt 6' /tmp/ffc.log"
+check "window scaling: the tick keeps the verdict 'on' with its numbers; then for every connection" "[ \"\$(cat /etc/zapret2-luci/fastfail.ws109)\" = 'on 9 10 8 10 2100 10 900 10' ] && grep -q ':ws=on --lua-desync=ff_window:wsize=2:scale=6\$' /tmp/ffc.log && $DG fastfail status | grep -qx 'ws|on|9|10|8|10|2100|10|900|10'"
+echo 'off 9 10 9 10 700 10 690 10' > /etc/zapret2-luci/fastfail.ws109; ffc_out > /tmp/ffc.log
+check "window scaling: a verdict 'off' = stock wssize and no rule for the rest of the packets" "grep -q 'winnets=74.125.104.0/24:ws=plain --lua-desync=ff_window:wsize=2:scale=6\$' /tmp/ffc.log && ! grep -q 'packets gt 6' /tmp/ffc.log"
 uci set firewall.@defaults[0].flow_offloading=1; uci commit firewall; ffc_out > /tmp/ffc.log
 check "window scaling: not used with flow offloading in the firewall (the router would not see every packet), the status says why" "! grep -q ':ws=' /tmp/ffc.log && $DG fastfail status | grep -qx 'wssw|offload'"
 uci set firewall.@defaults[0].flow_offloading=0; uci commit firewall
-echo 'on 1 1 1 1 9 1 9 1' > /etc/zapret2-luci/fastfail.ws; echo x > /tmp/zapret2-fastfail.wsab
+echo 'on 1 1 1 1 9 1 9 1' > /etc/zapret2-luci/fastfail.ws109; echo x > /tmp/zapret2-fastfail.wsab
 rm -f $FFCT; $DG fastfail wintest > /tmp/ff.log 2>&1
-check "fastfail small window: test it again - both verdicts forgotten, the status says it is being tested" "[ ! -f $FFW ] && [ ! -f /tmp/zapret2-fastfail.win ] && [ ! -f /etc/zapret2-luci/fastfail.ws ] && [ ! -f /tmp/zapret2-fastfail.wsab ] && $DG fastfail status | grep -qx 'win|test|0|0|0|0' && ! $DG fastfail status | grep -q '^ws|' && ! $DG fastfail scale off >/dev/null 2>&1"
+check "fastfail small window: test it again - scaling verdict and samples preserved" "[ ! -f $FFW ] && [ ! -f /tmp/zapret2-fastfail.win ] && [ -s /etc/zapret2-luci/fastfail.ws109 ] && [ -s /tmp/zapret2-fastfail.wsab ] && $DG fastfail status | grep -qx 'win|test|0|0|0|0' && ! $DG fastfail scale off >/dev/null 2>&1"
+rm -f /etc/zapret2-luci/fastfail.ws109 /tmp/zapret2-fastfail.wsab /tmp/zapret2-fastfail.ws
 echo 'on 9 10 4 10' > $FFW
 $DG fastfail win off > /tmp/ff.log 2>&1; rc=$?; ffc_out > /tmp/ffc.log
-check "small window switched off by hand: the watcher starts without it although the verdict is 'on'; the status says so" "[ $rc = 0 ] && [ ! -f /etc/zapret2-luci/fastfail.winon ] && grep -q 'ff_watch:t=1500\$' /tmp/ffc.log && ! grep -q 'win=' /tmp/ffc.log && $DG fastfail status | grep -qx 'winsw|off'"
+check "small window switched off by hand: the watcher starts without it although the verdict is 'on'; the status says so" "[ $rc = 0 ] && [ ! -f /etc/zapret2-luci/fastfail.winon ] && grep -q 'ff_watch:t=1500:.*:scaleonly=1:ws=' /tmp/ffc.log && ! grep -q ':ab=' /tmp/ffc.log && $DG fastfail status | grep -qx 'winsw|off'"
+check "manual fixer still runs without the small window" "$DG fastfail method wssize_fixer && ffc_out | grep -q ':ws=on --lua-desync=ff_window'"
+check "independent rate monitoring without any window rewrite" "$DG fastfail method off && $DG fastfail rate on && ffc_out > /tmp/rate-on.log && grep -q ':rate=on:ratenets=' /tmp/rate-on.log && grep -q 'packets gt 6' /tmp/rate-on.log && ! grep -q ':win=' /tmp/rate-on.log"
+check "rate off stops extra queueing, invalid mode rejected" "$DG fastfail rate off && ! ffc_out | grep -q 'packets gt 6' && ! $DG fastfail rate wrong && $DG fastfail rate auto && $DG fastfail method auto"
 $DG fastfail win on > /tmp/ff.log 2>&1; rc=$?; ffc_out > /tmp/ffc.log
-check "small window switched on again: its verdict 'on' in force again; a value nobody knows refused" "[ $rc = 0 ] && [ -f /etc/zapret2-luci/fastfail.winon ] && grep -q 'ff_watch:t=1500:win=2:wv=on:winnets=74.125.104.0/24:ws=1:wsn=10\$' /tmp/ffc.log && $DG fastfail status | grep -qx 'winsw|on' && ! $DG fastfail win maybe >/dev/null 2>&1"
+check "small window switched on again: its verdict 'on' in force again; a value nobody knows refused" "[ $rc = 0 ] && [ -f /etc/zapret2-luci/fastfail.winon ] && grep -q 'ff_watch:t=1500:win=2:wv=on:winnets=74.125.104.0/24:ws=1:wsn=10 --lua-desync=ff_window:wsize=2:scale=6\$' /tmp/ffc.log && $DG fastfail status | grep -qx 'winsw|on' && ! $DG fastfail win maybe >/dev/null 2>&1"
 rm -f $FFW /etc/zapret2-luci/fastfail.winon
 $DG fastfail mode others off >/dev/null 2>&1
 nft delete table inet zapret2_luci_pairs 2>/dev/null; rm -f /tmp/zapret2.d/pairs.sig
@@ -2483,6 +2921,9 @@ gvx() { DIAG_GVN_CONFDIR=$GVD DIAG_GVN_CALLS=/tmp/gvn.calls DIAG_GVN_DNSMASQ="${
 for f in skipcache.modes skipcache.nets; do [ -f /etc/zapret2-luci/$f ] && cp /etc/zapret2-luci/$f /tmp/gvk.$f; done
 echo '85.113.32.0/24' > /etc/zapret2-luci/skipcache.nets; printf '%s\n' '*|on|on|1||' > /etc/zapret2-luci/skipcache.modes
 gvx skipcache apply > /tmp/gvn.log 2>&1
+check "removal drops the active Google video table and dnsmasq rules even when the cache switch is on" "nft list table inet zapret2_luci_gvn >/dev/null 2>&1 && [ -f $GVD/zapret2-luci-gvn.conf ] && gvx gvn remove && ! nft list table inet zapret2_luci_gvn >/dev/null 2>&1 && [ ! -f $GVD/zapret2-luci-gvn.conf ]"
+: > /tmp/gvn.calls
+gvx skipcache apply > /tmp/gvn.log 2>&1
 nft list table inet zapret2_luci_gvn > /tmp/gvn.nft 2>&1; nft list table inet zapret2_luci_skipcache > /tmp/gvc.nft 2>&1
 grep -E 'ct mark set' /tmp/gvn.nft | sed 's/^[[:space:]]*/    /'; sed 's/^/    drop-in: /' $GVD/zapret2-luci-gvn.conf 2>/dev/null
 check "cache by name: with the cache switch in use dnsmasq lists every *.googlevideo.com (one restart) and the router marks Google's servers and the caches apart" "grep -qx 'nftset=/googlevideo.com/4#inet#zapret2_luci_gvn#gvdns4' $GVD/zapret2-luci-gvn.conf && [ \"\$(grep -c 'dnsmasq restart' /tmp/gvn.calls)\" = 1 ] && grep -q 'ip daddr @gvdns4 ip daddr @goog4 ct mark set ct mark | 0x00200000' /tmp/gvn.nft && grep -q 'ip daddr @gvdns4 ip daddr != @goog4 ct mark set ct mark | 0x00100000' /tmp/gvn.nft && ! grep -q 'luci_gvban\|luci_gvout\|gvdead4' /tmp/gvn.nft"
@@ -2490,7 +2931,31 @@ check "cache by name: the cache switch refuses and counts every cache by its mar
 grep -E 'scopen|@gact' /tmp/gvc.nft | sed 's/^[[:space:]]*/    /' | cut -c1-170
 check "stuck player: where the cache is refused the table notes Google's video data per device and opens the cache to a device that still knocks 15 s after its first refusal with no such data (first refusal noted, later one accepted and counted, kept open while it uses the cache)" "grep -q 'set scopen' /tmp/gvc.nft && grep -q 'ct direction reply meta length > 1000 ct mark & 0x00200000 != 0x00000000 update @gact { ip daddr }' /tmp/gvc.nft && grep -qE '(tcp flags & \\(syn \\| ack\\) == syn|tcp flags syn / syn,ack) ip saddr != @scb add @sca \\{ ip saddr \\} add @scb \\{ ip saddr \\}' /tmp/gvc.nft && grep -qE 'ip saddr @scb ip saddr != @sca ip saddr != @gact add @scopen \\{ ip saddr \\} counter packets 0 bytes 0 accept comment \"\\*\\|op\"' /tmp/gvc.nft && grep -q 'ip saddr @scopen ip daddr @cache update @scopen { ip saddr }' /tmp/gvc.nft && grep -q 'ip saddr @scopen ip daddr @cache counter packets 0 bytes 0 accept' /tmp/gvc.nft && gvx skipcache status | grep -qx 'open|on|0|0|0'"
 check "stuck player: the opening rule stands before the refusal" "awk '/add @scopen/ { a = NR } /reject with tcp reset comment \"\\*\\|rt\"/ && !b { b = NR } END { exit !(a && b && a < b) }' /tmp/gvc.nft"
+check "manual cache refusal ignores rate hints" "! grep -q '@scslow' /tmp/gvc.nft"
+printf '%s\n' '*|auto|on|1||' 'aa:bb:cc:dd:ee:01|on|on|1||' 'aa:bb:cc:dd:ee:02|auto|on|1||' > /etc/zapret2-luci/skipcache.modes
+gvx skipcache apply >/dev/null 2>&1
+nft list chain inet zapret2_luci_skipcache luci_screfuse > /tmp/slow.nft
+check "automatic cache retry is scoped to new client connections after explicit device policy" "awk '/ct state established return/ {a=NR} /ee:01.*reject/ {b=NR} /ee:01.*@scslow/ {bad=1} /ee:02.*@scslow/ && !c {c=NR} /ee:02.*reject/ && !d {d=NR} END {exit !(!bad && a && a<b && b<c && c<d)}' /tmp/slow.nft"
+(
+	sed -n '/^sc_rates()$/,/^}/p; /^sc_rate_tick()$/,/^}/p' "$DG" > /tmp/slow.sh
+	. /tmp/slow.sh
+	pd_now() { echo 1200; }
+	c6_active() { return 1; }
+	zap_log() { :; }
+	FF_CD=/tmp/slow.sh SC_T=zapret2_luci_skipcache SC_HIDDEN=/tmp/slow.hidden SC_NOOPEN=/tmp/slow.disabled
+	ff_rate_mode() { echo on; }
+	printf '%s\n' '1190 192.168.77.6 74.125.104.231 375000' '900 192.168.77.5 74.125.104.231 375000' '1190 999.1.1.1 74.125.104.231 375000' > /tmp/zapret2-fastfail.rate
+	[ "$(sc_rates | wc -l)" = 1 ] || exit 1
+	sc_rate_tick
+	nft list set inet "$SC_T" scslow | grep -q '192.168.77.6'
+) && ok "slow video: timed entry only for the affected device" || bad "slow video timed cache retry"
+rm -f /tmp/zapret2-fastfail.rate /tmp/slow.nft /tmp/slow.sh
+printf '%s\n' '*|on|on|1||' > /etc/zapret2-luci/skipcache.modes
+gvx skipcache apply >/dev/null 2>&1
 nft add element inet zapret2_luci_skipcache scopen '{ 192.168.77.7 }'; gvx skipcache apply > /dev/null 2>&1
+nft add element inet zapret2_luci_skipcache sca '{ 192.0.2.3 }'
+gvx skipcache apply >/dev/null 2>&1
+check "same cache rules keep learned clients and report capacity" "nft list set inet zapret2_luci_skipcache sca | grep -q 192.0.2.3 && gvx monitor | grep -qx 'set|sca|1|512'"
 SO1=$(nft list set inet zapret2_luci_skipcache scopen 2>/dev/null | tr -s ' 	
 ' ' ')
 nft delete table inet zapret2_luci_skipcache 2>/dev/null; echo 192.168.77.8 > /etc/zapret2-luci/skipcache.opened; gvx skipcache apply > /dev/null 2>&1
@@ -2502,10 +2967,11 @@ gvx skipcache open off > /tmp/gvn.open 2>&1; nft list table inet zapret2_luci_sk
 check "stuck player: 'skipcache open off' takes it out (the cache is only refused), 'open on' puts it back; the minute step keeps the choice" "grep -qx 'open|off' /tmp/gvn.open && ! grep -q scopen /tmp/gvc.nft2 && grep -q 'reject with tcp reset' /tmp/gvc.nft2 && gvx tick >/dev/null 2>&1 && ! nft list set inet zapret2_luci_skipcache scopen >/dev/null 2>&1 && gvx skipcache open on | grep -qx 'open|on|0|0|0' && nft list set inet zapret2_luci_skipcache scopen >/dev/null 2>&1"
 gvx skipcache apply >/dev/null 2>&1; gvx tick >/dev/null 2>&1
 check "cache by name: again and by the minute step = nothing more (no second restart of dnsmasq)" "[ \"\$(grep -c 'dnsmasq restart' /tmp/gvn.calls)\" = 1 ] && nft list chain inet zapret2_luci_gvn luci_gvmark >/dev/null 2>&1"
-nft add chain inet zapret2_luci_gvn luci_gvban '{ type filter hook forward priority filter - 1; }'; sed -i 's/^3 /2 /' /tmp/zapret2.d/gvn.stamp
+nft add chain inet zapret2_luci_gvn luci_gvban '{ type filter hook forward priority filter - 1; }'; sed -i 's/^[0-9][0-9]* /3 /' /tmp/zapret2.d/gvn.stamp
+nft add element inet zapret2_luci_gvn gvdns6 '{ 2001:db8::33 timeout 10m }'
 nft add element inet zapret2_luci_gvn gvdns4 '{ 74.125.104.230 }'
 gvx tick >/dev/null 2>&1
-check "cache by name: the table of an older build (with its ban chain) is rebuilt once, the addresses dnsmasq gave are kept" "! nft list chain inet zapret2_luci_gvn luci_gvban >/dev/null 2>&1 && nft list set inet zapret2_luci_gvn gvdns4 | grep -q 74.125.104.230 && gvx skipcache status | grep -qx 'byname|on|1'"
+check "cache by name: the table of an older build (with its ban chain) is rebuilt once, the addresses dnsmasq gave are kept" "! nft list chain inet zapret2_luci_gvn luci_gvban >/dev/null 2>&1 && grep -q '^4 ' /tmp/zapret2.d/gvn.stamp && nft list set inet zapret2_luci_gvn gvdns6 | grep -q '2001:db8::33 .*expires [0-9]m' && nft list set inet zapret2_luci_gvn gvdns4 | grep -q 74.125.104.230 && gvx skipcache status | grep -qx 'byname|on|1'"
 check "cache names: automatic by default and not hidden while no video has come from Google's servers (a player may have no other server) - no 'no such name' line, the status says so" "! grep -q bogus $GVD/zapret2-luci-gvn.conf && gvx skipcache status | grep -qx 'hide|noalt|auto' && [ ! -f /tmp/zapret2.d/sc.hidden ]"
 gvx skipcache hide on >/dev/null 2>&1
 sed 's/^/    drop-in now: /' $GVD/zapret2-luci-gvn.conf 2>/dev/null
@@ -2770,9 +3236,9 @@ $DG fastfail off > /dev/null 2>&1
 DIAG_TEST_HOUR=04 $DG tick > /tmp/fft.log 2>&1
 check "speed-up automatic: one restart a night at most" "[ ! -f $FFC ] && grep -q 'starts at night' /tmp/fft.log"
 rm -f /tmp/zapret2.d/ff.night; DIAG_TEST_HOUR=04 $DG tick > /dev/null 2>&1
-rm -f /tmp/zapret2.d/ff.night /etc/zapret2-luci/fastfail.ws; echo 'off 5 10 5 10 100 10 100 10' > /tmp/zapret2-fastfail.ws
+rm -f /tmp/zapret2.d/ff.night /etc/zapret2-luci/fastfail.ws109; echo 'off 5 10 5 10 100 10 100 10' > /tmp/zapret2-fastfail.ws
 DIAG_TEST_HOUR=12 $DG tick > /tmp/fft.log 2>&1
-check "speed-up automatic: window scaling that did not help - its restart is put off to the night (by hand it is done at once)" "[ -f $FFC ] && [ -f /tmp/zapret2.d/ff.pend ] && cmp -s /tmp/zapret2-fastfail.ws /etc/zapret2-luci/fastfail.ws && $DG fastfail status | grep -qx 'self|on|pend|'"
+check "speed-up automatic: window scaling that did not help - its restart is put off to the night (by hand it is done at once)" "[ -f $FFC ] && [ -f /tmp/zapret2.d/ff.pend ] && cmp -s /tmp/zapret2-fastfail.ws /etc/zapret2-luci/fastfail.ws109 && $DG fastfail status | grep -qx 'self|on|pend|'"
 DIAG_TEST_HOUR=04 $DG tick > /tmp/fft.log 2>&1
 check "speed-up automatic: the put-off restart is done at night, once" "[ ! -f /tmp/zapret2.d/ff.pend ] && [ -s /tmp/zapret2.d/ff.night ] && [ -f $FFC ]"
 rm -f /etc/zapret2-luci/skipcache.noopen /etc/zapret2-luci/skipcache.openv /tmp/zapret2.d/sc.openw
@@ -2788,6 +3254,7 @@ $DG skipcache hide on > /dev/null 2>&1
 $DG fastfail item win off > /tmp/ff.log 2>&1; rc=$?
 FI1=$($DG fastfail status | grep '^self|'); DIAG_TEST_HOUR=04 $DG tick > /dev/null 2>&1; rm -f /tmp/zapret2.d/ff.night
 check "speed-up: in Automatic one function is put by hand (small window off) - it stays so over the minute step, the status names it, the others stay automatic" "[ $rc = 0 ] && grep -qx win /etc/zapret2-luci/fastfail.hand && [ ! -f /etc/zapret2-luci/fastfail.winon ] && [ -f /etc/zapret2-luci/fastfail.synon ] && echo '$FI1' | grep -q '^self|on|.*|win\$'"
+check "ending cut handshakes off leaves SYN handling and scaling in place" "$DG fastfail item watcher off && ffc_out > /tmp/independent.log && grep -q ':syn=.*:cut=off' /tmp/independent.log && grep -q ':scaleonly=1:ws=' /tmp/independent.log && $DG fastfail item watcher auto"
 $DG fastfail item hide auto > /tmp/ff.log 2>&1; rc=$?
 check "speed-up: hiding the names of the cache is one of the automatic functions - given back to the router it is automatic" "[ $rc = 0 ] && grep -qx auto /etc/zapret2-luci/skipcache.hide && grep -qx win /etc/zapret2-luci/fastfail.hand"
 $DG fastfail item win auto > /tmp/ff.log 2>&1; rc=$?
@@ -2803,7 +3270,7 @@ $DG fastfail item watcher auto > /tmp/ff.log 2>&1; rc=$?; IH=$($DG fastfail stat
 check "speed-up: one function given back to the router, the others stay by hand" "[ $rc = 0 ] && [ '$IH' = 'self|on|||open,win,syn' ]"
 $DG fastfail self off > /dev/null 2>&1; : > /etc/zapret2-luci/fastfail.synon
 $DG fastfail master off > /dev/null 2>&1
-rm -f /tmp/zapret2-fastfail.ws /etc/zapret2-luci/fastfail.ws /tmp/zapret2.d/ff.night; [ -n "$fsw" ] || rm -f /etc/zapret2-luci/fastfail.winon; [ -n "$fss" ] || rm -f /etc/zapret2-luci/fastfail.synon
+rm -f /tmp/zapret2-fastfail.ws /etc/zapret2-luci/fastfail.ws109 /tmp/zapret2.d/ff.night; [ -n "$fsw" ] || rm -f /etc/zapret2-luci/fastfail.winon; [ -n "$fss" ] || rm -f /etc/zapret2-luci/fastfail.synon
 check "watcher master: only on and off" "! $DG fastfail master 'on;id' >/dev/null 2>&1 && ! $DG fastfail master >/dev/null 2>&1 && ! $DG fastfail master auto >/dev/null 2>&1"
 rm -f $FFM $FFH /tmp/zapret2.d/ff.try /tmp/zapret2.d/ff.why /tmp/fft.log /tmp/fft2.log
 $DG load > /tmp/ld.log 2>&1; rc=$?
@@ -3019,6 +3486,12 @@ SC=/tmp/sc; rm -rf $SC; mkdir -p $SC/pkg $SC/bad
 A=$( $H3 status | sed -n 's/^ARCH=//p' )
 XZ=/opt/zapret2-luci/xzdec
 check "the shipped xz unpacker that runs on this CPU is in place after the install" "[ -x $XZ ] && [ \"\$($XZ < /usr/share/zapret2-luci/xzdec/test.xz)\" = 'xz ok' ] && $H3 status | grep -q '^UNXZ=1'"
+mkdir -p $SC/mock
+printf '#!/bin/sh\n[ \"$1\" = -V ] && { echo \"curl 8.0\"; echo \"Features: IPv6\"; exit 0; }\nexit 1\n' > $SC/mock/curl
+printf '#!/bin/sh\necho called > %s\nexit 0\n' "$SC/ensure.called" > $SC/mock/start-stop-daemon
+chmod 755 $SC/mock/curl $SC/mock/start-stop-daemon
+CURLH3_AUTO_INSTALL=1 PATH=$SC/mock:$PATH $H3 ensure > /tmp/h3ensure.log 2>&1
+check "ensure starts the verified HTTP/3 curl setup automatically when system curl lacks HTTP/3" "grep -q 'setup started' /tmp/h3ensure.log && [ -f $SC/ensure.called ]"
 XD=/tmp/xzd; rm -rf $XD; mkdir -p $XD
 cp /usr/share/zapret2-luci/xzdec/* $XD/
 printf 'not a program\n' > $XD/xzdec.bad
@@ -3086,7 +3559,7 @@ $H3 remove > /tmp/h3r.log 2>&1
 check "remove" "grep -q removed /tmp/h3r.log && [ ! -e $CURL_H3_BIN ] && $H3 status | grep -q '^INSTALLED=0'"
 export CURL_H3_UNXZ="gunzip -c"
 $H3 auto > /tmp/h3a1.log 2>&1; rca=$?
-check "nothing downloads curl by itself: no such command, and the install of the package left no download behind" "[ $rca != 0 ] && [ ! -e $CURL_H3_BIN ] && ! grep -q 'curl-h3.sh auto' /usr/lib/opkg/info/luci-app-zapret2*.postinst /lib/apk/db/scripts.tar.gz 2>/dev/null"
+check "the package postinst starts HTTP/3 curl setup, no manual download command remains" "if command -v apk >/dev/null; then tar -xzOf /lib/apk/db/scripts.tar.gz 2>/dev/null | grep -q 'curl-h3.sh ensure'; else grep -q 'curl-h3.sh ensure' /usr/lib/opkg/info/luci-app-zapret2*.postinst-pkg; fi && ! grep -q 'Download curl with HTTP/3' /www/luci-static/resources/view/zapret2/atui.js"
 $H3 remove >/dev/null 2>&1
 CURL_H3_API=file://$SC/good.json $H3 install >/dev/null 2>&1; H3W
 check "install by hand after a removal" "$H3 status | grep -q '^INSTALLED=1'"
@@ -3100,12 +3573,52 @@ sec_28()
 {
 echo
 echo "================ [t+$(( $(date +%s) - T0 ))s] 28. the plugin updates itself from its releases ================"
+(
+	SU_WORK=/tmp/refresh-test
+	mkdir -p "$SU_WORK"
+	sed -n '/^pm_install()$/,/^}/p' "$SU" > "$SU_WORK/install.sh"
+	. "$SU_WORK/install.sh"
+	say() { :; }
+	pm() { echo "$test_pm"; }
+	record_call() {
+		echo "$*" >> "$SU_WORK/calls"
+		[ "$1" != update ] || return "$feed_rc"
+	}
+	opkg() { record_call "$@"; }
+	apk() { record_call "$@"; }
+	for test_pm in opkg apk; do
+		case "$test_pm" in
+			opkg) install_cmd="install lite tools" ;;
+			apk) install_cmd="add --allow-untrusted --no-network lite tools" ;;
+		esac
+		for feed_rc in 0 1; do
+			: > "$SU_WORK/calls"
+			pm_install "" lite tools || exit 1
+			[ "$(cat "$SU_WORK/calls")" = "$(printf '%s\n' update "$install_cmd")" ] || exit 1
+		done
+		: > "$SU_WORK/calls"
+		pm_install --force-downgrade lite tools || exit 1
+		! grep -qx update "$SU_WORK/calls" || exit 1
+	done
+) && ok "refresh lists once before upgrade, tolerate unavailable feeds and skip refresh on downgrade" || bad "package list refresh"
+(
+	sed -n '/^check_health()$/,/^}/p' "$SU" > /tmp/health-test.sh
+	. /tmp/health-test.sh
+	baseline="route dnsmasq dns"
+	say() { :; }
+	sleep() { :; }
+	check_link() { [ "$1" != dns ] && return 0; attempts=$((attempts+1)); [ "$attempts" -ge "$ready" ]; }
+	attempts=0; ready=3
+	check_health && [ "$attempts" = 3 ] || exit 1
+	attempts=0; ready=6
+	! check_health && [ "$attempts" = 4 ]
+) && ok "post-update DNS recovery and persistent loss" || bad "post-update health checks"
 SUC=$(su_inst); SUN=${SUC%-r*}-r$(( ${SUC##*-r} + 1 ))
-check "selfupdate: the package put the nightly run into cron at its install" "[ \$(grep -c zapret2-luci-selfupdate /etc/crontabs/root) = 1 ]"
+check "selfupdate: manual by default after install" "! grep -q zapret2-luci-selfupdate /etc/crontabs/root && $SU status | grep -q '^auto|off|'"
 rm -f /etc/zapret2-luci/selfupdate.*; rm -rf /tmp/zapret2.d/su
 $SU cron
 echo "    installed $SUC, the next release $SUN; cron: $(grep zapret2-luci-selfupdate /etc/crontabs/root)"
-check "selfupdate status: the installed package and version, the nightly run on by default with one cron line" "$SU status | grep -q '^inst|$SUC|luci-app-zapret2\$' && $SU status | grep -qE '^auto\|on\|03:[0-5][0-9]\$' && [ \$(grep -c zapret2-luci-selfupdate /etc/crontabs/root) = 1 ] && $SU status | grep -q '^job|idle'"
+check "selfupdate status: the installed package and version, the nightly run disabled by default" "$SU status | grep -q '^inst|$SUC|luci-app-zapret2\$' && $SU status | grep -q '^auto|off|' && ! grep -q zapret2-luci-selfupdate /etc/crontabs/root && $SU status | grep -q '^job|idle'"
 su_as cur check > /tmp/su1.log 2>&1; su_as ok check > /tmp/su2.log 2>&1; su_as down check > /tmp/su3.log 2>&1
 check "selfupdate check: the same release = nothing newer, the next one is named, an unreachable list says so" "grep -qE '^check\|[0-9]+\|$SUC\|\$' /tmp/su1.log && grep -qE '^check\|[0-9]+\|$SUN\|\$' /tmp/su2.log && grep -qE '^check\|[0-9]+\|\|http404\$' /tmp/su3.log"
 $SU off > /tmp/su4.log 2>&1; : > /tmp/zapret2.d/su/log; su_as ok auto; rc=$?
@@ -3128,6 +3641,7 @@ check "selfupdate: a release signed with the second key of the package is accept
 check "selfupdate: the address of the releases cannot be given through the environment; its files live in a directory only root can enter, a link in its place is replaced" "! grep -q '^check|[0-9]*|$SUN|' /tmp/su6e.log && [ '$SUMODE' = 'drwx------' ] && [ '$SUL' = 'drwx------' ] && [ ! -e /etc/log ]"
 check "selfupdate: a file that does not match the checksum of the release is not installed, a release without the package file neither, nothing while a selection runs; nothing left in /tmp" "[ $rc6 = 34 ] && grep -q 'does not match the signed checksum' /tmp/su6.log && [ $rc7 = 31 ] && [ $rc8 = 11 ] && [ \"\$(su_inst)\" = $SUC ] && [ ! -e /tmp/zapret2.d/su/work ] && [ ! -e /tmp/zapret2.d/su/run ] && [ ! -e /tmp/zapret2.d/su/pid ]"
 SUBRK=v$SUN; su_as ok auto; rc9=$?; SUBRK=
+check "selfupdate: previous signed packages are cached before installation" "grep -q 'Verified local recovery packages for $SUC' /tmp/zapret2.d/su/log"
 tail -n 5 /tmp/zapret2.d/su/log | cut -c1-170 | sed 's/^/    /'
 SK=$(su_line skip); SI=$(su_inst); su_as ok auto; rc10=$?
 check "selfupdate: a release that fails its check after the install is taken back - the previous version is installed again and that release is not installed by itself any more" "[ $rc9 = 21 ] && [ '$SI' = $SUC ] && [ '$SK' = 'skip|$SUN' ] && [ $rc10 = 0 ] && $SU status | grep -qE '^last\|0\|[0-9]+\|$SUC\|$SUN\|skip\$' && [ \"\$(su_inst)\" = $SUC ] && [ -x $LUCI/autotune.sh ]"
@@ -3256,9 +3770,11 @@ cat > /tmp/tgc.uc <<'TGCEOF'
 import * as socket from 'socket';
 let s = socket.create(socket.AF_INET, socket.SOCK_STREAM, 0);
 if (!s.connect({ address: '127.0.0.1', port: +ARGV[0] })) { print('noconnect'); exit(0); }
+if (ARGV[6] == 'upgrade') system('/usr/libexec/zapret2-luci/tg.sh upgraded >/tmp/tg-upgrade.log 2>&1');
 let out = '';
 if (ARGV[1] == 'tls') out = chr(22, 3, 1, 2, 0) + 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
 else { for (let i = 0; i < length(ARGV[1]); i += 2) out += chr(hex(substr(ARGV[1], i, 2))); out += ARGV[2] ?? ''; }
+for (let i = 0; i < +(ARGV[5] ?? 0); i++) out += chr(i & 255);
 s.send(out);
 let got = '', want = +(ARGV[3] ?? 0);
 while (true) {
@@ -3324,17 +3840,45 @@ $TGS domain - > /tmp/tg-d2.log 2>&1
 check "telegram: an empty domain returns to the list and the relay runs again" "grep -q '^on, 2 domain' /tmp/tg-d2.log && $TGS status | grep -q '^relay|running$' && nft list chain inet zapret2_luci_tg luci_tgnat"
 $TGS workerkey wrongkey0123456789ab; $TGS worker tgwk.test > /tmp/tg-w0.log 2>&1; rcw0=$?
 $TGS workerkey suitekey0123456789ab; $TGS worker 'https://tgwk.test/, tgwk2.test' > /tmp/tg-w1.log 2>&1; rcw1=$?
+WK1=$($TGS serverkey tgwk.test); WK2=$($TGS serverkey tgwk2.test); WKC1=$($TGS workercode tgwk.test | sed -n 's/^const KEY = "\(.*\)";$/\1/p'); WKC2=$($TGS workercode tgwk2.test | sed -n 's/^const KEY = "\(.*\)";$/\1/p')
 TW1=$(ucode /tmp/tgc.uc 18482 160301003c010000380303000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f00000213010100000d000000090007000004742e6d65 '' 78 13 2>&1)
+TXWEB=$(ucode /tmp/tgc.uc 18488 160301003c010000380303000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f00000213010100000d000000090007000004742e6d65 '' 78 13 2>&1)
 TW2=$(ucode /tmp/tgc.uc 18482 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 92 23 2>&1)
 TW3=$(ucode /tmp/tgc.uc 18702 5ef4bb35e876e60c47fd18da1504bc1e268938e75728a7ad8f1d01794d5951fd7d3249a269c74d12670d5895958202d6f2d0557277b295a73fca896e8de7479bed1ed0a26c594836c001a905aa83ba6c7838d2baf6f123bcd7081861340ed61bd1 RIGHTDC=4 110 2>&1)
 TX1=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 89 20 2>&1)
+TXMEDIA=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 65625 20 65536 2>&1)
 sleep 6; $TGS status > /tmp/tg-st3.log 2>&1
+check "telegram: app traffic attributed to LAN peer, including downloads" "grep -qE '^device[|]127[.]0[.]0[.]1[|][0-9]+[|][1-9][0-9]*[|][0-9]+[|][0-9]+[|][0-9]+[|][1-9][0-9]*[|][1-9]' /tmp/tg-st3.log && grep -q '^race|' /tmp/tg-st3.log"
 echo "    a Worker with another key: rc $rcw0; with the key of the router: rc $rcw1 ($(grep '^worker' /tmp/tg-st3.log)); a TLS hello for t.me: '$TW1'; an app connection: '$TW2'; a key known only in DC4 on an address that is not learned: '$TW3'; $(grep -E '^(raw|tr)' /tmp/tg-st3.log | tr '\n' ' ')"
-check "telegram: a Worker is taken only when it answers to the key of this router; addresses are given as links or names, several at once; the key is not shown in the status and its files are readable by root only" "[ $rcw0 != 0 ] && grep -q 'does not answer to the key' /tmp/tg-w0.log && [ $rcw1 = 0 ] && grep -q '^worker|tgwk.test|ok$' /tmp/tg-st3.log && grep -q '^worker|tgwk2.test|ok$' /tmp/tg-st3.log && [ \"\$(grep -c . /tmp/zapret2.d/tg.wk)\" = 2 ] && ! grep -q suitekey /tmp/tg-st3.log && [ \"\$(ls -ln /etc/zapret2-luci/tg.wkey | cut -c1-10)\" = '-rw-------' ] && [ \"\$(ls -ln /tmp/zapret2.d/tg.wk | cut -c1-10)\" = '-rw-------' ]"
+check "telegram: one router key works on every saved Worker address; links are accepted, secrets stay out of status and key files are private" "[ $rcw0 != 0 ] && grep -q 'does not answer to the key' /tmp/tg-w0.log && [ $rcw1 = 0 ] && grep -q '^worker|tgwk.test|ok$' /tmp/tg-st3.log && grep -q '^worker|tgwk2.test|ok$' /tmp/tg-st3.log && [ '$WK1' = '$WK2' ] && [ '$WK1' = suitekey0123456789ab ] && [ '$WKC1' = '$WKC2' ] && [ \"\$(grep -c . /tmp/zapret2.d/tg.wk)\" = 2 ] && ! grep -q suitekey /tmp/tg-st3.log && [ \"\$(ls -ln /etc/zapret2-luci/tg.wkey | cut -c1-10)\" = '-rw-------' ] && [ \"\$(ls -ln /tmp/zapret2.d/tg.wk | cut -c1-10)\" = '-rw-------' ]"
 echo "    with a Worker: $(grep '^mode' /tmp/tg-st3.log); a connection handed over with its address: '$TX1'"
+check "telegram: exact relay follows Podkop mangle" "nft -y list chain inet zapret2_luci_tg luci_tgtp | grep -q 'hook prerouting priority -149;'"
 check "telegram: with a Worker the connections are handed to the relay with the address they were sent to (tproxy, its routing rule), and go through the Worker to that very address and port" "grep -q '^mode|exact$' /tmp/tg-st3.log && nft list chain inet zapret2_luci_tg luci_tgtp | grep -q 'tproxy ip to 127.0.0.1:18488' && ip rule list | grep -q 'lookup 251' && ! nft list chain inet zapret2_luci_tg luci_tgnat | grep -q luci_tgdc && [ '$TX1' = 'raw:127.0.0.1:18488: same' ]"
-check "telegram: with a Worker a TLS connection of a browser to an address of Telegram is carried to the site named in it, unchanged" "[ '$TW1' = 'raw:t.me:443: same' ] && grep -q '^raw|1|' /tmp/tg-st3.log"
-check "telegram: with a Worker the apps go through it too, straight to the address of their data center, and not through the public domains" "[ '$TW2' = 'raw:149.154.167.51:443: same' ] && grep -q '^raw|1|[1-9]' /tmp/tg-st3.log"
+check "telegram: with a Worker a TLS connection of a browser to an address of Telegram is carried to the site named in it, unchanged" "[ '$TW1' = 'raw:t.me:443: same' ] && [ '$TXWEB' = '$TW1' ] && grep -q '^raw|2|' /tmp/tg-st3.log"
+check "telegram: with a Worker the apps go through it too, straight to the address of their data center, and not through the public domains" "[ '$TW2' = 'raw:149.154.167.51:443: same' ] && [ '$TXMEDIA' = '$TX1' ] && grep -q '^raw|2|[1-9]' /tmp/tg-st3.log"
+TG_BEFORE=$(cat /tmp/zapret2.d/tg.pid)
+nft add element inet zapret2_luci_tg wks4 '{ 192.0.2.77 }'
+# r234 had no hook signature. Migration must preserve the live relay and DNS set.
+rm -f /tmp/zapret2.d/tg.nft.sig
+TXAFTER=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 8281 20 8192 upgrade 2>&1)
+check "telegram: upgrade preserves open media socket, relay, DNS set and Worker route" "[ '$TXAFTER' = 'raw:127.0.0.1:18488: same' ] && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" = '$TG_BEFORE' ] && nft list set inet zapret2_luci_tg wks4 | grep -q 192.0.2.77 && ip rule list | grep -q 'lookup 251'"
+echo changed > /tmp/zapret2.d/tg.sha256
+TXAFTER=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 8281 20 8192 upgrade 2>&1)
+check "telegram: changed code waits for open media socket, relay, DNS set and Worker route" "[ '$TXAFTER' = 'raw:127.0.0.1:18488: same' ] && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" = '$TG_BEFORE' ] && [ -f /tmp/zapret2.d/tg.upgrade ] && nft list set inet zapret2_luci_tg wks4 | grep -q 192.0.2.77 && ip rule list | grep -q 'lookup 251'"
+(
+	sed -n '/^tg_remaining()$/,/^}/p' "$TGS" > /tmp/grace.sh
+	. /tmp/grace.sh
+	TG_PENDING=/tmp/tg-grace-start
+	TG_GRACE=600
+	tg_now() { echo 1200; }
+	echo 1100 > "$TG_PENDING"
+	[ "$(tg_remaining)" = 500 ] || exit 1
+	echo 599 > "$TG_PENDING"
+	[ "$(tg_remaining)" -le 0 ]
+) && ok "telegram: bounded restart even if busy" || bad "telegram upgrade deadline"
+check "telegram: runtime reports build and bounded upgrade grace" "$TGS status | grep -qE '^runtime[|][0-9]+[|][1-6][0-9][0-9]$'"
+$TGS tick >/dev/null 2>&1
+check "telegram: once idle the new code starts without losing DNS entries or routing" "[ ! -e /tmp/zapret2.d/tg.upgrade ] && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" != '$TG_BEFORE' ] && sha256sum -c /tmp/zapret2.d/tg.sha256 && nft list set inet zapret2_luci_tg wks4 | grep -q 192.0.2.77 && ip rule list | grep -q 'lookup 251'"
 check "telegram: with a Worker the data center of an address is still found through the public domains (only there a wrong data center says 'no such key')" "[ '$TW3' = 'dc4: same' ] && grep -qE '^tr\|[1-9]' /tmp/tg-st3.log"
 printf '%s\n' "TG_DNSVER='Dnsmasq version 2.90 Compile time options: IPv6 nftset'" 'TG_CONFDIR=/tmp/tgdns' 'TG_DNSCALLS=/tmp/tgdns.calls' >> /etc/zapret2-luci/tg.test; rm -rf /tmp/tgdns /tmp/tgdns.calls; mkdir -p /tmp/tgdns
 $TGS sites 'bad;name' > /tmp/tg-s0.log 2>&1; rcs0=$?
@@ -3344,21 +3888,51 @@ TS1=$(ucode /tmp/tgc.uc 18487 160301003c010000380303000102030405060708090a0b0c0d
 $TGS auto-add WWW.Example.ORG; $TGS auto-add example.org; $TGS auto-add instagram.com; SA1=$(cat /etc/zapret2-luci/tg.sites.auto 2>/dev/null | tr '\n' ' '); SD2=$(cat /tmp/tgdns/zapret2-luci-tgsites.conf 2>/dev/null)
 $TGS status > /tmp/tg-st6.log 2>&1; $TGS auto-del example.org; SA2=$(ls /etc/zapret2-luci/tg.sites.auto 2>/dev/null | wc -l); SD3=$(cat /tmp/tgdns/zapret2-luci-tgsites.conf 2>/dev/null)
 echo "    added by itself: '$SA1', drop-in '$SD2'; taken out: file $SA2, drop-in '$SD3'"
-check "telegram sites: a site found blocked by address is added by itself once (not when listed by hand), joins the drop-in, is shown apart, and goes again when it opens directly" "[ '$SA1' = 'example.org ' ] && [ '$SD2' = 'nftset=/cdninstagram.com/example.org/instagram.com/4#inet#zapret2_luci_tg#wks4' ] && grep -q '^autosite|example.org$' /tmp/tg-st6.log && [ $SA2 = 0 ] && [ '$SD3' = 'nftset=/cdninstagram.com/instagram.com/4#inet#zapret2_luci_tg#wks4' ]"
-$TGS sites - >/dev/null 2>&1; SD0=$(ls /tmp/tgdns/zapret2-luci-tgsites.conf 2>/dev/null | wc -l); SC3=$(grep -c . /tmp/tgdns.calls 2>/dev/null)
-echo "    a bad name: rc $rcs0; two sites: rc $rcs1, drop-in '$SD1', dnsmasq restarts $SC1 then $SC2 after a minute step; a TLS hello at the port of the sites: '$TS1'; $(grep -E '^(site|sites)' /tmp/tg-st5.log | tr '\n' ' '); removed: drop-in $SD0, restarts $SC3"
-check "telegram sites: names are taken as links or names (without www), a bad one is refused; dnsmasq gets one nftset line for them and is restarted once, not again while nothing changed" "[ $rcs0 != 0 ] && [ $rcs1 = 0 ] && [ '$SD1' = 'nftset=/cdninstagram.com/instagram.com/4#inet#zapret2_luci_tg#wks4' ] && [ '$SC1' = 1 ] && [ '$SC2' = 1 ] && grep -q '^site|instagram.com$' /tmp/tg-st5.log && grep -q '^sites|on|' /tmp/tg-st5.log"
-check "telegram sites: HTTPS to their addresses is redirected to the relay, QUIC to them refused, the fake addresses of Podkop left alone; a TLS connection there goes through the Worker to the name in its hello" "nft list chain inet zapret2_luci_tg luci_tgnat | grep -q 'ip daddr @wks4 ip daddr != 198.18.0.0/15 tcp dport 443 counter packets [0-9]* bytes [0-9]* redirect to :18487' && nft list chain inet zapret2_luci_tg luci_tgq | grep -q 'udp dport 443 counter packets [0-9]* bytes [0-9]* reject' && [ '$TS1' = 'raw:t.me:443: same' ]"
-check "telegram sites: an empty list takes the drop-in out with one more restart of dnsmasq" "[ $SD0 = 0 ] && [ '$SC3' = 4 ]"
+check "telegram sites: a site found blocked by address is added by itself once (not when listed by hand), joins the drop-in, is shown apart, and goes again when it opens directly" "[ '$SA1' = 'example.org ' ] && [ '$SD2' = 'nftset=/cdninstagram.com/contest.com/example.org/graph.org/instagram.com/quiz.directory/stel.com/t.me/telegra.ph/telegram.dog/telegram.me/telegram.org/telesco.pe/tg.dev/4#inet#zapret2_luci_tg#wks4' ] && grep -q '^autosite|example.org$' /tmp/tg-st6.log && [ $SA2 = 0 ] && [ '$SD3' = 'nftset=/cdninstagram.com/contest.com/graph.org/instagram.com/quiz.directory/stel.com/t.me/telegra.ph/telegram.dog/telegram.me/telegram.org/telesco.pe/tg.dev/4#inet#zapret2_luci_tg#wks4' ]"
+$TGS sites - >/dev/null 2>&1; SD0=$(cat /tmp/tgdns/zapret2-luci-tgsites.conf 2>/dev/null); SC3=$(grep -c . /tmp/tgdns.calls 2>/dev/null)
+echo "    a bad name: rc $rcs0; two sites: rc $rcs1, drop-in '$SD1', dnsmasq restarts $SC1 then $SC2 after a minute step; a TLS hello at the port of the sites: '$TS1'; $(grep -E '^(site|sites)' /tmp/tg-st5.log | tr '\n' ' '); built-in drop-in '$SD0', restarts $SC3"
+check "telegram sites: names are taken as links or names (without www), a bad one is refused; dnsmasq gets one nftset line for them and is restarted once, not again while nothing changed" "[ $rcs0 != 0 ] && [ $rcs1 = 0 ] && [ '$SD1' = 'nftset=/cdninstagram.com/contest.com/graph.org/instagram.com/quiz.directory/stel.com/t.me/telegra.ph/telegram.dog/telegram.me/telegram.org/telesco.pe/tg.dev/4#inet#zapret2_luci_tg#wks4' ] && [ '$SC1' = 1 ] && [ '$SC2' = 1 ] && grep -q '^site|instagram.com$' /tmp/tg-st5.log && grep -q '^sites|on|' /tmp/tg-st5.log"
+check "telegram sites: HTTPS to their addresses is redirected to the relay, QUIC to them refused, the fake addresses of Podkop left alone; a TLS connection there goes through the Worker to the name in its hello" "nft list chain inet zapret2_luci_tg luci_tgnat | grep -q 'ip daddr @wks4 ip daddr != 198.18.0.0/15 ip daddr != @tg4 tcp dport 443 counter packets [0-9]* bytes [0-9]* redirect to :18487' && nft list chain inet zapret2_luci_tg luci_tgq | grep -q 'udp dport 443 counter packets [0-9]* bytes [0-9]* reject' && [ '$TS1' = 'raw:t.me:443: same' ]"
+check "telegram sites: an empty custom list keeps the built-in Telegram domains with one more restart of dnsmasq" "[ '$SD0' = 'nftset=/contest.com/graph.org/quiz.directory/stel.com/t.me/telegra.ph/telegram.dog/telegram.me/telegram.org/telesco.pe/tg.dev/4#inet#zapret2_luci_tg#wks4' ] && [ '$SC3' = 4 ]"
 rm -rf /tmp/tgdns /tmp/tgdns.calls
+$TGS worker dotonly.test > /tmp/tg-w2.log 2>&1; rcw2=$?; WKH=$(cut -d' ' -f1,4 /tmp/zapret2.d/tg.wk 2>/dev/null)
+TX2=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a HELLO 89 20 2>&1)
+TCLOSE=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a CLOSE 0 20 2>&1)
+sleep 6; $TGS status > /tmp/tg-wends.log
+check "telegram: Worker close reasons are counted separately by hostname" "grep -qE '^wkcl[|]tgwk.test[|]client[|][1-9]' /tmp/tg-st3.log && grep -q '^wkcl|dotonly.test|server-1011-read|1$' /tmp/tg-wends.log"
+echo "    a Worker that answers only to its name with a dot at the end: rc $rcw2, asked as '$WKH'; a connection through it: '$TX2'"
+check "telegram: a Worker whose plain host name gets no answer is asked by the name with a dot at the end, the check and the relay alike" "[ $rcw2 = 0 ] && [ '$WKH' = 'dotonly.test dotonly.test.' ] && [ '$TX2' = '$TX1' ] && [ -n '$TX1' ]"
+printf '%s\n' 'TG_STALL_MS=900' >> /etc/zapret2-luci/tg.test
+$TGS worker 'tgwk.test,tgwk2.test' > /tmp/tg-switch.log 2>&1
+TSLOW=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a STALL 89 20 2>&1)
+TBACK=$(ucode /tmp/tgc.uc 18488 f61f54f9e92dff37c967aa9fb6de01178dcd9cc33c39b7e148b337494e86f1ec941ca9fb1e4a9035da1dbc9b10785b132ac50662f2c217e55abc9e2c49e70c7a STALL 89 20 2>&1)
+sleep 6; $TGS status > /tmp/tg-switch-status.log
+check "telegram: a silent Worker is cooled down and the next app connection goes through the backup" "[ '$TSLOW' = closed ] && [ '$TBACK' = '$TX1' ] && grep -q '^wkcl|tgwk.test|stall|1$' /tmp/tg-switch-status.log && grep -q '^wkcl|tgwk2.test|client|1$' /tmp/tg-switch-status.log"
+check "telegram: log includes the stalled peer and Worker without authorization data" "$TGS errors > /tmp/tgevents && grep -qE '^tgevent[|][0-9]+[|]127[.]0[.]0[.]1[|][0-9]+[|]stall[|]0[|]tgwk[.]test[|]' /tmp/tgevents && ! grep -qiE 'Bearer|suitekey' /tmp/tgevents"
+check "telegram: stall belongs to the local app peer" "grep -qE '^deverr[|]127[.]0[.]0[.]1[|]stall[|]1[|][0-9]+[|]0[|]0[|]tgwk[.]test$' /tmp/tg-switch-status.log"
+check "telegram: quality and selection history without authorization headers" "grep -q '^quality|tgwk2.test|1|1|' /tmp/tg-switch-status.log && grep -q '^change|.*|tgwk2.test|app' /tmp/tg-switch-status.log && ! grep -qiE 'Bearer|suitekey' /tmp/tg-switch-status.log"
+$TGS limit 10; $TGS tick >/dev/null 2>&1
+check "telegram: RAM samples and monthly limit" "$TGS history | grep -Eq '^[0-9]+[|]' && $TGS status | grep -Eq '^month[|][0-9]+[|]10$' && ! $TGS limit abc"
+printf '200001 999999 %s 1\n' "$(cat /tmp/zapret2.d/tg.pid)" > /tmp/zapret2.d/tg.month
+echo "1|0|0|0|0" >> /tmp/zapret2.d/tg.history
+$TGS tick >/dev/null 2>&1
+expected=$(awk 'NR==1 {print $6+$7-1}' /tmp/zapret2.d/tg.stat)
+check "telegram: month change counts only new bytes and drops expired samples" "[ \"$(awk '{print $2}' /tmp/zapret2.d/tg.month)\" = '$expected' ] && ! $TGS history | grep -q '^1|'"
+check "telegram: reject unknown preference" "! $TGS prefer missing.test"
 TGC=$($TGS workercode); $TGS worker - >/dev/null 2>&1
 check "telegram: without a Worker the relay goes back to its ports: no tproxy chain, no routing rule" "$TGS status | grep -q '^mode|ports$' && ! nft list chain inet zapret2_luci_tg luci_tgtp >/dev/null 2>&1 && ! ip rule list | grep -q 'lookup 251' && nft list chain inet zapret2_luci_tg luci_tgnat | grep -q luci_tgdc"
 check "telegram: the code of the Worker is given with the key of the router in it; without a Worker nothing of it is left running" "echo \"\$TGC\" | grep -q 'const KEY = \\\"suitekey0123456789ab\\\";' && ! echo \"\$TGC\" | grep -q __KEY__ && ! $TGS status | grep -q '^worker|' && [ ! -e /tmp/zapret2.d/tg.wk ]"
+TG_OLD_PID=$(cat /tmp/zapret2.d/tg.pid)
+echo changed > /tmp/zapret2.d/tg.sha256
 : > /etc/zapret2-luci/tg.calls; ip rule add fwmark 0x10000000/0x10000000 lookup 251 priority 9951; ip route replace local default dev lo table 251; : > /tmp/zapret2.d/tg.turn
 $TGS upgraded >/dev/null 2>&1
+check "telegram: changed relay code gets a fresh process" "[ -s /tmp/zapret2.d/tg.pid ] && [ \"\$(cat /tmp/zapret2.d/tg.pid)\" != '$TG_OLD_PID' ] && sha256sum -c /tmp/zapret2.d/tg.sha256"
 check "telegram: an upgrade removes what the call bridge of older builds left (its switch file, routing rule and table, credentials)" "[ ! -e /etc/zapret2-luci/tg.calls ] && [ ! -e /tmp/zapret2.d/tg.turn ] && ! ip rule list | grep -q 'lookup 251' && [ -z \"\$(ip route show table 251 2>/dev/null)\" ]"
 $TGS off >/dev/null 2>&1
 check "telegram: off - no relay process, no table, no pid file" "! nft list table inet zapret2_luci_tg && ! pgrep -f 'tgws.u[c]' && [ ! -e /tmp/zapret2.d/tg.pid ] && [ ! -e /etc/zapret2-luci/tg.on ]"
+printf '%s\n' '1760000000 1 1 0 0 4294967297 1099511627777 0' > /tmp/zapret2.d/tg.stat
+check "telegram: status preserves upload and download counters above 32 bits" "$TGS status | grep -q '^stat|1|1|0|0|4294967297|1099511627777|0|'"
+rm -f /tmp/zapret2.d/tg.stat
 rm -f /etc/zapret2-luci/tg.test /etc/zapret2-luci/tg.list /etc/zapret2-luci/tg.learned /etc/zapret2-luci/tg.wkey /etc/zapret2-luci/tg.worker /tmp/tgc.uc
 }
 

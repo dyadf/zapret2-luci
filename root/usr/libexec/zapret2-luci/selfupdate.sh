@@ -15,7 +15,7 @@ SU_TEST=
 SU_BREAK=
 SU_ETC=/etc/zapret2-luci
 [ -f $SU_ETC/selfupdate.test ] && { . $SU_ETC/selfupdate.test; SU_TEST=1; }
-SU_OFF=$SU_ETC/selfupdate.off
+SU_ON=$SU_ETC/selfupdate.on
 SU_SKIP=$SU_ETC/selfupdate.skip
 SU_PREV=$SU_ETC/selfupdate.prev
 SU_DIR=/tmp/zapret2.d/su
@@ -174,13 +174,27 @@ pm_install()
 {
 	local down="$1" rc
 	shift
-	if [ "$( pm )" = apk ]; then
+	# Only refresh for a verified upgrade. Recovery must work offline.
+	local manager
+	manager=$(pm)
+	if [ -z "$down" ]; then
+		say "Refreshing OpenWrt package lists ($manager update)"
+		"$manager" update >/dev/null 2>&1 ||
+			say "Some feeds could not be refreshed. Trying the available lists."
+	fi
+	if [ "$manager" = apk ]; then
 		apk add --allow-untrusted --no-network "$@" 2>&1
 		rc=$?
 		[ $rc = 0 ] || { apk add --allow-untrusted "$@" 2>&1; rc=$?; }
 	else
-		opkg install $down "$@" 2>&1
+		local unresolved='cannot find dependency|Cannot satisfy the following dependencies|pkg_hash_check_unresolved'
+		opkg install $down "$@" > "$SU_WORK/opkg-install" 2>&1
 		rc=$?
+		cat "$SU_WORK/opkg-install"
+		if grep -Eq "$unresolved" "$SU_WORK/opkg-install"; then
+			say "ERROR: check the feeds for this OpenWrt release, update package lists and retry."
+			SU_REASON=deps
+		fi
 	fi
 	return $rc
 }
@@ -244,14 +258,36 @@ fetch_set()
 	return 0
 }
 
-put_version()
+check_link()
 {
-	local ver="$1" down=
+	case "$1" in
+		route) ip -4 route show default 2>/dev/null | grep -q '^default' ;;
+		dns) nslookup -timeout=4 github.com >/dev/null 2>&1 ;;
+		*) pidof "$1" >/dev/null 2>&1 ;;
+	esac
+}
+
+check_health()
+{
+	local delay item failed
+	for delay in 0 2 4 8; do
+		[ "$delay" = 0 ] || sleep "$delay"
+		failed=
+		for item in $baseline; do
+			check_link "$item" || failed="$failed $item"
+		done
+		[ -n "$failed" ] && say "Waiting for:$failed" || return 0
+	done
+	say "ERROR: lost after installation:$failed"
+	return 1
+}
+
+install_set()
+{
+	local ver="$1" files="$2" down=
 	[ "$( vcmp "$ver" "$( cur_ver )" )" = lt ] && down=--force-downgrade
-	fetch_set "$ver" || return $?
-	say "installing:$SU_FILES"
-	pm_install "$down" $SU_FILES
-	return 0
+	say "installing:$files"
+	pm_install "$down" $files
 }
 
 do_run()
@@ -261,6 +297,7 @@ do_run()
 	echo $$ > $SU_PID
 	trap 'rm -f $SU_PID; rm -rf $SU_WORK' EXIT
 	trap 'exit 1' INT TERM
+	SU_REASON=pm
 	SU_PKGS=$( inst_names )
 	cur=$( cur_ver )
 	[ -n "$SU_PKGS" ] && [ -n "$cur" ] || { say "ERROR: no package of the plugin is installed"; result 30 "" "" nopkg; return 30; }
@@ -283,26 +320,47 @@ do_run()
 		result 0 "$cur" "$ver" skip
 		return 0
 	fi
-	was=$( pidof nfqws2 )
-	put_version "$ver"
+	local files rollback= baseline= item
+	fetch_set "$ver"
 	rc=$?
 	if [ $rc != 0 ]; then result $rc "$cur" "$ver" "get:$rc"; return $rc; fi
-	if verify "$ver" "$was"; then
+	files=$SU_FILES
+	# Release filenames include the version. Keep both verified sets until
+	# the transaction ends, even if the new version breaks name resolution.
+	if rel_get "v$cur" && [ "$REL_TAG" = "v$cur" ] && fetch_set "$cur"; then
+		rollback=$SU_FILES
+		say "Verified local recovery packages for $cur"
+	else
+		if [ "$mode" = auto ]; then
+			say "Cannot verify recovery packages for $cur. Postponing automatic update."
+			result 31 "$cur" "$ver" "get:31"
+			return 31
+		fi
+		say "No local recovery packages for $cur. Recovery will require network access."
+	fi
+	was=$( pidof nfqws2 )
+	for item in route dnsmasq rpcd uhttpd dns; do
+		check_link "$item" && baseline="$baseline $item"
+	done
+	install_set "$ver" "$files"
+	if verify "$ver" "$was" && check_health; then
 		if [ "$( vcmp "$ver" "$cur" )" = gt ]; then echo "v$cur" > $SU_PREV; rm -f $SU_SKIP; else echo "v$cur" > $SU_SKIP; rm -f $SU_PREV; fi
 		say "installed $ver"
 		zap_log "plugin update ($mode): $cur -> $ver installed"
 		result 0 "$cur" "$ver" ok
 		return 0
 	fi
-	if [ "$( cur_ver )" = "$cur" ]; then
+	if verify "$cur" "" >/dev/null; then
 		say "ERROR: $ver was not installed, $cur stays"
 		zap_log "plugin update ($mode): $ver was not installed, $cur stays"
-		result 20 "$cur" "$ver" pm
+		result 20 "$cur" "$ver" "$SU_REASON"
 		return 20
 	fi
 	say "$ver does not work here: returning to $cur"
-	echo "$REL_TAG" > $SU_SKIP
-	if rel_get "v$cur" && put_version "$cur" && verify "$cur" "$was"; then
+	echo "v$ver" > $SU_SKIP
+	if [ -z "$rollback" ] && rel_get "v$cur" && fetch_set "$cur"; then rollback=$SU_FILES; fi
+	if [ -n "$rollback" ]; then install_set "$cur" "$rollback"; fi
+	if verify "$cur" "$was" && check_health; then
 		rm -f $SU_PREV
 		say "returned to $cur; $ver will not be installed by itself again"
 		zap_log "plugin update ($mode): $ver failed its check after the install, returned to $cur"
@@ -330,7 +388,7 @@ su_cron()
 {
 	local m want= have
 	m=$(( 0x$( { cat /sys/class/net/br-lan/address 2>/dev/null || cat /sys/class/net/eth0/address 2>/dev/null; } | md5sum | cut -c1-4 ) % 60 ))
-	[ -f $SU_OFF ] || want="$m 3 * * * $LUCI_DIR/selfupdate.sh auto >/dev/null 2>&1 # $SU_MARKER"
+	[ -f "$SU_ON" ] && want="$m 3 * * * $LUCI_DIR/selfupdate.sh auto >/dev/null 2>&1 # $SU_MARKER"
 	have=$( grep "$SU_MARKER" $CRONTAB_FILE 2>/dev/null )
 	[ "$have" = "$want" ] && return 0
 	cron_task "$SU_MARKER" "$( [ -n "$want" ] && echo 1 || echo 0 )" "$m 3 * * *" "17 3 * * *" "$LUCI_DIR/selfupdate.sh" auto
@@ -343,7 +401,7 @@ do_status()
 	cur=$( cur_ver )
 	echo "inst|$cur|$( echo $names | tr ' ' ',' )"
 	[ -n "$SU_TEST" ] && echo "test|on|$SU_API"
-	echo "auto|$( [ -f $SU_OFF ] && echo off || echo on )|$( grep "$SU_MARKER" $CRONTAB_FILE 2>/dev/null | awk '{ printf "%02d:%02d", $2, $1 }' )"
+	echo "auto|$( [ -f "$SU_ON" ] && echo on || echo off )|$( grep "$SU_MARKER" $CRONTAB_FILE 2>/dev/null | awk '{ printf "%02d:%02d", $2, $1 }' )"
 	if p=$( job_pid ) || p=$( job_pid $SU_SPID ); then echo "job|run|$p"; else echo "job|idle"; fi
 	[ -s $SU_CHK ] && echo "check|$( head -n 1 $SU_CHK )"
 	[ -s $SU_RES ] && echo "last|$( head -n 1 $SU_RES )"
@@ -391,7 +449,7 @@ case "$1" in
 		exit ${rc:-1}
 		;;
 	auto)
-		if [ -f $SU_OFF ]; then su_cron; exit 0; fi
+		if [ ! -f "$SU_ON" ]; then su_cron; exit 0; fi
 		copy_self || exit 1
 		trim_log
 		$SU_RUN/selfupdate.sh _run latest auto >> $SU_LOG 2>&1
@@ -404,13 +462,14 @@ case "$1" in
 		exit $?
 		;;
 	on)
-		rm -f $SU_OFF
+		mkdir -p "$SU_ETC" && : > "$SU_ON" || exit 1
+		rm -f "$SU_ETC/selfupdate.off"
 		su_cron
 		do_status
 		;;
 	off)
 		mkdir -p $SU_ETC
-		: > $SU_OFF
+		rm -f "$SU_ON" "$SU_ETC/selfupdate.off"
 		su_cron
 		do_status
 		;;

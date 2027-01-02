@@ -75,12 +75,37 @@ valid_strategy()
 
 opt_tool()
 {
-	opt_fold | awk -v MODE="$1" -v WANT="$2" -v STRAT="$3" -v VF="$VOICE_FILTERS" -v VTF="$VTLS_FILTERS" "$OPT_AWK"'
+	# A fresh installation has only general TLS. Test a separate Google
+	# profile in memory and persist it only when its strategy is applied.
+	local gf= gl="$ZAPRET_BASE/ipset/zapret-hosts-google.txt"
+	if [ "$2" = google ]; then
+		gf="--name=google_tls --filter-tcp=443 --filter-l7=tls"
+		if grep -qE '^[[:space:]]*[^#[:space:]]' "$gl" 2>/dev/null; then
+			gf="$gf --hostlist=$gl"
+		else
+			gf="$gf --hostlist-domains=youtube.com,youtu.be,ytimg.com,ggpht.com,googlevideo.com,youtubei.googleapis.com,youtube.googleapis.com"
+		fi
+		gf="$gf --hostlist-exclude=$ZAPRET_BASE/ipset/zapret-hosts-user-exclude.txt"
+	fi
+	opt_fold | awk -v GF="$gf" -v MODE="$1" -v WANT="$2" -v STRAT="$3" -v VF="$VOICE_FILTERS" -v VTF="$VTLS_FILTERS" "$OPT_AWK"'
 	function bare(x,   m, t, i, r) { m = split(x, t, " "); r = ""; for (i = 1; i <= m; i++) if (!opt_action(t[i])) r = r (r == "" ? "" : " ") t[i]; return r (r == "" ? "" : " ") "--lua-desync=pass" }
 	function bare_all(skip,   k) { if (!BARE) return; for (k = 1; k <= NP; k++) if (k != skip && PROF[k] != "") PROF[k] = bare(PROF[k]) }
 	BEGIN { NOMARK = (ENVIRON["OPT_NOMARK"] == "1"); BARE = (ENVIRON["OPT_BARE"] == "1") }
 	END {
 		opt_parse(OPT_TEXT)
+		if (MODE == "check-order") {
+			rg = opt_find("google")
+			for (k=1; k<rg; k++) {
+				if (opt_classify(PROF[k]) != "tls" || MK || INC) continue
+				# A restricted rule may be disjoint. Only flag unconditional TLS on 443.
+				if (PROF[k] ~ /--(hostlist|ipset|filter-(l3|ssid|network|port|iface))/) continue
+				if (PROF[k] ~ /--filter-tcp=/ && PROF[k] !~ /--filter-tcp=443( |$)/) continue
+				if (PROF[k] ~ /--filter-l7=/ && PROF[k] !~ /--filter-l7=tls( |$)/) continue
+				print k
+				exit 0
+			}
+			exit 0
+		}
 		if (MODE == "list") {
 			rt = opt_find("tls"); rg = opt_find("google"); rq = opt_find("quic"); rv = opt_find("voice"); rw = opt_find("vtls")
 			for (k = 1; k <= NP; k++) {
@@ -94,7 +119,8 @@ opt_tool()
 		}
 		if (WANT ~ /^p[0-9]+$/) { target = substr(WANT, 2) + 0; if (target < 1 || target > NP || opt_classify(PROF[target]) == "") exit 3 }
 		else target = opt_find(WANT)
-		if (!target && (WANT == "voice" || WANT == "vtls")) {
+		if (!target && (WANT == "voice" || WANT == "vtls" || (WANT == "google" && opt_find("tls")))) {
+			if (WANT == "google") VF = GF
 			if (WANT == "vtls") VF = VTF
 			if (MODE == "kind") { print WANT; exit 0 }
 			if (MODE == "actions") { print ""; exit 0 }
@@ -140,7 +166,6 @@ stage() { echo "$*" > $AT_STAGE; echo "### $(date '+%H:%M:%S') $*"; }
 
 to_ms() { echo "$1" | awk '{ printf "%d", $1 * 1000 }'; }
 
-PROBE_BYTES=65536
 probe()
 {
 	local out rc code t size sp opts cb
@@ -159,7 +184,8 @@ probe()
 			read -r code t size sp <<-EOF
 			$out
 			EOF
-			if [ $rc = 0 ] && [ "${code#2}" != "$code" ]; then
+			if [ "$code" = 429 ]; then echo "limited http=429"
+			elif [ $rc = 0 ] && [ "${code#2}" != "$code" ] && [ "${size%%.*}" -gt 0 ]; then
 				echo "ok $( to_ms "$t" ) ${sp%%.*}"
 			elif [ -n "$code" ] && [ "$code" != "000" ]; then
 				echo "stall ${size%%.*}"
@@ -176,9 +202,10 @@ probe()
 	$out
 	EOF
 	size=${size%%.*}; [ -n "$size" ] || size=0
+	case "$code" in 429) echo "limited http=429"; return ;; 4??|5??) echo "fail http=$code"; return ;; esac
 	if [ -z "$code" ] || [ "$code" = "000" ]; then
 		echo "fail"
-	elif [ $rc = 0 ] || [ "$size" -ge $PROBE_BYTES ]; then
+	elif [ $rc = 0 ] && { [ "$size" -gt 0 ] || [ "$code" = 204 ] || [ "$code" = 205 ] || [ "$code" -ge 300 ]; }; then
 		echo "ok $( to_ms "$t" )"
 	else
 		echo "stall $size"
@@ -200,6 +227,7 @@ probe_scan()
 	read -r code t <<-EOF
 	$out
 	EOF
+	case "$code" in 429) echo "limited http=429"; return ;; 4??|5??) echo "fail http=$code"; return ;; esac
 	if [ -n "$code" ] && [ "$code" != "000" ]; then
 		echo "ok $( to_ms "$t" )"
 	else
@@ -1433,6 +1461,7 @@ hm_one()
 	EOF
 	t=$( to_ms "${t:-0}" )
 	[ "$t" -gt 0 ] 2>/dev/null || { [ -n "$code" ] && [ "$code" != 000 ] && t=$( to_ms "${tt:-0}" ); }
+	case "$code" in 429) echo "$1 $2 limited 0" >> "$AT_DIR/hm.res";return ;; 4??|5??) echo "$1 $2 http$code 0" >> "$AT_DIR/hm.res";return ;; esac
 	if [ "$t" -gt 0 ] 2>/dev/null; then echo "$1 $2 ok $t"
 	elif [ "${nc:-0}" = 0 ]; then echo "$1 $2 notcp 0"
 	else echo "$1 $2 silent 0"; fi >> $AT_DIR/hm.res
@@ -1449,15 +1478,17 @@ hm_stats()
 		}
 		FILENAME == IN { split($0, f, "|"); m++; role[f[1]] = f[3]; st[f[1]] = substr($0, length(f[1]) + length(f[2]) + length(f[3]) + 4)
 		                 if (f[3] == "current") ref = f[1]; if (f[3] == "control") ctl = f[1]; next }
-		{ r = $1; i = $2; R[r] = 1; n[i]++; hs++
+		{ if ($3=="limited") {limited++; next}; r = $1; i = $2; R[r] = 1; n[i]++; hs++
 		  if ($3 == "ok") { ok[i]++; ms[i] += $4; if ($4 + 0 < 1000) fast[i]++; res[r, i] = 1; any[r] = 1 } else res[r, i] = 0 }
 		END {
+			if (limited && MODE!="stop") print "#limited|" P "|" limited
 			if (ref == "") ref = ctl
 			for (r in R) { rounds++; if (r in any) valid++ }
 			stop = 0; worse = 1; nc = 0
 			for (i = 1; i <= m; i++) {
 				w = l = 0
 				if (i != ref) for (r in R) {
+					if (!((r SUBSEP i) in res) || !((r SUBSEP ref) in res)) continue
 					a = ((r SUBSEP i) in res) ? res[r, i] : 0; b = ((r SUBSEP ref) in res) ? res[r, ref] : 0
 					if (a && !b) w++; else if (b && !a) l++
 				}
@@ -1477,9 +1508,99 @@ hm_stats()
 		}' $AT_DIR/hm.in $AT_DIR/hm.res
 }
 
+# Compare the current strategy and at most two confirmed candidates.
+# Missing/ambiguous CDN responses never count as a failed strategy.
+video_scores()
+{
+	awk -v F="$1" -v H="$2" '
+		FILENAME==F {
+			split($0,b,"|"); if(b[3]=="control") next; strat[b[1]]=substr($0,length(b[1])+length(b[2])+length(b[3])+4);next
+		}
+		FILENAME==H {
+			m=split($0,b,"|"); if(b[1]=="#hardmix" && b[4]>0) {
+				key=b[12];for(i=13;i<=m;i++) key=key "|" b[i]
+				avail[key]=b[3]/b[4]
+			}
+			next
+		}
+		NF==6 {
+			i=$1; n[i]++
+			if($5=="changed") {changed[i]++;next}
+			if($5=="limited") {limited[i]++;next}
+			if($5=="timeout") {timeouts[i]++;next}
+			if(($5!=0 && $5!="partial" && $5!=28) || $2<=0 || $4<=$3) {errors[i]++;next}
+			v=$2*8/($4-$3)/1000000
+			if(rate[i] && (v>rate[i]*2 || v*2<rate[i])) unstable[i]=1
+			rate[i]+=v
+			if(!$5 && $2==7500000) ok[i]++; else partial[i]++
+			wait[i]+=$3; pressure[i]+=$6/200
+		}
+		END {for(i in strat) {
+			if(n[i]!=2 || !(strat[i] in avail)) {
+				printf "#vcheck|google|insufficient|%d|%d|%d|%d|%s\n",ok[i],partial[i],timeouts[i],errors[i]+changed[i],strat[i]
+				continue
+			}
+			r=rate[i]/2; t=(wait[i]+5*timeouts[i])/2
+			score=30*avail[strat[i]]+30*(r>12?1:r/12)+10*ok[i]+10/(1+t)+10*(1-pressure[i])
+			quality=(limited[i]?"limited":changed[i]?"changed":errors[i]?"error":unstable[i]?"unstable":timeouts[i]?"timeout":partial[i]?"partial":"complete")
+			printf "#vcheck|google|%s|%d|%d|%d|%d|%s\n",quality,ok[i],partial[i],timeouts[i],errors[i]+changed[i],strat[i]
+			if(!changed[i] && !errors[i] && !unstable[i] && !timeouts[i] && ok[i]+partial[i]==2)
+				printf "#video|google|%d|%.2f|%d|%.0f|%s\n",score,r,ok[i],1000*wait[i]/(ok[i]+partial[i]),strat[i]
+		}}' "$1" "$2" "$3"
+}
+
+# Share the order with Lite. Only move comparable, verified Google rows.
+video_order()
+{
+	awk -F'|' '
+		function rest(i, v) {v=$i;while(++i<=NF)v=v "|" $i;return v}
+		$1=="#endurance" && $3=="stall" {bad[rest(4)]=1}
+		$1=="#video" {score[rest(7)]=$3+0}
+		$1=="#confirmed" && $2=="google" {confirmed[rest(3)]=1}
+		$1=="#sites" && $2=="google" {full[rest(5)]=($3>0 && $3==$4)}
+		($1=="#browser" || $1=="#1620") && $2=="google" && $3!=$4 {bad[rest(5)]=1}
+		$1=="#player" && $2=="google" && ($3!=$4 || $5!=$6) {bad[rest(7)]=1}
+		$1=="#hardmix" && $2=="google" && $9>$8 && $10+0<0.05 {bad[rest(12)]=1}
+		$1=="google" && $2>0 && $5!="baseline" {key[NR]=rest(6);current[NR]=($5=="current")}
+		{line[NR]=$0}
+		END {
+			for(i=1;i<=NR;i++) if(i in key) {
+				st=key[i]
+				if(!(st in score) || !full[st] || bad[st] || st~/autottl=/ || (!confirmed[st] && !current[i])) continue
+				slot[++n]=i; j=n
+				while(j>1 && score[key[order[j-1]]]<score[st]) {order[j]=order[j-1];j--}
+				order[j]=i
+			}
+			for(i=1;i<=n;i++) pick[slot[i]]=order[i]
+			for(i=1;i<=NR;i++) print line[(i in pick)?pick[i]:i]
+			if(n>1 && score[key[order[1]]]>score[key[order[2]]]) print "#vbest|google|" key[order[1]]
+		}' "$1"
+}
+
+family_check()
+{
+	local profile=$1 host=$2 idx c role st ports family cb opts result
+	case "$HM_PK" in quic) opts=--http3-only; cb=$CURLQ ;; *) opts=$TLSOPT; cb=$CURLT ;; esac
+	while IFS='|' read -r idx c role st; do
+		ports=$(awk -F'|' -v i="$idx" '$2==i {print $3;exit}' "$AT_DIR/hm.ports")
+		[ -n "$ports" ] || continue
+		for family in 4 6; do
+			[ "$(date +%s)" -lt $((deadline+reserve)) ] || return 0
+			result=$("$cb" "-$family" -s -I -o /dev/null $opts --local-port "$ports" --max-time 4 -A "$UA" -w '%{http_code}' "https://$host/" 2>/dev/null)
+			case "$result" in
+				2??|3??) result=ok ;;
+				429) result=limited ;;
+				000|'') result=unknown ;;
+				*) result=http ;;
+			esac
+			echo "#family|$profile|$family|$result|$st" >> "$AT_DIR/notes"
+		done
+	done < "$AT_DIR/hm.in"
+}
+
 job_hardmix()
 {
-	local p q m nn rounds r gl tpl i c role st
+	local p q m nn rounds r gl tpl i c role st winner ports outcome
 	[ "${AUTOTUNE_HARDMIX:-1}" = 0 ] && return 0
 	[ -n "$AUTOTUNE_PROBE" ] && return 0
 	for p in $( echo "$profiles" | tr ',' ' ' ); do
@@ -1537,9 +1658,37 @@ job_hardmix()
 			fi
 			[ $r -lt $rounds ] && sleep $HM_PAUSE
 		done
+		# Compare both families on the same host and isolated port range.
+		if [ -z "$AUTOTUNE_HARDMIX_NODES" ] && ip -6 route show default 2>/dev/null | grep -q default; then
+			family_check "$p" "$(awk 'NR==1 {print $1}' "$AT_DIR/hm.nodes")"
+		fi
+		if [ "$p" = google ] && [ "${AUTOTUNE_VIDEO:-1}" = 1 ] && [ -z "$AUTOTUNE_HARDMIX_NODES" ] &&
+			! grep -q reduced /tmp/zapret2.d/yt231.load 2>/dev/null &&
+			[ $(( $(date +%s) + 55 )) -lt $((deadline + reserve)) ]; then
+			awk -F'|' 'FILENAME==ARGV[1] {if($3=="current" || ($3=="cand" && ++n<=4)) pick[$1]=1;next}
+				$2 in pick {print $2,$3}' "$AT_DIR/hm.in" "$AT_DIR/hm.ports" > "$AT_DIR/hm.video"
+			stage "Google video transfer (up to 75 MB)"
+			YT_DEADLINE=$((deadline+reserve)) "$EXE_DIR/diag.sh" _ytfinalists > "$AT_DIR/hm.rates"
+		else
+			: > "$AT_DIR/hm.rates"
+			: > "$AT_DIR/hm.video"
+		fi
+		hm_stats $p > $AT_DIR/hm.notes
+		if [ -s "$AT_DIR/hm.video" ]; then
+			video_scores "$AT_DIR/hm.in" "$AT_DIR/hm.notes" "$AT_DIR/hm.rates" > "$AT_DIR/hm.scores"
+			cat "$AT_DIR/hm.scores" >> "$AT_DIR/notes"
+			# Use a single bounded stream on the leading finalist while its queue is active.
+			winner=$(grep '^#video|' "$AT_DIR/hm.scores" | sort -t'|' -k3,3nr | head -n1 | cut -d'|' -f7-)
+			if [ -n "$winner" ] && [ $(( $(date +%s) + 70 )) -lt $((deadline+reserve)) ]; then
+				i=$(awk -F'|' -v st="$winner" '{s=$4;for(j=5;j<=NF;j++)s=s "|" $j;if(s==st){print $1;exit}}' "$AT_DIR/hm.in")
+				ports=$(awk -v i="$i" '$1==i {print $2;exit}' "$AT_DIR/hm.video")
+				stage "Google video stability (60 s, up to 30 MB)"
+				outcome=$(YT_DEADLINE=$((deadline+reserve)) YT_LONG="$ports" "$EXE_DIR/diag.sh" _ytfinalists)
+				echo "#endurance|google|${outcome:-unknown}|$winner" >> "$AT_DIR/notes"
+			fi
+		fi
 		stop_instances
 		nft_down
-		hm_stats $p > $AT_DIR/hm.notes
 		cat $AT_DIR/hm.notes >> $AT_DIR/notes
 		awk -F'|' '
 			$1 == "#hardmixr" { printf "  %d rounds (%d with an answer), %d servers, %d handshakes\n", $3, $4, $5, $6; next }
@@ -1644,7 +1793,7 @@ write_results()
 			m = load($1)
 			for (j = 1; j <= m; j++) {
 				split(L[j], w, " ")
-				if (w[1] ~ /^cdn:/) continue
+				if (w[1] ~ /^cdn:/ || w[2]=="limited") continue
 				if (!(w[1] in seen)) { seen[w[1]] = 1; tried[$2 SUBSEP w[1]]++ }
 				if (w[2] == "ok") succ[$2 SUBSEP w[1]]++
 			}
@@ -1659,10 +1808,11 @@ write_results()
 			for (i = 7; i <= NF; i++) s = s "|" $i
 			m = load(c)
 			if (m < 0) next
-			ok = t = sum = 0
+			ok = t = sum = throttled = 0
 			delete att; delete okd
 			for (j = 1; j <= m; j++) {
 				split(L[j], w, " ")
+				if (w[2]=="limited") {limited[p]++; throttled=1; continue}
 				if (!((p SUBSEP w[1]) in ex)) {
 					if (w[1] ~ /^cdn:/) {
 						if (w[1] in thr) { t++; if (w[2] == "ok" && w[4] + 0 >= thr[w[1]]) { ok++; sum += w[3] } }
@@ -1671,6 +1821,7 @@ write_results()
 					}
 				}
 			}
+			if (throttled && src!="baseline") print "#throttle|" p "|" s > OUT
 			if (ok == 0 && src != "baseline" && src != "current" && ++nfail[p] > FAILMAX + 0) next
 			ns = no = nh = noh = 0; od = ""
 			nd = split($4, dl, ",")
@@ -1732,12 +1883,16 @@ write_results()
 			fk = (s ~ /--lua-desync=(fake|fakedsplit|fakeddisorder|hostfakesplit|syndata|rst)([: ]|$)/) ? 1 : 0
 			printf "%d%d%04d|%d%d%d|%d|%s|%d|%d|%d|%s|%s\n", (p == "google" && src != "current" && s ~ /autottl=/), k, 9999 - no, fb, fp, f16, fk, p, ok, t, (ok ? sum / ok : 0), src, s
 		}
-		END { for (k in dead) { split(k, kk, SUBSEP); print "#dead|" kk[1] "|" kk[2] > OUT }
+		END { for (k in limited) print "#limited|" k "|" limited[k] > OUT
+		      for (k in dead) { split(k, kk, SUBSEP); print "#dead|" kk[1] "|" kk[2] > OUT }
 		      for (k in nfail) print "#nfail|" k "|" nfail[k] > OUT }' \
 		$AT_DIR/excl $AT_DIR/cdn.thr $AT_DIR/hard $AT_DIR/stuck $AT_DIR/confirmed $AT_DIR/queue PASS=2 $AT_DIR/queue > $AT_RES.r
 	awk -F'|' '{ printf "%s %s %s %06d %s %09d\t%s\n", $4, $1, $2, 999999 - $5, $3, ($5 > 0 ? $7 : 999999999), substr($0, length($1) + length($2) + length($3) + 4) }' $AT_RES.r |
 		sort | cut -f2- > $AT_RES.s
 	cat $AT_DIR/notes $AT_DIR/dns $AT_RES.n >> $AT_RES.s
+	if grep -q '^#video|google|' "$AT_RES.s"; then
+		video_order "$AT_RES.s" > "$AT_RES.ordered" && mv "$AT_RES.ordered" "$AT_RES.s"
+	fi
 	mv -f $AT_RES.s $AT_RES
 	rm -f $AT_RES.r $AT_RES.n
 }
@@ -1816,10 +1971,44 @@ pre_set()
 	esac
 }
 
+# Re-test address failures on the isolated precheck path before discarding
+# profiles. Only pin validated TLS endpoints for this run, never change DNS.
+pre_dns_retry()
+{
+	local names host addr
+	: > "$AT_DIR/recovered"
+	[ "${AUTOTUNE_DNS:-1}" != 0 ] && [ "${AUTOTUNE_DNS_FIX:-1}" != 0 ] || return 0
+	names=$(awk -F'|' '$1=="#pre" && $9=="addr" && !s[$2]++ {print $2}' "$AT_DIR/pre.raw" | head -n 8 | awk '{printf "%s%s",((NR>1)?",":""),$0}')
+	[ -n "$names" ] || return 0
+	"$EXE_DIR/diag.sh" dnsv "$names" 2>/dev/null |
+		awk -F'|' '$2=="spoof" || $2=="nodns" || $2=="stub" {
+			split($4,a,","); if(a[1]~/^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && a[1]!=$3) print $1 "|" a[1]
+		}' > "$AT_DIR/pre.map"
+	[ -s "$AT_DIR/pre.map" ] || return 0
+	names=$(cut -d'|' -f1 "$AT_DIR/pre.map" | awk '{printf "%s%s",((NR>1)?",":""),$0}')
+	DIAG_PRE_MAP="$AT_DIR/pre.map" DIAG_NEUTRAL_SNI="${DIAG_NEUTRAL_SNI:-$HARD_SNI}" \
+		DIAG_CURL_OPT="${DIAG_CURL_OPT:-$AUTOTUNE_CURL_OPT}" DIAG_TMO="${DIAG_TMO:-$AT_TMO}" \
+		"$EXE_DIR/diag.sh" precheck "$names" > "$AT_DIR/pre.retry" 2>/dev/null
+	grep -q '^#prectl|ok|' "$AT_DIR/pre.retry" || return 0
+	awk -F'|' -v out="$AT_DIR/recovered" '
+		FILENAME==ARGV[1] {map[$1]=$2; next}
+		FILENAME==ARGV[2] {
+			if($1=="#pre" && $3==map[$2] && ($9=="open" || $9=="name" || $9=="loss")) ok[$2]=$0
+			next
+		}
+		$1=="#pre" && $9=="addr" && ($2 in ok) {print $2 "|" map[$2] >out; print ok[$2]; next}
+		{print}' "$AT_DIR/pre.map" "$AT_DIR/pre.retry" "$AT_DIR/pre.raw" > "$AT_DIR/pre.new" &&
+		mv "$AT_DIR/pre.new" "$AT_DIR/pre.raw"
+	while IFS='|' read -r host addr; do
+		echo "DNS recheck: $host reachable at $addr, restored for this run"
+	done < "$AT_DIR/recovered"
+}
+
 job_pre()
 {
 	local p all= ytp= keep yt l
 	PRE_ON=
+	: > "$AT_DIR/recovered"
 	: > $AT_DIR/pre
 	[ "${AUTOTUNE_PRE:-1}" = 0 ] && return 0
 	[ -n "$AUTOTUNE_PROBE" ] && return 0
@@ -1846,6 +2035,7 @@ job_pre()
 		echo "NOTE: the check without zapret2 does not work on this router ($( grep '^#prectl|' $AT_DIR/pre.raw | head -n 1 )): nothing is taken out of the run"
 		return 0
 	fi
+	pre_dns_retry
 	PRE_ON=1
 	awk -F'|' '$1 == "#pre" { printf "  %-34s %-15s own name %d/%d, %s %d/%d (silent %d) = %s\n", $2, $3, $4, $5, N, $6, $8, $7, $9 }
 		$1 == "#pre-yt" { printf "  %-40s %-15s %-6s own name %d/%d, %s %d/%d (silent %d) = %s\n", $2, $3, $4, $5, $6, N, $7, $9, $8, $10 }' \
@@ -2062,7 +2252,17 @@ job_dns()
 	local all rsv
 	: > $AT_DIR/dns; : > $AT_DIR/resolve
 	[ "${AUTOTUNE_DNS:-1}" = 0 ] && return 0
-	all=$( awk -F'|' '($2 == "tls" || $2 == "quic") { n = split($3, a, ","); for (i = 1; i <= n; i++) if (a[i] !~ /^cdn:/ && !s[a[i]]++) printf "%s%s", (k++ ? "," : ""), a[i] }' $AT_DIR/pdoms )
+	# Check the DNS of address-filtered hosts too. A bad DNS answer can
+	# itself explain why the neutral precheck could not reach that address.
+	all=$( awk -F'|' '
+		function add(list, a,n,i) {
+			n = split(list, a, ",")
+			for (i = 1; i <= n; i++) if (a[i] != "" && a[i] !~ /^cdn:/ && !s[a[i]]++)
+				printf "%s%s", (k++ ? "," : ""), a[i]
+		}
+		FILENAME == P && $1 == "#pre" && $3 == "addr" { add($4) }
+		FILENAME != P && ($2 == "tls" || $2 == "quic") { add($3) }
+	' P=$AT_DIR/pre $AT_DIR/pdoms $AT_DIR/pre )
 	[ -n "$all" ] || return 0
 	stage "DNS check"
 	"$EXE_DIR/diag.sh" dnsv "$all" > $AT_DIR/dns.raw 2>/dev/null
@@ -2073,6 +2273,10 @@ job_dns()
 				if (a[i] ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && !(key in s)) { s[key] = 1; o = o (k++ ? "," : "") a[i] }
 			}
 			if (o != "") print $1 "|" o }' $AT_DIR/dns.raw > $AT_DIR/resolve
+	if [ -s "$AT_DIR/recovered" ]; then
+		awk -F'|' '!s[$1]++' "$AT_DIR/recovered" "$AT_DIR/resolve" > "$AT_DIR/merged"
+		mv "$AT_DIR/merged" "$AT_DIR/resolve"
+	fi
 	awk -F'|' '{ print "#dnsfix|" $1 "|" $2 }' $AT_DIR/resolve > $AT_DIR/dns
 	awk -F'|' 'FILENAME == R { if ($0 ~ /^#/) print; else v[$1] = $0; next }
 		{ n = split($3, a, ","); for (i = 1; i <= n; i++) if ((a[i] in v) && v[a[i]] !~ /^[^|]*\|ok\|/) print "#dns|" $1 "|" v[a[i]] }' \
@@ -2439,8 +2643,10 @@ cmd_voice()
 
 cmd_actions()
 {
+	local src=uci
+	[ "$2" = config ] && src=config
 	for p in tls google quic voice vtls $( current_opt uci | opt_tool list - 2>/dev/null | awk -F'|' '$3 == "-" { print $1 }' ); do
-		a=$( current_opt uci | opt_tool actions $p 2>/dev/null ) && echo "$p|$a"
+		a=$( current_opt "$src" | opt_tool actions $p 2>/dev/null ) && echo "$p|$a"
 	done
 	exit 0
 }
@@ -2815,6 +3021,7 @@ case "$1" in
 	profiles) cmd_profiles "$@" ;;
 	voice) cmd_voice "$@" ;;
 	actions) cmd_actions "$@" ;;
+	check-order) current_opt uci | opt_tool check-order - ;;
 	render) cmd_render "$@" ;;
 	apply) cmd_apply "$@" ;;
 	guard) cmd_guard "$@" ;;

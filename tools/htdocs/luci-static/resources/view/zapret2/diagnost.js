@@ -4,6 +4,7 @@
 'require baseclass';
 'require view.zapret2.tools as tools';
 'require view.zapret2.pins as pins';
+'require view.zapret2.encrypted_dns as encryptedDNS';
 
 const btn_style_action   = tools.BTN.action;
 const btn_style_positive = tools.BTN.positive;
@@ -55,7 +56,13 @@ const HEALTH = {
     'notable':        v => _('nfqws2 runs but its firewall table (inet %s) is gone: no traffic reaches it. Something reloaded the firewall.').format(v[0]) +
                            (v[1] ? ' ' + _('The GL.iNet firmware does that when its settings are changed.') : ''),
     'norules':        v => _('The firewall table inet %s has no queue rules: no traffic reaches nfqws2.').format(v[0]),
-    'nobind':         v => _('nfqws2 runs but has no queue bound: no traffic reaches it.'),
+    'nfqunknown': v => _('Could not verify individual packet queues.'),
+    'nfqmissing': v => _('Queue %s (%s) has no listener.').format(...v),
+    'nfqstats': v => _('Queue %s (%s) · Pending %s · Drops since binding, kernel %s, userspace %s').format(...v),
+    'netload': v => _('CPU %s%% · SoftIRQ %s%% · Conntrack %s/%s · Monitoring %s').format(...v),
+    'nfqshared': v => _('Queue %s is also referenced by %s. Check for conflicts.').format(...v),
+    'nfqtest': v => _('Autotune rule still present for queue %s.').format(...v),
+    'nobind':         v => _('One or more required packet queues have no listener.'),
     'running':        v => _('zapret2 is running, its firewall rules are in place.'),
     'offload-on':     v => _('Flow offloading is switched on in the firewall%s: offloaded connections go past zapret2, so sites open now and then. The fix switches it off in the firewall and lets zapret2 manage it (it keeps the first packets of every connection for itself).').format(v[0] == '1' ? ' (' + _('hardware') + ')' : ''),
     'offload-off':    v => _('Flow offloading is off in the firewall.'),
@@ -71,10 +78,11 @@ const HEALTH = {
                            (v[1] ? ' ' + _('GL.iNet panel: Network - DNS - Encrypted DNS.') : ''),
     'dns-isp':        v => _('The provider replaces plain DNS answers (checked: %s), the router does not use them%s. Devices with a plain DNS server set by hand (8.8.8.8) still get the wrong ones.').format(v[0], v[1] ? ' (' + v[1] + ')' : ''),
     'dns-ok':         v => _('Plain DNS answers match the encrypted ones: no DNS spoofing seen.'),
-    'dpi':            v => _('Do not open through the current strategy: %s. Pick another one on the Autotune tab.').format(v[0]),
-    'ipblock':        v => _('Blocked by IP address (the TCP connection is never made): %s. No strategy helps here: only another address of the site (DNS) or a proxy/VPN for it.').format(v[0]),
-    'dnsaddr':        v => _('The address the router DNS gives is blocked while another one works: %s. Change the DNS/DoH provider of the router.').format(v[0]),
-    'freeze':         v => _('The download freezes after 16-20 KB: %s (the provider limits this hosting, see the TCP 16-20 check).').format(v[0]),
+    'dpi': v => _('Possible block page: %s').format(v[0]),
+    'ipblock': v => _('TCP connection failed. Check the route and destination: %s').format(v[0]),
+    'dnsaddr': v => _('An alternate DNS address worked. Check DNS and routing: %s').format(v[0]),
+    'freeze': v => _('Transfer stopped after the response began: %s').format(v[0]),
+    'sitecause': v => _('Site checks need attention: %s').format(v[0]),
     'sites-ok':       v => _('%s of %s test sites open through the current strategy.').format(v[0], v[1]),
     'yt-svc':         v => ytjoin(_('%s (%s): opens through the current strategy, %s ms - %s.').format(v[0], v[1], v[2], ytp(v[3])), ytcl(v[4])),
     'yt-svc-bad':     v => ytjoin(_('%s (%s): only %s of %s handshakes through the current strategy - %s.').format(v[0], v[1], v[2], v[3], ytp(v[4])), ytcl(v[5])),
@@ -98,6 +106,14 @@ const HEALTH = {
     'yt-noraw':       v => _('The check "without zapret2" could not be set up (no nftables): servers blocked by name and servers filtered by address cannot be told apart.'),
     'yt-rawbad':      v => _('The check "without zapret2" does not work on this router: %s, a site nobody blocks, did not open that way. Servers blocked by name and servers filtered by address cannot be told apart here; the counts through zapret2 below are valid.').format(v[0]),
     'yt-rawok':       v => _('Control: without zapret2 a site nobody blocks (%s) opens %s times of %s - so a server that stays silent that way is really filtered.').format(v[0], v[1], v[2]),
+    'yt-protocol': v => _('%s · HTTP 204 · First byte %s s · Total %s s').format(v[0] == 'quic' ? 'QUIC / HTTP/3' : 'TCP / TLS', v[1], v[2]),
+    'yt-protocol-failed': v => _('%s · YouTube check failed (HTTP %s).').format(v[0] == 'quic' ? 'QUIC / HTTP/3' : 'TCP / TLS', v[1] || '—'),
+    'yt-protocol-error': v => {
+        const proto = v[0] == 'quic' ? 'QUIC / HTTP/3' : 'TCP / TLS';
+        const reasons = { 6: _('DNS lookup failed'), 7: _('Connection failed'), 28: _('Request timed out'), 35: _('TLS handshake failed'), 60: _('Certificate check failed') };
+        return proto + ' · ' + (reasons[v[1]] || _('Transport error')) + ' (curl ' + v[1] + ')';
+    },
+    'yt-no-h3': () => _('QUIC was not tested. No HTTP/3 client is available.'),
     'yt-front':       v => _('www.youtube.com opens through the current strategy (%s ms).').format(v[0]),
     'yt-front-bad':   v => _('www.youtube.com itself opens only %s times of %s through the current strategy: pick a strategy for the Google profile on the Autotune tab first.').format(v[0], v[1]),
     'yt-quic':        v => _('QUIC (HTTP/3) to YouTube works.'),
@@ -119,6 +135,7 @@ const FIXES = {
     'kmod':    () => _('Install kmod-nft-queue'),
     'ipv6':    () => _('Enable IPv6'),
     'podkop':  () => _('Restart Podkop'),
+    'dns-encrypted': () => _('Choose and configure a working encrypted DNS server'),
 };
 const LEVEL = {
     ok:   { mark: '✓', color: '#2ea256' },
@@ -176,6 +193,8 @@ return baseclass.extend({
             {
                 [ this.btn_health, this.btn_sites, this.btn_dns, this.btn_tcp, this.btn_yt, this.btn_wnow ].forEach(b => b.disabled = busy);
                 this.healthBox.querySelectorAll('button').forEach(b => b.disabled = busy);
+                if (this.btn_export) this.btn_export.disabled = busy;
+                if (this.btn_dns_settings) this.btn_dns_settings.disabled = busy;
             },
 
             getDomains: function(el)
@@ -199,7 +218,7 @@ return baseclass.extend({
                     let lv = LEVEL[f[0]] || LEVEL.info;
                     let text = HEALTH[f[1]] ? HEALTH[f[1]](f.slice(3)) : f.slice(1).join(' ');
                     let fix = FIXES[f[2]] ? E('button', {
-                        'class': btn_style_positive, 'style': 'margin-left: 0.6em;',
+                        'class': f[2] == 'dns-encrypted' ? btn_style_neutral : btn_style_positive, 'style': 'margin-left: 0.6em;',
                         'click': ui.createHandlerFn(this, () => this.fix(f[2])),
                     }, FIXES[f[2]]()) : '';
                     return E('div', { 'style': 'display: flex; align-items: flex-start; gap: 0.6em; padding: 0.35em 0;' }, [
@@ -215,6 +234,33 @@ return baseclass.extend({
                     this.healthBox.appendChild(this.fold('healthok', false, _('Fine and for information: %d').format(fine.length), fine.map(line)));
             },
 
+            showDnsChoice: function(log)
+            {
+                const box = this.dnsChoice;
+                if (!box) return;
+                while (box.firstChild) box.removeChild(box.firstChild);
+                box.hidden = true;
+                const line = (log || '').split('\n').find(s => s.startsWith('GL-DNS|'));
+                if (!line) return;
+                const [, good, ms, total, proto, provider, profile, url, ip] = line.split('|');
+                if (good == 'failed' || good == 'unavailable') {
+                    box.appendChild(E('p', {}, good == 'failed' ?
+                        _('No firmware DNS preset returned enough valid answers. Keep your current settings and retry.') :
+                        _('No compatible DNS presets were found in this GL.iNet firmware.')));
+                } else {
+                    if (!['dot', 'doh'].includes(proto) || !url || !ip || !provider || !profile ||
+                        ![good, ms, total].every(x => /^\d+$/.test(x)) || +good < 2 || +good > +total) return;
+                    const transport = proto == 'dot' ? 'DoT' : 'DoH';
+                    box.appendChild(E('strong', {}, _('Recommended before strategy selection')));
+                    box.appendChild(E('div', {}, [ transport + ' · ' + provider + ' / ' + profile, ' · ',
+                        _('%s/%s valid DNS answers, %s ms on average').format(good, total, ms) ]));
+                    box.appendChild(E('code', { style: 'overflow-wrap:anywhere' }, url + '  (' + ip + ')'));
+                    box.appendChild(E('div', {}, _('GL.iNet panel: Network → DNS → Encrypted DNS (DNS over HTTPS or TLS).')));
+                    box.appendChild(E('div', {}, _('Select this preset and repeat the DNS check before scanning. No settings were changed.')));
+                }
+                box.hidden = false;
+            },
+
             run: async function(mode, extra)
             {
                 let args = [ tools.diagPath, mode ].concat(extra || [ ]);
@@ -224,6 +270,7 @@ return baseclass.extend({
                     if (d) args.push(d);
                 }
                 this.setBusy(true);
+                this.showDnsChoice('');
                 this.logArea.value = '';
                 if (mode == 'health' || mode == 'youtube') {
                     this.showHealth('');
@@ -240,6 +287,7 @@ return baseclass.extend({
                         if (rc != 0) {
                             this.appendLog(txt && txt.startsWith('ERROR') ? txt : 'ERROR: code ' + rc);
                         }
+                        if (mode == 'dns' && rc == 0) this.showDnsChoice(this.logArea.value);
                         if (mode == 'health' || mode == 'youtube') this.showHealth(this.logArea.value);
                         if (mode == 'youtube' || mode == 'sites') this.pin.load();
                         if (mode != 'fix') this.loadLast();
@@ -252,6 +300,7 @@ return baseclass.extend({
 
             fix: function(id)
             {
+                if (id == 'dns-encrypted') return encryptedDNS.open(() => this.run('health'));
                 return this.run('fix', [ id ]);
             },
 
@@ -287,6 +336,7 @@ return baseclass.extend({
             {
                 return L.resolveDefault(fs.exec(tools.diagPath, [ 'last', kind ]), null).then(res => {
                     let txt = (res && res.stdout) || '';
+                    this.showDnsChoice(kind == 'dns' ? txt : '');
                     this.logArea.value = txt;
                     this.logArea.scrollTop = 0;
                     if (kind == 'health' || kind == 'youtube') {
@@ -301,6 +351,68 @@ return baseclass.extend({
             loadLast: function()
             {
                 return L.resolveDefault(fs.exec(tools.diagPath, [ 'last' ]), null).then(res => this.showLast((res && res.stdout) || '', false));
+            },
+
+            exportReport: async function()
+            {
+                const kinds = [ 'health', 'sites', 'dns', 'youtube', 'tcp1620' ];
+                this.btn_export.disabled = true;
+                let checks, load;
+                try {
+                    checks = await Promise.all(kinds.map(async kind => {
+                        const res = await L.resolveDefault(fs.exec(tools.diagPath, [ 'last', kind ]), null);
+                        const lines = ((res && res.stdout) || '').split('\n');
+                        const check = { kind, available: !!(res && res.code == 0 && lines.some(line => line.trim())), timestamp: null, findings: [] };
+
+                        lines.forEach(line => {
+                            const finding = line.replace(/^F@/, '@');
+                            const fields = finding.startsWith('@') ? finding.substring(1).split('|') : line.split('|');
+                            if (fields[0] == 'kind' && fields[1] == kind && /^\d+$/.test(fields[2] || ''))
+                                check.timestamp = +fields[2];
+                            if (!finding.startsWith('@') || !/^(crit|warn|info|ok)$/.test(fields[0] || '') || !/^[a-z0-9_-]+$/i.test(fields[1] || ''))
+                                return;
+
+                            check.findings.push({ severity: fields[0], code: fields[1] });
+                        });
+
+                        return check;
+                    }));
+
+                    const res = await L.resolveDefault(fs.exec(tools.diagPath, [ 'load' ]), null);
+                    const values = {};
+                    ((res && res.stdout) || '').split('\n').forEach(line => {
+                        const fields = line.split('|');
+                        if (fields[0] == 'cpu' && fields.slice(1, 3).every(v => /^\d+$/.test(v)))
+                            values.cpu = { percent: +fields[1], cores: +fields[2] };
+                        else if (fields[0] == 'load' && fields.slice(1, 4).every(v => /^\d+(\.\d+)?$/.test(v)))
+                            values.load_average = fields.slice(1, 4).map(Number);
+                        else if (fields[0] == 'mem' && fields.slice(1, 3).every(v => /^\d+$/.test(v)))
+                            values.memory_mb = { total: +fields[1], free: +fields[2] };
+                        else if (fields[0] == 'ct' && fields.slice(1, 3).every(v => /^\d+$/.test(v)))
+                            values.connections = { current: +fields[1], limit: +fields[2] };
+                        else if (fields[0] == 'nfq' && fields.slice(2, 4).every(v => /^\d+$/.test(v))) {
+                            values.nfqws2 = values.nfqws2 || { processes: 0, memory_mb: 0, cpu_ticks: 0 };
+                            values.nfqws2.processes++;
+                            values.nfqws2.memory_mb += +fields[2];
+                            values.nfqws2.cpu_ticks += +fields[3];
+                        }
+                    });
+                    load = Object.keys(values).length ? values : null;
+                }
+                finally {
+                    this.btn_export.disabled = false;
+                }
+                const report = {
+                    schema: 1,
+                    created_at: new Date().toISOString(),
+                    router_load: load,
+                    checks
+                };
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(new Blob([ JSON.stringify(report, null, 2) ], { type: 'application/json' }));
+                link.download = 'zapret2-diagnostics.json';
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
             },
 
             fold: function(key, open, summary, content)
@@ -416,8 +528,12 @@ return baseclass.extend({
                 this.btn_health = btn(btn_style_positive, _('Health check'), DESCR.health, 'health');
                 this.btn_sites = btn(btn_style_action, _('Sites check'), DESCR.sites, 'sites');
                 this.btn_dns = btn(btn_style_action, _('DNS check'), DESCR.dns, 'dns');
+                this.btn_dns_settings = E('button', { 'class': btn_style_neutral, 'click': () => encryptedDNS.open() }, _('Encrypted DNS'));
                 this.btn_tcp = btn(btn_style_action, _('TCP 16-20 check'), DESCR.tcp, 'tcp1620');
                 this.btn_yt = btn(btn_style_action, _('YouTube check'), DESCR.yt, 'youtube');
+                this.btn_export = E('button', { 'class': btn_style_neutral }, _('Export anonymous report'));
+                this.btn_export.onclick = ui.createHandlerFn(this, () => this.exportReport());
+                this.dnsChoice = E('div', { hidden: true, 'class': 'cbi-section-descr', style: 'margin:.6em 0; padding:.45em .8em; border-left:3px solid #498bc2; line-height:1.6' });
                 this.healthBox = E('div', { });
                 this.loadBox = E('span', { });
 
@@ -467,14 +583,14 @@ return baseclass.extend({
                     E('div', { 'class': 'cbi-section fade-in' }, [
                         E('h3', { }, _('Checks')),
                         field(_('Domains'), _('Comma separated. Used by "Sites check" and "DNS check".'), [ this.domainInput ]),
-                        field('', null, [ tools.btnRow(this.btn_health, this.btn_sites, this.btn_dns, this.btn_tcp, this.btn_yt),
+                        field('', null, [ tools.btnRow(this.btn_health, this.btn_sites, this.btn_dns, this.btn_tcp, this.btn_yt, this.btn_export, this.btn_dns_settings),
                             this.fold('checks', false, _('What each check does'), E('div', { 'class': 'cbi-section-descr' }, [
                                 E('b', _('Health check')), ': ', DESCR.health, E('br'),
                                 E('b', _('Sites check')), ': ', DESCR.sites, E('br'),
                                 E('b', _('DNS check')), ': ', DESCR.dns, E('br'),
                                 E('b', _('TCP 16-20 check')), ': ', DESCR.tcp, E('br'),
                                 E('b', _('YouTube check')), ': ', DESCR.yt ])) ]),
-                        E('div', { 'style': 'margin-top: .5em' }, [ this.healthBox, E('div', { 'style': 'margin: .4em 0' }, [ this.lastRow ]), this.logFold, this.labFold ]),
+                        E('div', { 'style': 'margin-top: .5em' }, [ this.dnsChoice, this.healthBox, E('div', { 'style': 'margin: .4em 0' }, [ this.lastRow ]), this.logFold, this.labFold ]),
                     ]),
                     E('div', { 'class': 'cbi-section fade-in' }, [
                         E('h3', { }, _('Blocked addresses')),

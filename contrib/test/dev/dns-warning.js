@@ -28,11 +28,11 @@ const check = (name, cond) => { console.log((cond ? '  [PASS] ' : '  [FAIL] ') +
 let o = run(nothing.concat(ways, spoof));
 check('nothing opened + a spoofed domain: DNS named as the cause', /No strategy opened any blocked domain: the router DNS gives wrong addresses/.test(o) && /Domains: a\.example\./.test(o));
 check('...what answers from here: DoH cloudflare, DoT dns.google, port 53 replaced', /DoH answers from this router: cloudflare\./.test(o) && /DoT \(port 853\) gets through to: dns\.google\./.test(o) && /replaced even on the way to 8\.8\.8\.8/.test(o));
-check('...what to do on plain OpenWrt, the answers in the tooltip', /luci-app-https-dns-proxy/.test(o) && /a\.example: the router gives 10\.0\.0\.1, the encrypted resolvers 104\.16\.1\.1/.test(o) && /How to get honest DNS answers/.test(o));
+check('...what to do on plain OpenWrt, the answers and automatic encrypted-DNS setup', /https-dns-proxy/.test(o) && /Choose and configure a working encrypted DNS server/.test(o) && /a\.example: the router gives 10\.0\.0\.1, the encrypted resolvers 104\.16\.1\.1/.test(o) && /How to get honest DNS answers/.test(o));
 check('...the spoofed domain is not called an IP block, the other dead one is', /opened by nothing: b\.example/.test(o) && !/opened by nothing: a\.example/.test(o));
 
 o = run(nothing.concat(ways, [ '#dns|tls|a.example|nodns||104.16.1.1|', '#dnsenc|https-dns-proxy|1' ]));
-check('GL.iNet: the panel named; an encrypted DNS service that dnsmasq does not use is pointed out', /GL\.iNet panel: Network → DNS → Encrypted DNS/.test(o) && /An encrypted DNS service runs on the router \(https-dns-proxy\)/.test(o));
+check('GL.iNet: the panel named; an encrypted DNS service that dnsmasq does not use is pointed out, with no generic installer', /GL\.iNet panel: Network → DNS → Encrypted DNS/.test(o) && /An encrypted DNS service runs on the router \(https-dns-proxy\)/.test(o) && !/Install DoH|Install DoT/.test(o));
 
 o = run(nothing.concat(ways, [ '#dnsplain|clean|', '#dnsenc||0' ]));
 check('nothing opened, DNS checked and right: "DNS is not the cause"', /No strategy opened any blocked domain of this profile\./.test(o) && /DNS is not the cause/.test(o) && !/the router DNS gives wrong addresses/.test(o));

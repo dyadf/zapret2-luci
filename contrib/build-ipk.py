@@ -56,9 +56,23 @@ def read_makefile_vars(path):
     return out
 
 
+def render_makefile(path):
+    v = read_makefile_vars(path)
+    mode = {'luci-app-zapret2': 'full', 'luci-app-zapret2-lite': 'lite',
+            'luci-app-zapret2-tools': 'tools'}[v['PKG_NAME']]
+    def hook(name):
+        with open(os.path.join(PKG_ROOT, 'contrib', name + '.in'), encoding='utf-8') as f:
+            return (f.read().rstrip().replace('@MODE@', mode)
+                    .replace('@MARKER@', 'build-tools.txt' if mode == 'tools' else 'build.txt')
+                    .replace('@RELEASE@', v['PKG_RELEASE']).replace('$', '$$'))
+    pre = 'define Package/$(PKG_NAME)/preinst\n' + hook('preinst') + '\nendef'
+    with open(path, encoding='utf-8') as f:
+        return f.read().replace('# @PREINST@', pre).replace('# @VERIFY@', hook('postinst'))
+
+
 def extract_block(path, name):
     """Return the body of a `define Package/$(PKG_NAME)/<name>` block."""
-    txt = open(path, encoding='utf-8').read()
+    txt = render_makefile(path)
     m = re.search(r'^define Package/\$\(PKG_NAME\)/%s\n(.*?)^endef' % name,
                   txt, re.M | re.S)
     if not m:
@@ -174,7 +188,11 @@ PKG_DIRS = [(PKG_ROOT, [PKG_ROOT, os.path.join(PKG_ROOT, 'tools'), os.path.join(
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('-o', '--outdir', default=os.path.join(PKG_ROOT, 'dist'))
+    ap.add_argument('--render-makefile')
     args = ap.parse_args()
+    if args.render_makefile:
+        print(render_makefile(args.render_makefile), end='')
+        return
     for d, trees in PKG_DIRS:
         if os.path.isfile(os.path.join(d, 'Makefile')):
             build(d, trees, args.outdir)
@@ -218,7 +236,7 @@ def build(pkg_dir, trees, outdir):
     ctrl_files = [('control', control.encode(), 0o644),
                   ('postinst', GENERIC_POSTINST.encode(), 0o755),
                   ('prerm', GENERIC_PRERM.encode(), 0o755)]
-    for blockname, fname in (('postinst', 'postinst-pkg'), ('prerm', 'prerm-pkg')):
+    for blockname, fname in (('preinst', 'preinst'), ('postinst', 'postinst-pkg'), ('prerm', 'prerm-pkg')):
         body = extract_block(mk, blockname)
         if body:
             ctrl_files.append((fname, body.encode(), 0o755))

@@ -682,6 +682,9 @@ msgstr "Скрипт custom.d №%d"
 msgid "Example"
 msgstr "Пример"
 
+msgid "Review changes"
+msgstr "Проверить изменения"
+
 msgid "Auto"
 msgstr "Авто"
 
@@ -1090,8 +1093,8 @@ msgstr "Устройства со своим защищённым DNS (наст�
 msgid "GL.iNet panel: Network → DNS → Encrypted DNS (DNS over HTTPS or TLS)."
 msgstr "Панель GL.iNet: Network → DNS → Encrypted DNS (DNS over HTTPS или TLS)."
 
-msgid "OpenWrt: the package luci-app-https-dns-proxy (DoH) points dnsmasq at itself; stubby for DoT."
-msgstr "OpenWrt: пакет luci-app-https-dns-proxy (DoH) сам направляет dnsmasq на себя; для DoT - stubby."
+msgid "OpenWrt: the package https-dns-proxy (DoH) points dnsmasq at itself; stubby for DoT."
+msgstr "OpenWrt: пакет https-dns-proxy (DoH) сам направляет dnsmasq на себя; для DoT - stubby."
 
 msgid "DoH answers from this router: %s."
 msgstr "С этого роутера отвечает DoH: %s."
@@ -1144,6 +1147,9 @@ msgstr "Ни одна стратегия не открыла ни одного �
 msgid "No strategy opened any blocked domain, not even at the right addresses"
 msgstr "Ни одна стратегия не открыла ни одного заблокированного домена, даже по правильным адресам"
 
+msgid "Choose and configure a working encrypted DNS server"
+msgstr "Выбрать и настроить работающий шифрованный DNS-сервер"
+
 msgid "First make the router resolve through an encrypted server, then run the selection again."
 msgstr "Сначала настройте на роутере шифрованный DNS, затем запустите подбор снова."
 
@@ -1165,8 +1171,8 @@ msgstr "Ни одна стратегия не открыла ни одного �
 msgid "How many of the best strategies of this profile are checked again alone at the end, with at least 3 full page loads per domain, until that many work every time (the strategy in use is always checked too). More = a surer choice and a longer run: about a minute per TLS strategy."
 msgstr "Сколько лучших стратегий этого профиля в конце проверяется ещё раз поодиночке, не меньше 3 полных загрузок страницы на домен, пока столько не сработает каждый раз (стратегия в работе проверяется всегда). Больше = надёжнее выбор и дольше прогон: около минуты на TLS-стратегию."
 
-msgid "Downloading curl with HTTP/3..."
-msgstr "Скачивание curl с HTTP/3..."
+msgid "Installing curl with HTTP/3 automatically..."
+msgstr "Автоматически устанавливается curl с HTTP/3..."
 
 msgid "The curl of the router has no HTTP/3 (OpenWrt builds it without): QUIC strategies cannot be measured."
 msgstr "curl роутера не умеет HTTP/3 (OpenWrt собирает его без этого): стратегии QUIC измерить нельзя."
@@ -1174,14 +1180,11 @@ msgstr "curl роутера не умеет HTTP/3 (OpenWrt собирает е�
 msgid "There is no ready-made curl with HTTP/3 for this CPU."
 msgstr "Для этого процессора нет готового curl с HTTP/3."
 
-msgid "The last download failed: %s"
-msgstr "Последнее скачивание не удалось: %s"
+msgid "Automatic HTTP/3 curl installation failed: %s. Reinstall the package after fixing the cause."
+msgstr "Не удалось автоматически установить curl с HTTP/3: %s. После устранения причины переустановите пакет."
 
-msgid "stunnel/static-curl for %s from GitHub (about 4 MB, unpacked about 10 MB), checked against the SHA-256 GitHub publishes; used only by these checks. The curl of the router stays as it is. Nothing is downloaded until this button is pressed."
-msgstr "stunnel/static-curl для %s с GitHub (около 4 МБ, в распакованном виде около 10 МБ), сверяется с SHA-256, который публикует GitHub; используется только этими проверками. curl роутера остаётся как есть. Ничего не скачивается, пока не нажата эта кнопка."
-
-msgid "Download curl with HTTP/3"
-msgstr "Скачать curl с HTTP/3"
+msgid "The package starts this setup automatically. The router curl stays unchanged."
+msgstr "Пакет сам запускает установку. Системный curl роутера не меняется."
 
 msgid "HTTP/3"
 msgstr "HTTP/3"
@@ -2284,11 +2287,17 @@ msgstr "Проверка сайтов"
 msgid "DNS check"
 msgstr "Проверка DNS"
 
+msgid "Encrypted DNS"
+msgstr "Зашифрованный DNS"
+
 msgid "TCP 16-20 check"
 msgstr "Проверка TCP 16-20"
 
 msgid "YouTube check"
 msgstr "Проверка YouTube"
+
+msgid "Export anonymous report"
+msgstr "Выгрузить обезличенный отчёт"
 
 msgid "The log of the check"
 msgstr "Журнал проверки"
@@ -2355,6 +2364,66 @@ msgstr "Тест не запущен."
 
 msgid "No result yet."
 msgstr "Результата пока нет."
+
+msgid "Manual entry"
+msgstr "Ввести вручную"
+
+msgid "Protocol"
+msgstr "Протокол"
+
+msgid "DoH URL"
+msgstr "Адрес DoH (URL)"
+
+msgid "Bootstrap DNS (IPv4, optional)"
+msgstr "DNS для поиска имени сервера (IPv4, необязательно)"
+
+msgid "Copy the full HTTPS URL from your provider. If the router cannot resolve the server name, enter a DNS server that can, for example 1.1.1.1. A second bootstrap resolver is added automatically."
+msgstr "Скопируйте у провайдера полный HTTPS-адрес. Если роутеру не удаётся найти сервер по имени, укажите DNS для начального запроса, например 1.1.1.1. Второй резервный DNS добавится автоматически."
+
+msgid "DoT hostname"
+msgstr "Имя сервера DoT"
+
+msgid "Server IPv4 address"
+msgstr "IPv4-адрес сервера"
+
+msgid "Copy the TLS hostname and IPv4 address of the same resolver. For Google DNS, enter dns.google and 8.8.8.8. The router uses the hostname to verify the certificate."
+msgstr "Укажите имя и IPv4-адрес одного сервера. Для Google DNS введите dns.google и 8.8.8.8. По имени роутер проверит TLS-сертификат."
+
+msgid "For a personal NextDNS profile, replace abc123 with your profile ID in https://dns.nextdns.io/abc123 (DoH) or abc123.dns.nextdns.io (DoT)."
+msgstr "Для личного профиля NextDNS подставьте свой ID вместо abc123 в адрес https://dns.nextdns.io/abc123 (DoH) или в имя abc123.dns.nextdns.io (DoT)."
+
+msgid "Test and apply"
+msgstr "Проверить и применить"
+
+msgid "In use: %s via %s (%s)"
+msgstr "Сейчас используется %s по %s (%s)"
+
+msgid "The router tries the packaged servers in order and keeps the first one that resolves the test domains."
+msgstr "Роутер переберёт серверы из пакета и выберет первый, через который получит адреса проверочных доменов."
+
+msgid "Enter the full HTTPS URL from your provider."
+msgstr "Введите полный HTTPS-адрес, который указал провайдер."
+
+msgid "Enter the TLS hostname from your provider."
+msgstr "Введите имя TLS-сервера, которое указал провайдер."
+
+msgid "Enter a valid IPv4 address."
+msgstr "Введите корректный IPv4-адрес."
+
+msgid "The router is using the selected encrypted DNS server."
+msgstr "Роутер перешёл на выбранный сервер зашифрованного DNS."
+
+msgid "Installation failed"
+msgstr "Не удалось установить"
+
+msgid "Testing the DNS settings…"
+msgstr "Проверяем настройки DNS…"
+
+msgid "DNS provider"
+msgstr "DNS-провайдер"
+
+msgid "Applying restarts the DNS service. If the check fails, the router restores its previous DNS settings."
+msgstr "При применении роутер перезапустит службу DNS. Если проверка не пройдёт, роутер вернёт прежние настройки."
 
 msgid "Discord voice gateway"
 msgstr "Шлюз голоса Discord"
@@ -2428,6 +2497,9 @@ msgstr "изменено вне простого режима"
 msgid "%d of %d that opened the sites"
 msgstr "%d из %d, открывших сайты"
 
+msgid "No measurements for this profile. Settings unchanged."
+msgstr "Нет результатов проверки профиля. Настройки сохранены без изменений."
+
 msgid "nothing opened its sites: left as it was"
 msgstr "ни одна не открыла сайты: оставлено как было"
 
@@ -2446,8 +2518,8 @@ msgstr "Для этого будет поставлена следующая с�
 msgid "Set up the bypass"
 msgstr "Настроить обход"
 
-msgid "zapret2 is started if it is not running, the router is checked, the catalogs are updated, the strategies are measured on the sites (several minutes; the network keeps working), then the best ones are applied and zapret2 restarts once. Go on?"
-msgstr "zapret2 будет запущен, если не работает, роутер проверен, каталоги обновлены, стратегии проверены на сайтах (несколько минут; сеть продолжает работать), затем лучшие применятся и zapret2 один раз перезапустится. Продолжить?"
+msgid "zapret2 is started if it is not running, the router is checked, the strategies are measured on the sites (several minutes; the network keeps working), then the best ones are applied and zapret2 restarts once. Go on?"
+msgstr "zapret2 будет запущен, если не работает, роутер проверен, стратегии проверены на сайтах (несколько минут; сеть продолжает работать), затем лучшие применятся и zapret2 один раз перезапустится. Продолжить?"
 
 msgid "Other sites"
 msgstr "Другие сайты"
@@ -2479,8 +2551,8 @@ msgstr "Простой режим"
 msgid "One click sets the bypass up."
 msgstr "Обход настраивается одним нажатием."
 
-msgid "zapret2 is started, the router is checked for what keeps the bypass from working, the strategy catalogs are updated, every strategy is measured on the sites of the profiles (the list of the Selection tab of Strategy tools, or the built-in one; Discord calls where the router can check them), the best strategy of each profile is applied and the sites are checked once more. A profile nothing opened gets a second, longer run. Podkop is not touched. The pages of Strategy tools do the same step by step with every setting in view."
-msgstr "zapret2 запускается, роутер проверяется на то, что мешает обходу, обновляются каталоги стратегий, каждая стратегия проверяется на сайтах профилей (список со вкладки «Выбор» в «Инструментах стратегий» или встроенный; звонки Discord - там, где роутер умеет их проверять), лучшая стратегия каждого профиля применяется, и сайты проверяются ещё раз. Профиль, для которого ничего не открылось, получает второй, более долгий прогон. Podkop не затрагивается. Страницы «Инструментов стратегий» делают то же по шагам, со всеми настройками на виду."
+msgid "zapret2 is started, the router is checked for what keeps the bypass from working, every strategy is measured on the sites of the profiles (the list of the Selection tab of Strategy tools, or the built-in one; Discord calls where the router can check them), the best strategy of each profile is applied and the sites are checked once more. A profile nothing opened gets a second, longer run. YouTube and Telegram are enabled automatically. Telegram uses public servers unless configured otherwise. The pages of Strategy tools do the same step by step with every setting in view."
+msgstr "zapret2 запускается, роутер проверяется на то, что мешает обходу, каждая стратегия проверяется на сайтах профилей (список со вкладки «Выбор» в «Инструментах стратегий» или встроенный; звонки Discord - там, где роутер умеет их проверять), лучшая стратегия каждого профиля применяется, и сайты проверяются ещё раз. Профиль, для которого ничего не открылось, получает второй, более долгий прогон. YouTube и Telegram включаются автоматически. По умолчанию Telegram использует общедоступные серверы. Страницы «Инструментов стратегий» делают то же по шагам, со всеми настройками на виду."
 
 msgid "Lite mode stays on while what it set up is in use: the strategies of its profiles and the automatic YouTube switches. A change of any of them on the other pages switches it off; its buttons below then wait for a new setup."
 msgstr "Простой режим остаётся включённым, пока действует то, что он настроил: стратегии его профилей и автоматические переключатели YouTube. Изменение любого из них на других страницах выключает его; кнопки ниже тогда ждут новой настройки."
@@ -2548,8 +2620,14 @@ msgstr "Загрузка..."
 msgid "Strategy tools"
 msgstr "Подбор стратегий"
 
+msgid "Server address"
+msgstr "Адрес сервера"
+
 msgid "Remove this address"
 msgstr "Убрать этот адрес"
+
+msgid "Domain"
+msgstr "Домен"
 
 msgid "Remove this site"
 msgstr "Убрать этот сайт"
@@ -2563,11 +2641,77 @@ msgstr "%s КБ"
 msgid "%d B"
 msgstr "%d Б"
 
+msgid "Closed by the device"
+msgstr "Закрыто устройством"
+
+msgid "Idle timeout"
+msgstr "Тайм-аут бездействия"
+
+msgid "No reply from Worker. Switched to another Worker."
+msgstr "Worker не ответил. Выбран другой Worker."
+
+msgid "Device socket error"
+msgstr "Ошибка сокета устройства"
+
+msgid "Worker socket error"
+msgstr "Ошибка сокета Worker"
+
+msgid "Invalid WebSocket frame"
+msgstr "Некорректный кадр WebSocket"
+
+msgid "TCP closed without a WebSocket close frame"
+msgstr "TCP закрыт без кадра закрытия WebSocket"
+
+msgid "WebSocket closed"
+msgstr "WebSocket закрыт"
+
+msgid "Destination closed the connection"
+msgstr "Сервер назначения закрыл соединение"
+
+msgid "Worker could not connect to the destination"
+msgstr "Worker не смог подключиться к серверу назначения"
+
+msgid "Worker could not read from the destination"
+msgstr "Worker не смог прочитать данные от сервера назначения"
+
+msgid "Worker could not write to the destination"
+msgstr "Worker не смог отправить данные серверу назначения"
+
+msgid "Available"
+msgstr "Доступен"
+
+msgid "Unavailable"
+msgstr "Недоступен"
+
+msgid "Cooling down"
+msgstr "Временно исключён"
+
+msgid "Last used"
+msgstr "Последний выбор"
+
+msgid "Worker socket error (%s)"
+msgstr "Ошибка сокета Worker (%s)"
+
+msgid "WebSocket closed (%s)"
+msgstr "WebSocket закрыт (%s)"
+
+msgid "Connection closed: reason"
+msgstr "Причина закрытия соединения"
+
+msgid "Count"
+msgstr "Количество"
+
+msgid "Sent %s, received %s. App score %s/100, web score %s/100."
+msgstr "Отправлено %s, получено %s. Приложения %s/100, сайты %s/100."
+
 msgid "Not available: the ucode socket module is not installed (OpenWrt 24.10 or newer is needed)."
 msgstr "Недоступно: не установлен модуль ucode socket (нужен OpenWrt 24.10 или новее)."
 
-msgid "Works: Telegram of every device goes through Cloudflare (%d domains in use)."
-msgstr "Работает: Telegram всех устройств идёт через Cloudflare (доменов в работе: %d)."
+msgid "Direct connection (relay off)"
+msgstr "Прямое подключение (ретранслятор выключен)"
+
+msgid "Relay running"
+msgstr "Ретранслятор работает"
 
 msgid "On, but no Cloudflare domain answers now. It is tried again every minute."
 msgstr "Включено, но сейчас не отвечает ни один домен Cloudflare. Попытка повторяется каждую минуту."
@@ -2599,9 +2743,6 @@ msgstr "По дата-центрам: %s"
 msgid "Connections of devices caught by the firewall rule: %d"
 msgstr "Соединений устройств, пойманных правилом файрвола: %d"
 
-msgid "Domain"
-msgstr "Домен"
-
 msgid "Answer"
 msgstr "Ответ"
 
@@ -2611,14 +2752,23 @@ msgstr "Telegram отвечает (%s)"
 msgid "no answer (code %s)"
 msgstr "нет ответа (код %s)"
 
-msgid "Saved. It is used when the switch above is on."
-msgstr "Сохранён. Используется, когда переключатель выше включён."
+msgid "Private servers unavailable. Using public domains when available."
+msgstr "Свои серверы недоступны. Роутер попробует общие домены."
 
-msgid "Connected (%d of %d): Telegram goes through it. Connections of the apps: %d, of browsers to the sites of Telegram: %d."
-msgstr "Подключён (%d из %d): Telegram идёт через него. Соединений приложений: %d, браузеров с сайтами Telegram: %d."
+msgid "Estimated this month: %s GB"
+msgstr "За этот месяц примерно %s ГБ"
 
-msgid "The Worker does not answer now: the public domains are used. It is asked again every minute."
-msgstr "Worker сейчас не отвечает: используются общие домены. Попытка повторяется каждую минуту."
+msgid " · %s GB left"
+msgstr " · осталось %s ГБ"
+
+msgid "%s · RAM %s · CPU %s ticks"
+msgstr "%s · память %s · процессор %s тактов"
+
+msgid "Install stunnel and ca-bundle to use private servers."
+msgstr "Для своих серверов установите stunnel и ca-bundle."
+
+msgid "Some saved Workers still use an older key. Deploy the current code to each server and check the list again. Keep the old code until every server is available."
+msgstr "Некоторые сохранённые Worker используют старый ключ. Установите на каждый сервер текущий код и снова проверьте список. Оставьте старый код, пока все серверы не станут доступны."
 
 msgid "Added by themselves (blocked by address, no working address found; taken out again when they open directly): %s"
 msgstr "Добавлены сами (заблокированы по адресу, рабочего адреса не нашлось; убираются снова, когда начинают открываться напрямую): %s"
@@ -2650,8 +2800,14 @@ msgstr "Общий список ещё не прочитан."
 msgid "Working..."
 msgstr "Выполняется..."
 
-msgid "The Worker at this address does not answer to the key of this router. Open the Worker in Cloudflare, press Edit code, replace all of its code with the one from the button \"Copy the code of the Worker\", press Deploy, then save the address again."
-msgstr "Worker по этому адресу не отвечает на ключ этого роутера. Откройте Worker в Cloudflare, нажмите Edit code, замените весь его код на тот, что даёт кнопка «Скопировать код Worker», нажмите Deploy и сохраните адрес ещё раз."
+msgid "Failed"
+msgstr "Не удалось выполнить"
+
+msgid "The Worker did not accept this router key. Deploy the current code copied from this router and check that its key matches. HTTP 404 can mean the code or key is outdated. For a Go relay, check its certificate and /relay address."
+msgstr "Worker не принял ключ этого роутера. Опубликуйте актуальный код, скопированный с этого роутера, и проверьте совпадение ключа. HTTP 404 может означать, что код устарел или ключ не совпадает. Для Go-ретранслятора проверьте сертификат и адрес /relay."
+
+msgid "My domain:"
+msgstr "Мой домен:"
 
 msgid "Check the domains"
 msgstr "Проверить домены"
@@ -2662,62 +2818,140 @@ msgstr "Обновить"
 msgid "Add one more site"
 msgstr "Добавить ещё один сайт"
 
-msgid "Copy the code of the Worker"
-msgstr "Скопировать код Worker"
+msgid "Monthly limit in GB"
+msgstr "Лимит на месяц в ГБ"
 
-msgid "Copied. Paste it into the editor of the Worker."
-msgstr "Скопировано. Вставьте в редактор Worker."
+msgid "Compare servers"
+msgstr "Сравнить серверы"
+
+msgid "No samples yet"
+msgstr "Данных пока нет"
+
+msgid "DNS / TCP / TLS / first byte, cumulative ms"
+msgstr "Время от начала запроса в мс — DNS / TCP / TLS / первый байт"
+
+msgid "Legacy Worker · deploy current code to check transfer"
+msgstr "Старый Worker · установите текущий код, чтобы проверить передачу"
+
+msgid "Check that this address serves the deployed code and its key matches this router."
+msgstr "Проверьте, что адрес ведёт к Worker с опубликованным кодом и его ключ совпадает с ключом роутера."
+
+msgid "Transfer not confirmed"
+msgstr "Передача не подтверждена"
+
+msgid "Preferred server"
+msgstr "Предпочтительный сервер"
+
+msgid "Hostname from your provider"
+msgstr "Адрес сервера"
+
+msgid "Enter the server name first."
+msgstr "Сначала укажите имя сервера."
+
+msgid "Copied"
+msgstr "Скопировано"
 
 msgid "Not copied by the browser: the code is selected below, press Ctrl+C."
 msgstr "Браузер не дал скопировать: код выделен ниже, нажмите Ctrl+C."
 
-msgid "Add one more Worker"
-msgstr "Добавить ещё один Worker"
+msgid "Copy server key"
+msgstr "Скопировать ключ сервера"
 
-msgid "For a provider that blocks the addresses of Telegram: the router takes the connections of the Telegram apps and carries them to Telegram through Cloudflare. Nothing is set up on the devices."
-msgstr "Для провайдера, который блокирует адреса Telegram: роутер принимает соединения приложений Telegram и передаёт их в Telegram через Cloudflare. На устройствах ничего настраивать не нужно."
+msgid "Rotate router key"
+msgstr "Сменить ключ роутера"
 
-msgid "A strategy cannot open an address that is blocked: the connection never starts. Telegram has an entry for web clients (WebSocket), and a domain behind Cloudflare can point at it. The router catches the TCP connections of the devices to the networks of Telegram, checks that it is the Telegram protocol, and passes the same bytes inside a WebSocket to such a domain. The messages stay encrypted by Telegram: neither the router nor Cloudflare can read them. Not covered: calls (they use UDP), the web version and links of t.me in a browser."
-msgstr "Стратегия не может открыть заблокированный адрес: соединение даже не начинается. У Telegram есть вход для веб-клиентов (WebSocket), и домен за Cloudflare может указывать на него. Роутер перехватывает TCP-соединения устройств к сетям Telegram, проверяет, что это протокол Telegram, и передаёт те же байты внутри WebSocket на такой домен. Сообщения остаются зашифрованы самим Telegram: ни роутер, ни Cloudflare прочитать их не могут. Не покрывается: звонки (они идут по UDP), веб-версия и ссылки t.me в браузере."
+msgid "Replace the shared key for this router? Every saved server must receive the new code."
+msgstr "Заменить общий ключ роутера? На каждом сохранённом сервере нужно установить новый код."
 
-msgid "By default the public list of the tg-ws-proxy project is read from GitHub once a day and the first domains that answer are used. They are shared by many people and may stop answering. A domain of your own is steadier: add it to Cloudflare (proxied), set SSL/TLS to Flexible and make the records kws1 149.154.175.50, kws2 149.154.167.51, kws3 149.154.175.100, kws4 149.154.167.91, kws5 149.154.171.5, kws203 91.105.192.100. Several domains are written with commas. An empty field returns to the public list."
-msgstr "По умолчанию раз в сутки с GitHub читается общий список проекта tg-ws-proxy, и берутся первые ответившие домены. Ими пользуется много людей, они могут перестать отвечать. Свой домен надёжнее: добавьте его в Cloudflare (с проксированием), выставьте SSL/TLS в режим Flexible и создайте записи kws1 149.154.175.50, kws2 149.154.167.51, kws3 149.154.175.100, kws4 149.154.167.91, kws5 149.154.171.5, kws203 91.105.192.100. Несколько доменов пишутся через запятую. Пустое поле возвращает общий список."
+msgid "Copy the code of the Worker"
+msgstr "Скопировать код Worker"
 
-msgid "My domain:"
-msgstr "Мой домен:"
+msgid "Cloudflare runs the Worker code. Create a Worker, enter its address below, copy the generated code and deploy it. The code includes the server key."
+msgstr "Cloudflare запускает код Worker. Создайте Worker, введите его адрес ниже, скопируйте сгенерированный код и нажмите Deploy. Код содержит ключ сервера."
 
-msgid "My Worker"
-msgstr "Мой Worker"
+msgid "This runs the Go relay, not Worker code. Create an Always Free VM, point a domain to it, set up HTTPS and run relay-linux-amd64 or relay-linux-arm64. Oracle currently lists 10 TB monthly outbound transfer for Always Free resources. Availability depends on region and capacity."
+msgstr "Здесь запускается Go-ретранслятор. Это не площадка для кода Worker. Создайте VM с пометкой Always Free, привяжите домен, настройте HTTPS и запустите relay-linux-amd64 или relay-linux-arm64. Oracle указывает квоту исходящего трафика 10 ТБ в месяц. Сервер зависит от региона и наличия ресурсов."
 
-msgid "A Cloudflare Worker is a small free program in your own Cloudflare account that opens a connection to Telegram for the router. With its address in the field below Telegram of every device goes through it and not through the public domains, which are shared by many people; t.me, telegram.org and the web version open in a browser as well. With the field empty, or when the Worker does not answer, the public domains are used. The code lets through only the networks and the sites of Telegram and only requests that carry the key of this router, so nobody else can use it. The address of the Worker is kept on the router only."
-msgstr "Cloudflare Worker — небольшая бесплатная программа в вашем собственном аккаунте Cloudflare, которая открывает для роутера соединение с Telegram. Если в поле ниже указан её адрес, Telegram всех устройств идёт через неё, а не через общие домены, которыми пользуется много людей; в браузере открываются также t.me, telegram.org и веб-версия. Если поле пустое или Worker не отвечает, используются общие домены. Код пропускает только к сетям и сайтам Telegram и только запросы с ключом этого роутера, поэтому никто другой им воспользоваться не сможет. Адрес Worker хранится только на роутере."
+msgid "This runs the Go relay, not Worker code. The VM is free in selected US regions and includes 1 GB monthly outbound transfer. A public IPv4 address costs about $3.65 per month. Create a VM, point a domain to it, set up HTTPS and run relay-linux-amd64."
+msgstr "Здесь запускается Go-ретранслятор. VM e2-micro бесплатна в некоторых регионах США, в тариф включён 1 ГБ исходящего трафика в месяц. Публичный IPv4 стоит около 3,65 доллара в месяц. Создайте VM, привяжите домен, настройте HTTPS и запустите relay-linux-amd64."
 
-msgid "Open dash.cloudflare.com and create a free account (or sign in)."
-msgstr "Откройте dash.cloudflare.com и создайте бесплатный аккаунт (или войдите)."
+msgid "Mount the key file read-only and set KEY_FILE inside the container."
+msgstr "Подключите файл ключа только для чтения и задайте KEY_FILE внутри контейнера."
 
-msgid "Choose Compute - Workers & Pages, then Create application - Start with Hello World! - Deploy."
-msgstr "Выберите Compute — Workers & Pages, затем Create application — Start with Hello World! — Deploy."
+msgid "Set KEY_FILE to the path of the private key file on the server."
+msgstr "Укажите в KEY_FILE путь к файлу ключа на сервере."
 
-msgid "Press the button \"Copy the code of the Worker\" below, then in Cloudflare press Edit code, delete everything on the left and paste."
-msgstr "Нажмите ниже кнопку «Скопировать код Worker», затем в Cloudflare нажмите Edit code, удалите всё слева и вставьте."
+msgid "Server type"
+msgstr "Тип сервера"
 
-msgid "Press Deploy and copy the address of the Worker (name.account.workers.dev)."
-msgstr "Нажмите Deploy и скопируйте адрес Worker (имя.аккаунт.workers.dev)."
+msgid "Open %s"
+msgstr "Открыть %s"
 
-msgid "Paste the address into the field below and press Save. One more Worker (for example in another account, with the same code) is added with the + button, each in a line of its own: they are used in turn, and one that stops answering is left out."
-msgstr "Вставьте адрес в поле ниже и нажмите «Сохранить». Ещё один Worker (например, в другом аккаунте, с тем же кодом) добавляется кнопкой «+», каждый в своей строке: они используются по очереди, а переставший отвечать пропускается."
+msgid "Add to list"
+msgstr "Добавить в список"
 
-msgid "Addresses of my Workers:"
-msgstr "Адреса моих Worker:"
+msgid "You can save up to 16 servers."
+msgstr "Можно сохранить до 16 серверов."
 
-msgid "Other sites through my Worker"
-msgstr "Другие сайты через мой Worker"
+msgid "Add server"
+msgstr "Добавить сервер"
 
-msgid "For a site blocked by its address, which no strategy can open. The router learns the addresses of these names from the answers of its DNS and sends the HTTPS connections of the devices to them through your Worker; the Worker connects to the site by its name from abroad. HTTP/3 (QUIC) to these addresses is refused, so that a browser uses HTTPS over TCP. Not covered: devices with a DNS of their own (secure DNS in a browser), sites that are themselves behind Cloudflare. The free plan of Cloudflare allows 100,000 connections through Workers a day. After an update of the plugin copy the code of the Worker again."
-msgstr "Для сайта, заблокированного по адресу, который не открыть никакой стратегией. Роутер узнаёт адреса этих имён из ответов своего DNS и отправляет HTTPS-соединения устройств к ним через ваш Worker; Worker подключается к сайту по имени из-за границы. HTTP/3 (QUIC) к этим адресам отклоняется, чтобы браузер использовал HTTPS по TCP. Не покрываются: устройства со своим DNS (безопасный DNS в браузере) и сайты, которые сами стоят за Cloudflare. Бесплатный тариф Cloudflare допускает 100 000 соединений через Workers в сутки. После обновления плагина скопируйте код Worker заново."
+msgid "Check and save"
+msgstr "Проверить и сохранить"
 
-msgid "One name per row; its subdomains are included (instagram.com covers www.instagram.com). A site the check of blocked addresses (Diagnostics) finds blocked by its address, with no working address to put in its place, is added by itself."
-msgstr "Одно имя в строке; поддомены включаются (instagram.com покрывает www.instagram.com). Сайт, который проверка заблокированных адресов (Диагностика) находит заблокированным по адресу и для которого нет рабочего адреса на замену, добавляется сам."
+msgid "Anonymous report"
+msgstr "Обезличенный отчёт"
+
+msgid "History and export"
+msgstr "История и экспорт"
+
+msgid "Monthly usage is saved every six hours. A restart can lose recent traffic. Charts show up to 24 hours since startup."
+msgstr "Расход за месяц сохраняется раз в шесть часов. После перезагрузки последние данные могут потеряться. Графики показывают до суток с момента запуска."
+
+msgid "Peak %s"
+msgstr "Максимум %s"
+
+msgid "Export CSV"
+msgstr "Скачать CSV"
+
+msgid "Connection quality"
+msgstr "Качество связи"
+
+msgid "Compare sends 32 KiB per server. The choice applies to new connections."
+msgstr "При сравнении роутер получает по 32 КиБ с каждого сервера. Выбор сервера действует для новых подключений."
+
+msgid "Connection details"
+msgstr "Подробности соединения"
+
+msgid "Set up a server"
+msgstr "Настроить сервер"
+
+msgid "Cloudflare hosts Worker code. Oracle Cloud and Google Cloud run the Go relay and use a different key setup. Free plans have limits and regional availability."
+msgstr "Код Worker работает в Cloudflare. На Oracle Cloud и Google Cloud запускается Go-ретранслятор с другим способом настройки ключа. У бесплатных тарифов есть ограничения по трафику и регионам."
+
+msgid "Once the server is running, add its address to the list and save."
+msgstr "Когда сервер заработает, добавьте его адрес в список и сохраните изменения."
+
+msgid "Replace router key"
+msgstr "Сменить ключ роутера"
+
+msgid "The new key is shared by all servers on this router. Old servers keep working while you update their code."
+msgstr "Новый ключ общий для всех серверов этого роутера. Старые серверы продолжают работать, пока вы обновляете их код."
+
+msgid "Servers"
+msgstr "Серверы"
+
+msgid "Use one address per line. Save checks every server. If a check fails, the previous list is restored."
+msgstr "Укажите по одному адресу в строке. При сохранении роутер проверит каждый сервер. Если проверка не пройдёт, восстановит прежний список."
+
+msgid "Separate domains with commas. Leave blank for the public list."
+msgstr "Разделяйте домены запятыми. Оставьте поле пустым для общего списка."
+
+msgid "Additional sites"
+msgstr "Дополнительные сайты"
+
+msgid "Update EXTRA_DOMAINS on Go or deploy the Worker again after changing sites."
+msgstr "После изменения списка обновите EXTRA_DOMAINS на Go-сервере или заново опубликуйте код Worker."
 
 msgid "Off: every device uses the cache."
 msgstr "Выключено: все устройства ходят в кэш."
@@ -3016,3 +3250,773 @@ msgstr "Серверы, на которые действуют эти перек
 msgid "Zapret2"
 msgstr "Zapret2"
 
+msgid "Bootstrap DNS (IPv4 or IPv6, optional)"
+msgstr "Bootstrap DNS для запуска (IPv4 или IPv6, необязательно)"
+
+msgid "Server IPv4 or IPv6 address"
+msgstr "IPv4 или IPv6 сервера"
+
+msgid "Copy the TLS hostname and IP address of the same resolver. For Google DNS, enter dns.google and 8.8.8.8. The router uses the hostname to verify the certificate."
+msgstr "Скопируйте имя TLS и IP-адрес одного сервера. Для Google DNS укажите dns.google и 8.8.8.8. Роутер проверит сертификат по имени сервера."
+
+msgid "DoH and DoT"
+msgstr "DoH и DoT"
+
+msgid "Automatic selection"
+msgstr "Автоподбор"
+
+msgid "Automatic or none"
+msgstr "Автоматически или без резерва"
+
+msgid "Advanced DNS settings"
+msgstr "Расширенные настройки DNS"
+
+msgid "Backup server"
+msgstr "Резервный сервер"
+
+msgid "Additional server"
+msgstr "Дополнительный сервер"
+
+msgid "Automatic mode keeps up to two measured backups. For a fixed server, select backups here."
+msgstr "При автоподборе роутер сохранит до двух резервных серверов. При ручном выборе укажите их здесь."
+
+msgid "Check interval, minutes"
+msgstr "Интервал проверки, мин"
+
+msgid "Consecutive failures before switching"
+msgstr "Сколько ошибок подряд до переключения"
+
+msgid "Wait before returning to primary, minutes"
+msgstr "Задержка возврата на основной сервер, мин"
+
+msgid "Allow unencrypted WAN DNS if all servers fail"
+msgstr "Разрешить незашифрованный DNS провайдера при отказе всех серверов"
+
+msgid "Redirect LAN DNS to this router (TCP/UDP 53)"
+msgstr "Перенаправлять DNS из LAN на роутер (TCP/UDP 53)"
+
+msgid "Domain exceptions"
+msgstr "Исключения для доменов"
+
+msgid "Use domain@IP, separated by commas. These DNS queries go directly to the specified servers without encryption."
+msgstr "Введите домен@IP через запятую. Запросы к этим доменам пойдут напрямую на указанные серверы без шифрования."
+
+msgid "Disable and restore previous settings"
+msgstr "Отключить и восстановить прежние настройки"
+
+msgid "Switch history"
+msgstr "История переключений"
+
+msgid "DNS checks passed"
+msgstr "Проверки DNS прошли"
+
+msgid "Resolver unavailable"
+msgstr "Сервер DNS недоступен"
+
+msgid "Check the dnsmasq route"
+msgstr "Проверьте маршрут запросов dnsmasq"
+
+msgid "Unencrypted WAN DNS"
+msgstr "Незашифрованный DNS провайдера"
+
+msgid "Check duration: %s ms"
+msgstr "Проверка заняла %s мс"
+
+msgid "Not checked yet"
+msgstr "Ещё не проверено"
+
+msgid "Priority order"
+msgstr "Порядок выбора"
+
+msgid "Other DNS services detected: %s. Applying may replace their settings or interrupt DNS."
+msgstr "Обнаружены другие службы DNS — %s. Применение может изменить их настройки или прервать работу DNS."
+
+msgid "Mean latency"
+msgstr "Средняя задержка"
+
+msgid "Successful queries"
+msgstr "Успешные запросы"
+
+msgid "Configured: %s via %s (%s)"
+msgstr "Настроено — %s через %s (%s)"
+
+msgid "Three queries per server. The router ranks by successful responses, then mean latency. Comparison does not change DNS settings."
+msgstr "По три запроса на сервер. Сначала учитывается число успешных ответов, затем средняя задержка. Сравнение не меняет настройки DNS."
+
+msgid "Enter a valid IPv4 or IPv6 address."
+msgstr "Введите корректный адрес IPv4 или IPv6."
+
+msgid "Comparison complete. DNS settings are unchanged."
+msgstr "Сравнение завершено. Настройки DNS не изменены."
+
+msgid "Previous DNS settings restored."
+msgstr "Прежние настройки DNS восстановлены."
+
+msgid "Verification complete."
+msgstr "Проверка завершена."
+
+msgid "Use 1–1440 minutes and 1–20 failures."
+msgstr "Укажите от 1 до 1440 минут и от 1 до 20 ошибок."
+
+msgid "Choose different DNS servers."
+msgstr "Выберите разные DNS-серверы."
+
+msgid "Restore the DNS settings saved before the first setup?"
+msgstr "Восстановить настройки DNS, сохранённые перед первой настройкой?"
+
+msgid "Applied"
+msgstr "Настроено"
+
+msgid "Switched"
+msgstr "Переключение"
+
+msgid "Check failed"
+msgstr "Ошибка проверки"
+
+msgid "Restored"
+msgstr "Восстановлено"
+
+msgid "Install luci-app-zapret2-tools to configure encrypted DNS."
+msgstr "Для настройки зашифрованного DNS установите luci-app-zapret2-tools."
+
+msgid "Loading DNS settings…"
+msgstr "Загрузка настроек DNS…"
+
+msgid "Encrypted DNS is not configured by this plugin."
+msgstr "Зашифрованный DNS через этот плагин не настроен."
+
+msgid "DNS status"
+msgstr "Состояние DNS"
+
+msgid "Applying changes…"
+msgstr "Применяем изменения…"
+
+msgid "Checking the router again…"
+msgstr "Повторно проверяем роутер…"
+
+msgid "The check passed. The warning has cleared."
+msgstr "Проверка пройдена. Проблема устранена."
+
+msgid "The warning is still present. Try again or open Diagnostics."
+msgstr "Предупреждение осталось. Повторите попытку или откройте диагностику."
+
+msgid "Could not apply the change."
+msgstr "Не удалось применить изменение."
+
+msgid "Could not verify the change."
+msgstr "Не удалось проверить результат."
+
+msgid "Invalid length reference"
+msgstr "Неверная ссылка на длину"
+
+msgid "Waiting for the watcher and small window."
+msgstr "Для запуска включите наблюдение и малое окно."
+
+msgid "Waiting for a positive small-window test."
+msgstr "Ожидается успешная проверка малого окна."
+
+msgid "Selected %s."
+msgstr "Выбрано %s."
+
+msgid "First 8 s, KB"
+msgstr "За первые 8 с, КБ"
+
+msgid "Measured connections"
+msgstr "Проверено соединений"
+
+msgid "Manual selection"
+msgstr "Ручной выбор"
+
+msgid "YouTube TCP window"
+msgstr "Окно TCP для YouTube"
+
+msgid "Auto compares 10 video connections per method. The fixer must deliver at least 25% more data in 8 seconds with no more than a 15 percentage point drop in replies. Manual selection overrides the small-window test while enabled."
+msgstr "Автоматический режим сравнивает по 10 видеосоединений для каждого метода. Для выбора wssize_fixer нужно получить минимум на 25% больше данных за 8 секунд. Доля ответов при этом может снизиться максимум на 15 процентных пунктов. При ручном выборе результат проверки малого окна игнорируется."
+
+msgid "Strategy applied."
+msgstr "Стратегия применена."
+
+msgid "Previous configuration restored."
+msgstr "Предыдущая конфигурация восстановлена."
+
+msgid "Requires zapret2 1.0.9 or later."
+msgstr "Требуется zapret2 версии 1.0.9 или новее."
+
+msgid "Missing package dependencies. Check the OpenWrt feeds, update lists in System → Software and retry."
+msgstr "Не найдены зависимости пакета. Проверьте репозитории OpenWrt, обновите списки в разделе «Система → Программное обеспечение» и повторите попытку."
+
+msgid "%s · HTTP 204 · First byte %s s · Total %s s"
+msgstr "%s · HTTP 204 · Первый байт за %s с · Всего %s с"
+
+msgid "%s · YouTube check failed (HTTP %s)."
+msgstr "%s · Проверка YouTube не пройдена (HTTP %s)."
+
+msgid "QUIC was not tested. No HTTP/3 client is available."
+msgstr "QUIC не проверен. Отсутствует клиент HTTP/3."
+
+msgid "YouTube · Google TLS"
+msgstr "YouTube · Google TLS"
+
+msgid "YouTube · QUIC"
+msgstr "YouTube · QUIC"
+
+msgid "For h2 try Google TLS. For h3 try QUIC. The QUIC profile is shared with other sites."
+msgstr "Для h2 попробуйте Google TLS, для h3 — QUIC. Смена QUIC затронет и другие сайты."
+
+msgid "Media score %s/100 · Active speed %s · Gaps %s"
+msgstr "Медиа %s/100 · Скорость передачи %s · Пауз %s"
+
+msgid "Ping replies %s/%s · Slow replies %s · Timeouts %s"
+msgstr "Ответы на Ping %s/%s · Задержек %s · Тайм-аутов %s"
+
+msgid "%s KiB (%s) · short %s · quiet %s · gaps %s"
+msgstr "%s КиБ (%s) · Коротких %s · Без прироста %s · С паузами %s"
+
+msgid "Median over 8–30 s"
+msgstr "Медиана за 8–30 с"
+
+msgid "Auto compares at least 10 connections per method. With 5 sustained transfers each it also compares the next 22 seconds. Gaps of 3 seconds can include player pauses. Manual mode skips the test."
+msgstr "Авто сравнивает от 10 соединений на метод. Если у каждого есть 5 длительных передач, учитываются и следующие 22 секунды. Паузы от 3 секунд могут быть вызваны плеером. В ручном режиме сравнение отключено."
+
+msgid "DNS lookup failed"
+msgstr "Не удалось получить адрес через DNS"
+
+msgid "Connection failed"
+msgstr "Не удалось подключиться"
+
+msgid "Request timed out"
+msgstr "Время ожидания истекло"
+
+msgid "TLS handshake failed"
+msgstr "Ошибка согласования TLS"
+
+msgid "Certificate check failed"
+msgstr "Сертификат не прошёл проверку"
+
+msgid "Transport error"
+msgstr "Ошибка передачи данных"
+
+msgid "Worker did not answer two Pings. Temporarily paused."
+msgstr "Worker не ответил на два Ping. Временно исключён из подбора."
+
+msgid "Tunnel is open but Telegram did not send any data."
+msgstr "Туннель открыт, но от Telegram не поступили данные."
+
+msgid "No Google video requests found in this HAR."
+msgstr "В HAR нет запросов к видеосерверам Google."
+
+msgid "Requests %d · Small HTTP 200 responses %d · HTTP 403 %d · HTTP 429 %d · Failed or cancelled %d"
+msgstr "Запросов %d · Малых ответов HTTP 200 %d · HTTP 403 %d · HTTP 429 %d · Ошибок и отмен %d"
+
+msgid "No confirmed client rejection. Small responses alone do not identify the cause. Check the buffer and request timing."
+msgstr "Отказ проверки плеера не подтверждён. По размеру ответов причину установить нельзя. Проверьте буфер и время загрузки запросов."
+
+msgid "YouTube rejected the player verification. Reload in a regular browser with JavaScript enabled. Check extensions and site data before changing TCP settings."
+msgstr "YouTube отклонил проверку плеера. Откройте видео заново в обычном браузере с включённым JavaScript. Перед изменением TCP проверьте расширения и данные сайта."
+
+msgid "YouTube limited requests. Pause retries and try later."
+msgstr "YouTube ограничил частоту запросов. Сделайте паузу и повторите позже."
+
+msgid "YouTube denied some requests. Reload the video to refresh the session."
+msgstr "YouTube отклонил часть запросов. Обновите страницу видео, чтобы начать новый сеанс."
+
+msgid "Check video playback"
+msgstr "Проверить воспроизведение видео"
+
+msgid "Choose a valid HAR file up to 32 MB."
+msgstr "Выберите корректный HAR-файл до 32 МБ."
+
+msgid "In browser developer tools open Network, reproduce the stall and export a HAR with content. Select the file here. It stays in this browser. Do not share it as it may contain private data."
+msgstr "В инструментах разработчика откройте «Сеть», дождитесь остановки видео и сохраните HAR с содержимым ответов. Выберите файл здесь. Он обрабатывается только в браузере. В нём могут быть личные данные, никому его не отправляйте."
+
+msgid "Parallel connections: %d. Backup won: %d."
+msgstr "Параллельных подключений: %d. Резервный сервер подключился первым: %d."
+
+msgid "No recent app connections."
+msgstr "Недавних подключений приложений нет."
+
+msgid "Active %d · Opened %d · Failed %d · Retries %d"
+msgstr "Активно %d · Открыто %d · Ошибок %d · Повторов %d"
+
+msgid "Longest setup %d ms · Backup wins %d"
+msgstr "Самое долгое подключение %d мс · Через резервный сервер %d"
+
+msgid "Received %s · Connections with at least 64 KiB received: %d"
+msgstr "Получено %s · Соединений с загрузкой от 64 КиБ: %d"
+
+msgid "App connections by device"
+msgstr "Подключения приложений по устройствам"
+
+msgid "Connection setup failed"
+msgstr "Не удалось установить соединение"
+
+msgid "No upstream connection available"
+msgstr "Нет доступного подключения к серверу"
+
+msgid "Connection or WebSocket handshake failed"
+msgstr "Ошибка подключения или согласования WebSocket"
+
+msgid "TCP connection timed out"
+msgstr "Истекло время подключения по TCP"
+
+msgid "WebSocket handshake timed out"
+msgstr "Истекло время согласования WebSocket"
+
+msgid "Unexpected WebSocket closure"
+msgstr "Неожиданное закрытие WebSocket"
+
+msgid "Received %s"
+msgstr "Получено %s"
+
+msgid "Last occurrence: %s"
+msgstr "Последний случай — %s"
+
+msgid "Connection errors (%d)"
+msgstr "Ошибки соединения (%d)"
+
+msgid "Filter by device"
+msgstr "Фильтр по устройству"
+
+msgid "Elapsed %d ms · Received %s · Queued for device %s"
+msgstr "Прошло %d мс · Получено %s · В очереди к устройству %s"
+
+msgid "No data received"
+msgstr "Ответных данных не было"
+
+msgid "Last data arrived %d ms before the error"
+msgstr "Последние данные пришли за %d мс до ошибки"
+
+msgid "No recent errors."
+msgstr "Недавних ошибок нет."
+
+msgid "Telegram error log"
+msgstr "Журнал ошибок Telegram"
+
+msgid "Last 64 errors across devices. The log stays in RAM until the router restarts."
+msgstr "Последние 64 ошибки всех устройств. Журнал хранится в оперативной памяти до перезагрузки роутера."
+
+msgid "Failed to read the error log."
+msgstr "Не удалось прочитать журнал ошибок."
+
+msgid "All devices"
+msgstr "Все устройства"
+
+msgid "Device disconnected with data still queued"
+msgstr "Устройство отключилось при наличии данных в очереди"
+
+msgid "Possible cancellation after receiving data"
+msgstr "Возможна отмена загрузки после получения данных"
+
+msgid "Device disconnected. Cause unknown."
+msgstr "Устройство отключилось. Причина неизвестна."
+
+msgid "Running build r%s"
+msgstr "Работает версия r%s"
+
+msgid "Running build unknown"
+msgstr "Версия запущенного реле неизвестна"
+
+msgid "Update pending. Restart at idle or on the first check after %d s."
+msgstr "Обновление ожидает завершения соединений. Перезапуск при простое или при первой проверке через %d с."
+
+msgid "Slow responses after headers (under 128 KiB/s for 5 s or longer) %d · Longest %d s"
+msgstr "Медленные ответы после получения заголовков (менее 128 КиБ/с в течение 5 с и дольше) %d · Максимум %d с"
+
+msgid "Measuring…"
+msgstr "Идёт проверка…"
+
+msgid "No video flows with byte counters available."
+msgstr "Нет видеосоединений с доступными счётчиками байтов."
+
+msgid "Video flows with outgoing traffic over 5 s (%d)"
+msgstr "Видеосоединения с исходящим трафиком за 5 с (%d)"
+
+msgid "%s KiB/s · %s Mbps"
+msgstr "%s КиБ/с · %s Мбит/с"
+
+msgid "Responses of at least 1 MB and 5 s (%d) · Median %s Mbps · Range %s–%s Mbps"
+msgstr "Ответы от 1 МБ и 5 с (%d) · Медиана %s Мбит/с · Диапазон %s–%s Мбит/с"
+
+msgid "%s p · Target reached in %d/12 intervals · Under 64 KiB in %d · Total %d MB"
+msgstr "%sp · Цель достигнута в %d из 12 интервалов · Менее 64 КиБ в %d · Всего %d МБ"
+
+msgid "Test request failed (HTTP %s)"
+msgstr "Не удалось выполнить тестовый запрос (HTTP %s)"
+
+msgid "Measurement unavailable. No strategy changes made."
+msgstr "Измерение недоступно. Стратегия осталась прежней."
+
+msgid "Check for pauses (5 s)"
+msgstr "Проверить паузы (5 с)"
+
+msgid "One minute of video-only traffic using the active strategy. Synthetic targets, up to 90 or 188 MB."
+msgstr "Минутная проверка активной стратегии на видеопотоке без звука. Расчётная нагрузка до 90 или 188 МБ."
+
+msgid "1440p · 12 Mbps"
+msgstr "1440p · 12 Мбит/с"
+
+msgid "4K · 25 Mbps"
+msgstr "4K · 25 Мбит/с"
+
+msgid "Failed intervals %d · Last error %s (curl %d)"
+msgstr "Интервалов с ошибкой %d · Последняя ошибка %s (curl %d)"
+
+msgid "Transfer"
+msgstr "Передача данных"
+
+msgid "Timeout"
+msgstr "Истекло время ожидания"
+
+msgid "Sustained low rate for %s from %s · %s Mbps for at least 32 s."
+msgstr "Низкая скорость у %s с сервера %s · %s Мбит/с не менее 32 с."
+
+msgid "Same connection · 6 MB at %s Mbps · 15 MB at %s Mbps"
+msgstr "Одно соединение · 6 МБ со скоростью %s Мбит/с · 15 МБ со скоростью %s Мбит/с"
+
+msgid "Large responses were slower on this connection. The router cannot split HTTPS requests made by the player."
+msgstr "В этом соединении большой ответ загружался медленнее. Роутер не может разделить HTTPS-запрос плеера на части."
+
+msgid "Compare 6 and 15 MB on one connection"
+msgstr "Сравнить 6 и 15 МБ на одном соединении"
+
+msgid "Waiting for the packet handler."
+msgstr "Ожидание запуска обработчика пакетов."
+
+msgid "Retry at a sustained low rate"
+msgstr "Повтор при устойчиво низкой скорости"
+
+msgid "Auto uses ACKs already observed by wssize_fixer. On also observes ACKs without window changes and may increase CPU load. Only automatic device policies can retry the provider cache for two minutes."
+msgstr "«Авто» использует подтверждения TCP, которые уже обрабатывает wssize_fixer. «Вкл» отслеживает их и без изменения окна TCP, что может повысить нагрузку на процессор. Повторный доступ к кэшу провайдера на две минуты возможен только для устройств с режимом кэша «Авто»."
+
+msgid "On."
+msgstr "Включено."
+
+msgid "One or more required packet queues have no listener."
+msgstr "Одна или несколько нужных очередей пакетов остались без обработчика."
+
+msgid "Could not verify individual packet queues."
+msgstr "Проверить отдельные очереди пакетов не удалось."
+
+msgid "Queue %s (%s) has no listener."
+msgstr "Очередь %s (%s) без обработчика."
+
+msgid "Queue %s (%s) · Pending %s · Drops since binding, kernel %s, userspace %s"
+msgstr "Очередь %s (%s) · Ожидают %s · Потери с момента подключения, ядро %s, приложение %s"
+
+msgid "CPU %s%% · SoftIRQ %s%% · Conntrack %s/%s · Monitoring %s"
+msgstr "ЦП %s%% · SoftIRQ %s%% · Соединения %s/%s · Мониторинг %s"
+
+msgid "First data, app %s ms · media %s ms · Idle gaps %s"
+msgstr "Первые данные, приложение %s мс · медиа %s мс · паузы без ожидания %s"
+
+msgid "Auto samples connection counters independently of TCP window settings and uses available ACKs. On also queues ACKs. Only automatic IPv4 TCP policies allow a two-minute cache retry."
+msgstr "«Авто» использует счётчики соединений независимо от окна TCP и доступные подтверждения. «Вкл» дополнительно обрабатывает подтверждения. Повтор через кэш на две минуты доступен только в автоматическом режиме для TCP по IPv4."
+
+msgid "Similar large transfers at 1.8–4 Mbps (%d). This alone does not identify the cause."
+msgstr "Похожие скорости крупных передач в диапазоне 1,8–4 Мбит/с (%d). Причину по ним определить нельзя."
+
+msgid "Video servers · last hour"
+msgstr "Видеосерверы за час"
+
+msgid "1–25 MB in both orders (up to 113 MB)"
+msgstr "1–25 МБ в обоих порядках (до 113 МБ)"
+
+msgid "Median %s Mbps · low rate %s/%s"
+msgstr "Медиана %s Мбит/с · низкая скорость %s/%s"
+
+msgid "New connection"
+msgstr "Новое соединение"
+
+msgid "Reused"
+msgstr "Повторное соединение"
+
+msgid "Received %s/15 MB · TTFB %s / %s ms"
+msgstr "Получено %s/15 МБ · до первого байта %s / %s мс"
+
+msgid "Video %s/100 · %s Mbps · %s/2 · TTFB %s ms"
+msgstr "Видео %s/100 · %s Мбит/с · %s/2 · до первого байта %s мс"
+
+msgid "Media samples across relay change · %s → %s Mbps"
+msgstr "Замеры медиа при смене реле · %s → %s Мбит/с"
+
+msgid "Monitoring reduced under load."
+msgstr "Под нагрузкой мониторинг ограничен."
+
+msgid "Connection counters unavailable. ACK samples only when available."
+msgstr "Счётчики соединений недоступны. Учитываются только доступные подтверждения TCP."
+
+msgid "Queue %s is also referenced by %s. Check for conflicts."
+msgstr "Очередь %s также используется в %s. Проверьте конфликты."
+
+msgid "Autotune rule still present for queue %s."
+msgstr "Для очереди %s присутствует правило автоподбора."
+
+msgid "Median %s Mbps · low rate %s/%s · concurrent fast traffic %s · quiet intervals %s"
+msgstr "Медиана %s Мбит/с · низкая скорость %s/%s · одновременно с быстрым потоком %s · интервалы без ответа %s"
+
+msgid "No recent samples"
+msgstr "Свежих замеров нет"
+
+msgid "%s Mbps"
+msgstr "%s Мбит/с"
+
+msgid "OK"
+msgstr "Норма"
+
+msgid "No data"
+msgstr "Нет данных"
+
+msgid "Checking…"
+msgstr "Проверка…"
+
+msgid "Service stopped"
+msgstr "Служба остановлена"
+
+msgid "Queues connected %s/%s"
+msgstr "Подключено очередей %s/%s"
+
+msgid "Queue status unavailable"
+msgstr "Состояние очередей неизвестно"
+
+msgid "Slow flows %s · quiet intervals %s"
+msgstr "Медленных потоков %s · Интервалов без ответа %s"
+
+msgid "%s s ago"
+msgstr "%s с назад"
+
+msgid "Check relay and rules"
+msgstr "Проверьте ретранслятор и правила"
+
+msgid "Media · %s"
+msgstr "Медиа · %s"
+
+msgid "Check DNS routing"
+msgstr "Проверьте маршрут DNS"
+
+msgid "DNS check failed"
+msgstr "Ошибка проверки DNS"
+
+msgid "Plain DNS"
+msgstr "Обычный DNS"
+
+msgid "dnsmasq running · no probe"
+msgstr "dnsmasq работает · замеров нет"
+
+msgid "Mark overlap"
+msgstr "Пересечение меток"
+
+msgid "Same hook and priority"
+msgstr "Одинаковый хук и приоритет"
+
+msgid "Check routing table"
+msgstr "Проверьте таблицу маршрутизации"
+
+msgid "Shared device entries"
+msgstr "Совпадений устройств"
+
+msgid "Multiple DNS redirects"
+msgstr "Несколько перенаправлений DNS"
+
+msgid "No overlaps detected"
+msgstr "Пересечений не обнаружено"
+
+msgid "Podkop rules unavailable"
+msgstr "Правила Podkop недоступны"
+
+msgid "CPU %s%% · SoftIRQ %s%% · Conntrack %s/%s"
+msgstr "ЦП %s%% · SoftIRQ %s%% · Соединения %s/%s"
+
+msgid "Monitoring reduced"
+msgstr "Мониторинг ограничен"
+
+msgid "Router"
+msgstr "Роутер"
+
+msgid "Refresh monitor"
+msgstr "Обновить сводку"
+
+msgid "Network monitor"
+msgstr "Сетевой монитор"
+
+msgid "Last sample by device address. UDP/443 may be QUIC. HTTP versions are not verified."
+msgstr "Последний замер по адресу устройства. UDP/443 может быть QUIC. Версия HTTP не проверяется."
+
+msgid "Flows %s · slow %s · quiet intervals %s"
+msgstr "Потоков %s · Медленных %s · Интервалов без ответа %s"
+
+msgid "TCP and QUIC by device"
+msgstr "TCP и QUIC по устройствам"
+
+msgid "Two completed samples"
+msgstr "Два полных замера"
+
+msgid "Partial transfer"
+msgstr "Частичная загрузка"
+
+msgid "Video server changed"
+msgstr "Видеосервер сменился"
+
+msgid "Unstable rate"
+msgstr "Нестабильная скорость"
+
+msgid "Transfer error"
+msgstr "Ошибка передачи"
+
+msgid "Insufficient samples"
+msgstr "Недостаточно замеров"
+
+msgid "Complete %s · partial %s · timeouts %s · other %s"
+msgstr "Полных %s · Частичных %s · Тайм-аутов %s · Прочих %s"
+
+msgid "Possible block page: %s"
+msgstr "Возможная страница блокировки на %s"
+
+msgid "TCP connection failed. Check the route and destination: %s"
+msgstr "Соединение TCP не установлено. Проверьте маршрут и адрес назначения для %s"
+
+msgid "An alternate DNS address worked. Check DNS and routing: %s"
+msgstr "Другой адрес DNS сработал. Проверьте DNS и маршрутизацию для %s"
+
+msgid "Transfer stopped after the response began: %s"
+msgstr "Передача прервалась после начала ответа от %s"
+
+msgid "Site checks need attention: %s"
+msgstr "Проверьте результаты для %s"
+
+msgid "Errors %s"
+msgstr "Ошибок %s"
+
+msgid "Samples %s · mean %s Mbps"
+msgstr "Замеров %s · В среднем %s Мбит/с"
+
+msgid "15 minutes"
+msgstr "15 минут"
+
+msgid "1 hour"
+msgstr "1 час"
+
+msgid "24 hours"
+msgstr "24 часа"
+
+msgid "Device history"
+msgstr "История по устройствам"
+
+msgid "Five-minute intervals in RAM. Telegram rates cover active minutes. YouTube counts sampled flows."
+msgstr "Данные за пятиминутные интервалы хранятся в оперативной памяти. Скорость Telegram показана за минуты активности. Для YouTube учитываются замеры отдельных потоков."
+
+msgid "Flow offloading may hide traffic"
+msgstr "Из-за ускорения потоков часть трафика может быть не видна"
+
+msgid "Connection byte counters are disabled"
+msgstr "Учёт байтов соединений отключён"
+
+msgid "Other"
+msgstr "Прочие"
+
+msgid "%s queue %s · depth %s · new drops %s · %s s ago"
+msgstr "%s · Очередь %s · Ожидает %s · Новых потерь %s · %s с назад"
+
+msgid "External changes since %s · %s. Other profiles are still available."
+msgstr "Изменения вне простого режима с %s · %s. Другие профили доступны."
+
+msgid "No reliable selection"
+msgstr "Нет надёжного варианта"
+
+msgid "Resume this profile first."
+msgstr "Сначала возобновите управление профилем."
+
+msgid "No alternative saved."
+msgstr "Других сохранённых вариантов нет."
+
+msgid "Partial"
+msgstr "Частичный успех"
+
+msgid "Unstable"
+msgstr "Нестабильно"
+
+msgid "Rejected"
+msgstr "Отклонено"
+
+msgid "Server rate limit"
+msgstr "Сервер ограничил частоту запросов"
+
+msgid "Check IPv6"
+msgstr "Проверьте IPv6"
+
+msgid "HTTP error"
+msgstr "Ошибка HTTP"
+
+msgid "Resume saved results"
+msgstr "Использовать сохранённые результаты"
+
+msgid "Keep the current settings and resume switching this profile?"
+msgstr "Оставить текущие настройки и возобновить переключение этого профиля?"
+
+msgid "Change only this profile and restart zapret2?"
+msgstr "Изменить только этот профиль и перезапустить zapret2?"
+
+msgid "Previous"
+msgstr "Назад"
+
+msgid "Next"
+msgstr "Вперёд"
+
+msgid "Save as stable"
+msgstr "Запомнить как стабильную"
+
+msgid "Have you checked that this strategy works on your device?"
+msgstr "Вы проверили работу этой стратегии на своём устройстве?"
+
+msgid "Restore stable"
+msgstr "Вернуть стабильную"
+
+msgid "Recheck profile"
+msgstr "Проверить профиль заново"
+
+msgid "Measure this profile again and apply its best reliable result?"
+msgstr "Проверить только этот профиль и применить лучший надёжный вариант?"
+
+msgid "Apply selected"
+msgstr "Применить выбранную"
+
+msgid "Video score"
+msgstr "Оценка видео"
+
+msgid "Stable strategy saved."
+msgstr "Стабильная стратегия сохранена."
+
+msgid "Saved results available again."
+msgstr "Сохранённые результаты снова доступны."
+
+msgid "Switch between reliable results in a loop. Expand a profile to select any measured option manually. Roll back restores the whole previous configuration."
+msgstr "Надёжные варианты переключаются по кругу. Раскройте профиль, чтобы вручную выбрать любой измеренный вариант. Откат восстанавливает всю предыдущую конфигурацию."
+
+msgid "Lite expands the search for weak profiles. Google video tests can transfer up to 105 MB per round. YouTube and Telegram use automatic settings. Manual changes pause only the affected profile."
+msgstr "Если надёжных вариантов нет, поиск расширяется. На проверку Google Video может уйти до 105 МБ за один этап. YouTube и Telegram работают автоматически. Ручное изменение приостанавливает управление только затронутым профилем."
+
+msgid "No reliable alternative. Select a saved result manually or recheck this profile."
+msgstr "Других надёжных вариантов нет. Выберите сохранённую стратегию вручную или повторите проверку этого профиля."
+
+msgid "The general TLS rule precedes Google and can intercept it. Check the profile order."
+msgstr "Общее правило TLS стоит перед Google и может перехватывать его трафик. Проверьте порядок профилей."
+
+msgid "nfqws2 did not start. Previous settings restored."
+msgstr "Служба nfqws2 не запустилась. Возвращены прежние настройки."
+
+msgid "The settings failed validation. The previous strategy is still active."
+msgstr "Настройки не прошли проверку. Предыдущая стратегия остаётся активной."
+
+msgid "Recommended before strategy selection"
+msgstr "Рекомендация перед подбором стратегии"
+
+msgid "%s/%s valid DNS answers, %s ms on average"
+msgstr "Корректных ответов DNS — %s из %s, среднее время — %s мс"
+
+msgid "No firmware DNS preset returned enough valid answers. Keep your current settings and retry."
+msgstr "Ни один профиль DNS из прошивки не дал достаточно корректных ответов. Сохраните текущие настройки и повторите проверку позже."
+
+msgid "No compatible DNS presets were found in this GL.iNet firmware."
+msgstr "В этой прошивке GL.iNet не найдено совместимых профилей DNS."
+
+msgid "Select this preset and repeat the DNS check before scanning. No settings were changed."
+msgstr "Выберите этот профиль и повторите проверку DNS перед сканированием. Настройки не изменялись."

@@ -289,6 +289,7 @@ return baseclass.extend({
             if (code == 'back') warn = _('%s did not work after its install: %s was put back.').format(last[3], last[2]);
             else if (code == 'stuck') warn = _('%s did not work after its install and %s could not be put back: install a package by hand.').format(last[3], last[2]);
             else if (code == 'busy') warn = _('Not now: a strategy selection or Blockcheck is running.');
+            else if (code == 'deps') warn = _('Missing package dependencies. Check the OpenWrt feeds, update lists in System → Software and retry.');
             else if (code == 'pm' || code == 'get') warn = _('%s was not installed: see the log.').format(last[3]);
         }
         return { line: out.join('; '), warn: warn };

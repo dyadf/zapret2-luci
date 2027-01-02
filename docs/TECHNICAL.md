@@ -18,14 +18,32 @@ modelled on [remittor/zapret-openwrt](https://github.com/remittor/zapret-openwrt
 | Autotune (module) | `admin/services/zapret2/tools` tab | automatic strategy selection with blockcheck2 for the general TLS, Google and QUIC profiles: ranked candidates, applied with one button |
 | Strategy catalogs (module) | `admin/services/zapret2/tools` tab | the upstream strategy sources (z2k, nfqws2-keenetic, blockcheckw, nfqws2-router (formerly nfqws2-flowseal), zapret2-discord-youtube-strats, youtubediscord): update, checks, offered/rejected lists, and selection by these ready-made strategies |
 
-**Lite mode** (module, `admin/services/zapret2/lite`, `lite.sh`): one button runs the whole setup; "Something does not
-work" puts in the next strategy of the last run. Lite mode is *on* while what it set up is in use: after each of
-its own changes it keeps `/etc/zapret2-luci/lite.on` - the strategy of each of its profiles (`autotune.sh actions`) and
-the YouTube modes (`diag.sh litefp`: the cache mode of "every other device", hiding the names, the speed-up mode and
-its by-hand list). `lite.sh status` compares; any difference (a strategy edited in Settings, a result applied from
-Strategy tools, a saved config restored, a YouTube switch set by hand) writes `lite.off` "time|what" and the status
-says `lite|off|time|what`: `next` is refused until the setup runs again. A router set up by an older build is judged once
-by whether its strategies are still the chosen ones.
+**Lite mode** (`admin/services/zapret2/lite`, `lite.sh`) keeps the last measurements in
+`/etc/zapret2-luci/lite.res` and the selected indices in `lite.pos`. Each index refers to
+the deduplicated list of positive results for one profile, including partial results.
+`choices` supplies the list on demand. `next` and `prev` wrap and skip unreliable entries.
+`pick` takes a profile and an index. `save` records a user-confirmed strategy in `lite.stable`.
+`stable` restores it by content even when the list order changes. Rejected strategies
+are tracked by content in `lite.rejected` until the profile is measured again.
+
+The configuration snapshot in `lite.on` includes the five profiles and the YouTube switches.
+`lite.off` records external changes. Only affected profiles are paused. `resume` takes a fresh
+snapshot without applying anything. `rescan` measures one profile. A normal rollback applies
+to the whole configuration and synchronizes the selectors. Lite checks the rendered actions
+against the requested changes and the generated configuration. An unrestricted TLS profile
+ahead of Google can prevent application of a Google change.
+
+The optional video comparison uses two 7.5 MB ranges per finalist and excludes timeouts,
+unstable rates and endpoint changes from the score. A separate request checks the leader
+at up to 500,000 bytes/s for 30 MB with an eight-second low-speed timeout. A completed
+request checks continuity at that rate. It does not measure peak speed or simulate a player.
+The IPv6 comparison uses the same host as the IPv4 comparison and only runs with a default route.
+A missing reply may mean the host has no AAAA record.
+
+A full Lite run selects five finalists each for TLS, Google and QUIC, and three each for Discord voice and voice TLS.
+The UDP test depends on ucode-mod-socket. The voice TLS test runs independently. Lite uses local catalogs unless
+CATALOG_ENABLE is set. Full setup enables the automatic YouTube checks and starts Telegram with the configured
+Worker or domain, falling back to the public list on a fresh setup.
 
 The run forms of Autotune, Strategy catalogs, Blockcheck and Diagnostics keep
 their inputs on the router (`/etc/zapret2-luci/ui-prefs.json`, saved on every
@@ -207,7 +225,7 @@ project checks these ports (their tests open discord.com and the main gateway on
    DoH/DoT. The page still names these domains in red - the devices do not
    reach them until the router DNS is fixed - says what answers from this
    router and where to set encrypted DNS (GL.iNet panel or
-   `luci-app-https-dns-proxy`), and which of them open without any strategy at
+   `https-dns-proxy`), and which of them open without any strategy at
    the right address (only DNS keeps them closed). When no strategy opened
    anything, the page and the log say whether DNS is the cause, is not (then
    most likely an address block, also when nothing opened at the right
@@ -464,10 +482,52 @@ addresses, that is a list Podkop did not take at its last start (fix: restart Po
 `diagnost.js` (translatable). A fix runs only from its button
 (`diag.sh fix start|restart|offload|ipv6|pin|kmod|podkop`).
 
+**Anonymous diagnostic export** downloads the latest saved results for health,
+sites, DNS, YouTube and TCP checks, together with a CPU, memory, connection and
+nfqws2 resource snapshot. The JSON keeps check timestamps and finding codes. It
+does not include raw logs, domain names, addresses, MAC addresses or keys.
+
 **GL.iNet firmware** is recognised (`/etc/glversion`, `gl_*` services): the
 findings name the GL panel settings, and a firewall table removed by the
 firmware's own reloads is reported with a restart as the fix. Nothing in the
 plugin depends on it: on stock OpenWrt these lines simply do not appear.
+
+**Encrypted DNS on stock OpenWrt** is a separate action in the strategy
+diagnostics. The tools package carries `dns-resolvers.tsv` with DoH and DoT
+endpoints and bootstrap addresses. DoH candidates are tested with a DNS wire
+query over HTTPS. Setup then installs and starts `https-dns-proxy` or Stubby,
+checks DNS answers through the selected local listener and dnsmasq, and accepts
+the change only when both checks succeed. DoT is checked with real DNS queries
+through Stubby, including its TLS certificate validation. In automatic mode it
+tests three queries per candidate in batches of three. DoT probes use stunnel in inetd mode.
+The minimum is two valid responses, ranked by success count then average time.
+A minute cron tick checks the configured interval, the local listener and the dnsmasq route.
+The private plan and original settings live in /etc/zapret2-luci/encrypted-dns.plan and
+encrypted-dns.original. Manual URLs may contain private profile IDs. Live checks,
+failure counts, measurement results and switch history live in RAM. The packaged `https-dns-proxy` exits at
+startup with only one configured bootstrap resolver, so setup adds a second
+public fallback when only one address was supplied.
+A provider selection tests just that provider and protocol. Manual DoH accepts a full
+HTTPS URL and an optional bootstrap DNS server for the hostname lookup. Manual DoT takes
+the TLS authentication name and the IPv4 or IPv6 address that Stubby will connect to.
+An unsuccessful setup restores the previous configuration. The dialog is available from
+Diagnostics and the DNS spoofing warning. GL.iNet firmware provides its own encrypted DNS
+controls. [Manual setup examples](../README.md#manual-doh-and-dot-setup)
+
+On GL.iNet, the explicit **Diagnostics → DNS check** reads the provider files in
+`/etc/dnsproxy/provider/`. It samples one standard or unfiltered profile per provider
+when available, including both supported transports and the first IPv4 address.
+Older firmware uses Stubby and a subset of public DoH entries in the DNSCrypt catalog.
+Private DNSProxy configuration and custom profile URLs are outside this check.
+
+The check sends an A query for example.com and up to two names from the check,
+preferring names with suspicious or missing answers. It skips proxy addresses and
+common local suffixes. When there is no eligible name it adds youtube.com. Up to four
+profiles run concurrently. TLS certificate verification, a matching question and a
+usable public IPv4 answer are required. At least two answers must pass. More successful
+answers win, followed by lower mean response time. A successful TLS handshake alone
+does not qualify. Only a manual DNS check performs this benchmark. Automated strategy
+selection does not change GL.iNet settings or run these extra queries.
 
 **Devices** (Settings → Devices, `devices.sh`): `DEV_EXCLUDE` - devices zapret2
 leaves alone, `DEV_GROUP` - devices with their own strategy (their connections
@@ -603,18 +663,20 @@ Price: no window scaling for that connection, at most 64 KB in flight (~11 Mbit/
 The first 40 connections alternate with and without it; it stays only when it helped (the
 page shows the numbers, *Test the small window again* repeats the test).
 
-**Window scaling 1 for the small window** (a part of the small window - its switch, its line on
-the YouTube page and its *Test the small window again*; no switch of its own). Instead of dropping the scale option the SYN keeps it with a shift of 1 and a
-window of 2 bytes (the first server segment is still 2 bytes). After the server's first data the watcher rewrites every window the device announces to
-its meaning at that shift: `min(65535, window * 2^(own shift - 1))`, so a connection gets up to
-128 KB in flight (~22 Mbit/s at 50 ms) instead of 64 KB. For that every packet of the device to the
-filtered networks goes through the watcher (an nft rule `ct original packets gt 6`), so it is never
-used with flow offloading. It is tested by itself once the small window is in use: the connections
-alternate with and without scaling, and for each the data the device acknowledged within 8 s of the
-server's first answer is counted (only connections past 128 KB: video); after 10 each way it stays
-when it brought at least a quarter more with the servers answering as often (at most 15 points
-fewer), otherwise it is switched off and zapret2 restarts without the extra rule. A device whose SYN
-asks for a shift below 2 is left as before.
+**YouTube TCP window (r220)**. The watcher tags each eligible connection in conntrack.
+The separate `ff_window` instance calls the stock `wssize` or `wssize_fixer` function with
+`wsize=2:scale=6`. This keeps the stock cutoff local to the window function. The fixer
+needs the outgoing packets after the handshake. The queue therefore includes packets
+past the sixth during comparison and while the fixer is selected. Flow offloading
+disables this comparison.
+
+Auto starts after a positive small-window verdict. Only clients offering a shift above
+six contribute to the comparison. The watcher measures acknowledged bytes over eight
+seconds, ignoring transfers below 128 KiB. After at least ten samples per arm the
+fixer wins if it gains at least 25% on average and loses at most 15 percentage points
+of reply rate. The saved verdict in `fastfail.ws109` is separate from the previous
+scaling experiment. `diag.sh fastfail method auto|wssize|wssize_fixer|off` controls the
+override stored in `fastfail.method`. Off disables scaling independently of the simple window. A forced scaling method takes priority on the same SYN. With the simple window disabled, scaleonly skips any legacy rewrite when scaling is unavailable. The cut switch gates only the TLS timer. SYN timers remain independent. A full Lite setup returns to Auto.
 
 **YouTube page**: the cache switch and the quick end
 with its small window, per device. The YouTube check that finds their servers stays on Diagnostics.
@@ -875,9 +937,14 @@ not touched or restarted by it.
 - `check` - asks GitHub for the latest release (`/releases/latest`), nothing else.
 - `start [tag]` / `run [tag]` - install the latest release or the named one (`v<version>-r<N>`, also an older
   one), detached or in the foreground. `auto` - what cron runs.
-- `on` / `off` - the nightly run (marker `/etc/zapret2-luci/selfupdate.off`; it is not part of a saved config).
+- `on` / `off` - the nightly run (marker `/etc/zapret2-luci/selfupdate.on`; it is not part of a saved config).
   The cron line (`zapret2-luci-selfupdate`, 03:MM with the minute taken from the router's MAC address) is put
-  in by the package's postinst, so the nightly run is on unless switched off.
+  in by the package's postinst, only after explicit opt-in.
+
+Starting with r222, the installed updater runs `opkg update` or `apk update` once after
+verifying the new packages and before installing them. A feed error is logged and the
+package manager can still use available lists. Version checks and downgrades skip this
+refresh. On r189 the older updater may need a manual list refresh to resolve `stunnel`.
 
 A run takes every installed package of the plugin (`luci-app-zapret2`, or `-lite` with `-tools`) in the format
 of the router's package manager, downloads the release's `sha256sums` and `sha256sums.sig`, verifies the signature with the key the package ships
@@ -1098,10 +1165,8 @@ build scripts stage the core tree (htdocs/, root/) and tools/ into Full.
 OpenWrt builds its curl without HTTP/3, so the QUIC profile cannot be measured
 with it. The strategy tools can use a separate curl with HTTP/3 (the
 static build of stunnel/static-curl for the router's CPU, about 4 MB, unpacked
-about 10 MB). Nothing downloads it by itself: the Autotune, Strategy catalogs and
-Blockcheck tabs show an "HTTP/3" row with a button while the router has no curl with
-HTTP/3 (`curl-h3.sh install`; not with less than 16 MB free), and `curl-h3.sh remove`
-deletes it. The archive is checked against the
+about 10 MB). When Full or Tools is installed, `curl-h3.sh ensure` starts a background
+download if neither curl supports HTTP/3. Installation requires 16 MB of free space. The archive is checked against the
 SHA-256 GitHub publishes for it and the binary against the SHA256SUMS inside,
 then kept at `/opt/zapret2-luci/curl-h3` and used only by these checks (also
 for TLS 1.3 where the router's curl has mbedTLS 2). The router's own curl is
@@ -1110,10 +1175,10 @@ strategy tools ship one (XZ Embedded, 0BSD, a ~25-55 KB static binary per
 CPU family, `contrib/build-xzdec.sh`); the install picks the one that runs on
 this router and keeps it at `/opt/zapret2-luci/xzdec`, so no package feed is
 needed (a blocked router often cannot reach it while zapret2 is not running
-yet). Only when none of them runs, the button installs the package `xzdec`
-from the OpenWrt repository first.
+yet). If none runs, the installer first fetches `xzdec`
+from the OpenWrt repository.
 
-"Remove" deletes it; removing the package does too.
+`curl-h3.sh remove` deletes the downloaded binary. Package removal also deletes it.
 
 zapret2 itself comes with the Full package: when the router has no zapret2 yet,
 the release shipped inside it (`/usr/share/zapret2-luci/bundle`, refreshed by
@@ -1168,7 +1233,7 @@ unavailable - the Service page can roll the configuration back. The strategy too
 third-party servers from the router to measure them (the sites you enter, YouTube video servers,
 Discord voice servers, CDN files, the hosts of the TCP 16-20 test). It works by changing
 packets of connections (DPI circumvention); it is not a VPN and does not hide traffic. The one
-exception is the Telegram switch (off by default): with it the connections of the Telegram apps, and of
+exception is the Telegram switch (enabled during full Lite setup): with it the connections of the Telegram apps, and of
 the sites added to the Worker, go through Cloudflare and third-party domains, which see the addresses and
 the amount of data; the content stays encrypted between the device and Telegram or the site.
 Laws on circumventing network filtering differ between countries: you are responsible for using
@@ -1179,7 +1244,7 @@ endorsed by any of them.
 ## Telegram through Cloudflare
 
 For a provider that blocks the addresses of Telegram: no TCP connection to them starts, so no strategy has
-anything to act on. The page *Telegram* (Strategy tools package; off by default) has one switch.
+anything to act on. The page *Telegram* (Strategy tools package, enabled during full Lite setup) has one switch.
 
 How it works. Telegram's data centers accept the same obfuscated MTProto stream inside a WebSocket (`/apiws`, the
 entry of the web clients). A domain behind Cloudflare whose records `kws1`..`kws5`, `kws203` point at the data
@@ -1220,7 +1285,8 @@ without a key (any data center answers it, so it teaches nothing) goes to the da
 range of the address; outside those ranges it is refused unless the app names its data center. A learned address is kept for 30 days and then
 learned again; `tg.sh relearn` forgets all of them.
 
-A Worker of one's own (optional). With its address set the apps go through it instead of the public domains. The
+A private endpoint can run the [Go relay](../relay/README.md) or a Cloudflare Worker.
+Below, Worker refers to either implementation. With its address set the apps go through it instead of the public domains. The
 table then hands the TCP connections of the devices to the networks of Telegram to the relay by tproxy (chain
 `luci_tgtp`, mark 0x10000000, routing table 251; status `mode|exact`), so the relay knows the address and port each
 connection was sent to, and asks the Worker for a TCP connection to that very address and port - media servers,
@@ -1229,24 +1295,145 @@ falls back to the ports by data center (`mode|ports`). When the Worker
 does not answer twice in a row for a connection, or at the minute check, the public domains are used. A connection
 that is used to learn the data center of an address always goes through the public domains: only the WebSocket
 entry says `-404`, a data center reached over plain TCP stays silent. A browser reaches `t.me`, `telegram.org` and `web.telegram.org` over HTTPS at
-the blocked addresses, which the entry of the web clients does not carry. `tg.sh workercode` prints the code of a
-Cloudflare Worker (`tg-worker.js`) with the key of this router in it (`/etc/zapret2-luci/tg.wkey`, made on the
-router, readable by root): the Worker answers only to that key, opens a TCP connection to the networks and the
-sites of Telegram only, and passes the bytes over a WebSocket. `tg.sh worker <address>` stores the address after
-the Worker answered to the key (`/etc/zapret2-luci/tg.worker`); the relay then takes a TLS connection to an address
-of Telegram, reads the server name of its hello and carries the connection through the Worker to that name. The
-TLS session is between the browser and the site; the router and the Worker pass it unchanged. `worker -` removes it.
+the blocked addresses, which the entry of the web clients does not carry. `tg.sh workercode <hostname>` generates Worker code with the router-wide key shared by every configured hostname.
+The Go service reads that same router key from a file. Treat both the key and generated code as secrets.
+The router stores the current key in `/etc/zapret2-luci/tg.routerkey`. After an authenticated HTTPS
+check, stunnel verifies the server certificate and hostname on data connections to port 443.
+The browser's inner TLS connection remains end to end.
 
-Several Workers can be given (`tg.sh worker a,b`, the same code and key in each): every one is asked with the
-key, those that answer are used in turn, and one that fails a connection is set aside for a minute.
+`tg.sh worker a,b` sets up to 16 endpoints. `tg.sh worker -` removes the list.
+The relay ranks available endpoints for new connections by throughput, success rate, failures,
+first response and connection latency. Apps and sites have separate throughput and first-response estimates.
+An available preferred server takes precedence. With a backup ready, an app connection waiting for
+payload closes after 8 seconds plus eight times the estimated first-response time, capped at 30 seconds.
+Without an estimate the timeout is 30 seconds. The app must reconnect to use the backup.
+The router keeps up to 1,440 minute samples in RAM for 24 hours. Every six hours the router saves only the month, aggregate byte count and timestamp in /etc/zapret2-luci/tg.usage. A restart clears the chart and can lose the most recent six hours of usage. A manual comparison uses up to four parallel authenticated
+WebSocket upgrades with a 32 KiB response on /relay?probe=1. It measures the link to the
+relay only. The UI uses the status and byte count, without validating the payload contents.
+
+During migration, `tg.r192` records configured hosts that still use the r192 path key in `tg.wkey`.
+`tg.oldhosts` and `tg.epoch.<hostname>` preserve r212 per-host keys for the saved hosts, with
+`tg.prevkey` retaining the prior shared key when a key is rotated. Checks try the current router
+key first and allow old keys only for recorded hosts over verified HTTPS/WSS. A successful health
+check with the current key retires compatibility for that host; old key material is removed after
+the final host completes migration. Key rotation is blocked while a previous rotation is unfinished.
+Both project builders embed contrib/preinst.in and contrib/postinst.in in the package scripts.
+The r192 preflight archives settings under /tmp and checks Worker prerequisites.
+The post-install hook checks versions and key hashes. apk can unpack files even if
+pre-upgrade fails. Full and Tools declare stunnel and ca-bundle as dependencies. Lite alone does not require them.
+
+With 1.0.9 the declaration pass recognizes negative length references (-#). The catalog
+excludes wssize_fixer from automatic hostname-specific selection because it runs before
+the hostname is known. The strategy checker rejects --interpreter as a service option.
+
+Since r228 the TLS Worker upgrade has a 3 s deadline per attempt. After 750 ms the first
+pending MTProto upgrade may start one other available Worker. At most 16 such extra sockets
+are active at once. The first HTTP 101 wins. The losing socket closes before the client
+payload is framed. Site and public-domain connections use a single path. Existing streams
+stay on their original server.
+
+A burst of at least 64 KiB identifies a likely media destination for this source IP for two
+minutes. Speed samples span at least 250 ms and reset after an idle gap of 1.5 s. A recent
+media rate contributes up to 45 score points for a known bulk destination and up to 20
+for a new app connection. Measurements expire after five minutes. A manual preference
+still takes priority among available servers.
+
+The relay keeps counters in RAM for up to 64 LAN peers, expiring idle entries after 30 minutes.
+The local status rows use `device|ip|active|opened|failed|retries|max_ms|rx_bytes|bulk|backup_wins`
+and `race|started|backup_wins`. Active includes pending handshakes. Bulk counts connections
+that received at least 64 KiB. It cannot identify files or operating systems. Anonymous
+exports omit LAN addresses. To test the delayed handshake locally, run
+`unshare -nm --propagation private python3 contrib/test/telegram-race.py ROOTFS25`
+as root with the prepared 25.12.5 test root containing the socket module.
+
+In r230, `runtime|build|remaining` reports the build at process start (empty for
+older processes), and -1 when no change is pending. The first changed-code
+upgrade records the time in RAM. The minute tick can restart a busy relay
+after 600 seconds. Normal restarts preserve the last 64 events. The device
+profile holds at most 16 worker records per peer. Five minutes of inactivity
+reset rate, upgrade latency and the moving quality estimate. The backup waits
+750 ms without a history, then 300–1000 ms, with 300 ms after a lost race.
+Client resets do not penalize a worker. Cancellation hints are heuristic.
+
+`diag.sh ytflows` reads up to 128 identified IPv4 video flows with at least
+64 KiB received and existing conntrack byte counters. LuCI compares the same
+tuple twice, five seconds apart. Each flow with outbound traffic
+includes the measured receive rate and transport, even when the receive
+counter stops. The HAR summary reports the median and range of individual
+response rates for transfers of at least 1 MB over at least five seconds.
+Concurrent requests may overlap, so their rates are not added together. It never enables accounting. Offload and idle
+players can skew results. `diag.sh ytload 1440|2160` uses twelve 5-second
+video-only range requests via the active router path. The profile names are
+throughput targets, independent of the source resolution. No codecs are
+decoded. HTTP refusal ends the test. Transport errors count against the
+target, and the last curl code is exposed via `ytload status`.
+
+The optional `diag.sh ytload pair` test uses a video-only format and requests
+the first 6 and 15 decimal MB via the same curl process. It accepts a partial
+second sample at the ten-second deadline. It rejects a new connection, a
+changed address or a non-206 response. Rates include time to first byte.
+This is a range test, not a replay of a browser SABR request.
+
+In r231 the minute job starts a separate bounded sampler when conntrack accounting is available. The plugin does not change the accounting sysctl. It takes five snapshots eight seconds apart for up to 32 known connections, covering TCP and UDP over IPv4 and IPv6. TCP sequence counters and conntrack bytes are separate sources. Counter resets and idle intervals do not qualify as sustained traffic. Only automatic IPv4 TCP policies may act on a slow-flow hint. UDP port 443 does not prove HTTP/3.
+
+The endpoint history holds at most 256 records in RAM. The display excludes records older than one hour. Flow samples identify endpoints by IP and transport and omit LAN addresses from the history. The latest client hints are used for up to 90 seconds. The minute job skips extra sampling and the optional finalist speed test under CPU pressure (85%), SoftIRQ pressure (30%), conntrack pressure (85%) or increasing queue drops. It never switches off the live packet handler to shed load.
+
+The manual matrix test uses ascending ranges on a shared curl invocation and descending ranges on separate connections. A second advertised host may supply one additional 1 MB control. The output shows actual reuse and receive speed excluding time to first byte. Compare HTTP 206 samples only. Delivery pacing, a player pause and a transport bottleneck may look similar in flow counters.
+
+The Google side-by-side stage can use the current strategy and up to two confirmed candidates on the existing isolated port map. It samples two 7.5 MB ranges per participant on the same endpoint. Scoring weights are 30 for availability, 30 for transfer rate up to 12 Mbps, 20 for completed ranges, 10 for first-byte delay and 10 for CPU headroom. The CPU metric is system-wide. An incomplete pair or a changed server cannot promote or penalize a row. Set AUTOTUNE_VIDEO=0 to skip this step. No playback URL is written to the result.
+
+With fastfail rate auto, ACK monitoring still uses traffic already queued by wssize_fixer. On queues ACKs independently on the selected subnets. Off disables observation and clears temporary retries. ACK progress is sampled
+in four consecutive windows of at least eight seconds. A gap of three
+seconds resets the streak. Samples must be 225000–500000 B/s and within
+15% of the moving mean. A report is rate-limited per flow for five minutes.
+The last 16 device hints in /tmp/zapret2-fastfail.rate expire logically
+after 90 seconds. No URL, headers or content are logged. The minute job
+adds an IPv4 client to the two-minute scslow set when the normal cache
+fallback is available. The exception only applies in Auto and precedes
+the cache refusal, after the established-flow return and any explicit
+device override. It never resets connections or alters DNS. Active IPv6
+relay or hidden cache names suppress the temporary exception.
+
+The r230 updater probes previously available DNS resolution, IPv4 default
+route, dnsmasq, rpcd and uhttpd after package verification. It retries after
+2, 4 and 8 seconds, then checks the previous release after recovery.
+The rollback cache covers plugin packages only. The first upgrade *to* r230
+still runs the installed version of the updater.
+
+In r229 each app peer has a bounded set of error counters with the latest occurrence
+per reason. The local row is `deverr|ip|reason|count|unix_time|code|rx_bytes|server`.
+The code is a numeric socket error for error-c (device) or error-u (upstream),
+a WebSocket close code for ws-close, or zero when unavailable. The bytes are for
+that connection. No free-form close reason or message content is stored. Normal
+device closes, idle expiry, WebSocket 1000/1001 and successful retries are excluded.
+Setup failures also appear in the existing failed counter. Do not add the two totals.
+The rows expire with their peer or when the relay restarts. A client socket error
+alone does not establish that playback failed or that a user cancelled a transfer.
+
+The collapsed Telegram error log uses `tg.sh errors` to read the last 64 failures across
+devices. The existing remote command `tg status` also returns the last five. The format is
+`tgevent|unix_time|ip|source_port|reason|code|server|elapsed_ms|rx_bytes|gap_ms|queued_bytes|backup`.
+Elapsed time starts at the first upstream attempt. The gap measures time since the last
+payload from upstream (-1 means none). Queued bytes are still in the relay's client-bound
+buffer and exclude the kernel queue. A backup flag of 1 means the parallel socket was
+promoted. The router writes a private snapshot to `/tmp/zapret2.d/tg.stat.events` during
+the five-second statistics cycle, only after changes. A sudden relay restart may lose
+unsaved events. Saved events survive a relay restart and are cleared by reboot or cleanup.
+The log contains LAN IPs, ports and server names. It is not part of anonymous export.
+
+The Telegram page shows full byte totals and counts closed connections by Worker hostname and reason.
+The same counts are available in `tg.sh status` as `wkcl|<hostname>|<reason>|<count>`. They distinguish
+client closures, idle timeouts, socket errors and WebSocket closures. Socket error numbers are shown when
+available. The counts cover established tunnels and reset when the relay restarts.
 
 Calls are not carried: the call servers of Telegram take UDP only, and a Worker carries TCP.
 
 Other sites through the Worker (`tg.sh sites <name[,name]|->`, `/etc/zapret2-luci/tg.sites`, up to 64 names, their
 subdomains included). For a site blocked by its address. With the Telegram switch on and a Worker that answers, a
 dnsmasq drop-in (`zapret2-luci-tgsites.conf`, `nftset=/<names>/4#inet#zapret2_luci_tg#wks4`; needs dnsmasq with
-nftset) puts every address the router's DNS answers for those names into the set `wks4` (6 h). The table sends TCP 443
-to them to the relay port 18487 and refuses UDP 443 (QUIC) so that browsers use HTTPS over TCP; the fake addresses of
+nftset) tracks the configured names and built-in Telegram domains, including their subdomains, in `wks4` (6 h).
+The table sends TCP 443 to port 18487 for addresses outside the transparent Telegram ranges and refuses UDP 443
+(QUIC) for tracked addresses so that browsers use HTTPS over TCP. The fake addresses of
 Podkop (198.18.0.0/15) are left alone. The relay reads the server name of the TLS hello and asks the Worker for a TCP
 connection to that name; the TLS session stays between the browser and the site. The Worker accepts any host name
 (and only the networks of Telegram as addresses) from the router that holds its key. Not covered: devices with a DNS
@@ -1268,12 +1455,37 @@ taken, opened, failed, refused as not Telegram with the reason, bytes, per data 
 and the repeats). A test setup reads
 `/etc/zapret2-luci/tg.test` (`TG_URL`, `TG_UPORT`, `TG_FIXIP`).
 
+## Podkop packet order
+
+The integration follows [Podkop's default hooks](https://github.com/itdoginfo/podkop/blob/c654bf5/podkop/files/usr/bin/podkop#L310-L329)
+and [mark values](https://github.com/itdoginfo/podkop/blob/c654bf5/podkop/files/usr/lib/constants.sh#L23-L24).
+Custom Podkop marks or priorities require separate verification.
+
+| Hook | Priority | Action |
+| --- | ---: | --- |
+| prerouting | -150 | Podkop selects proxy traffic with bit 0x00100000. |
+| prerouting | -149 | Telegram TPROXY handles eligible connections outside that selection. |
+| prerouting | -110 | Telegram port redirects and web redirects also respect the Podkop bit. |
+| prerouting | -100 | Podkop handles its selected traffic. |
+| output | -150 | Podkop checks the exact outbound mark 0x00200000. |
+| output | -148 | For resolved Podkop servers the plugin adds DESYNC_MARK with OR. |
+
+When the Podkop configuration exists, both Telegram hooks return early on the proxy bit.
+The Telegram firewall signature includes the priority and guard. When either changes,
+one nft transaction replaces the hooks and keeps the address sets. A missing or
+incompatible table triggers a full rebuild. The server rule signature includes its
+priority so an unchanged address list still migrates on the next apply.
+
+Run `sh contrib/test/podkop-order.sh` as root on the isolated Linux test host after preparing
+both OpenWrt caches. A LAN client generates real TCP connections. A small fixture
+implements the relevant Podkop rules and counts packets at the proxy hook.
+
 ## Podkop kill switch
 
 With Podkop on the router, the names it sends through its proxy can still leave
 another way: a device with its own DNS (DoH in a browser), an address remembered
-from before, Podkop stopped. The switch *Podkop kill switch* (Settings, off by
-default; shown only where Podkop is installed) closes that. `podkop-kill.sh build`
+from before, Podkop stopped. The switch *Podkop kill switch* (Settings, enabled by
+default when Podkop is installed) closes that. `podkop-kill.sh build`
 reads Podkop's UCI config (both the `config section` schema and the older
 `config main` one): the names of every proxy / vpn / block section - its own
 domains (list or text), the community lists (plain lists of itdoginfo/allow-domains,
@@ -1292,3 +1504,10 @@ excluded from zapret2. The profiles never reach UCI `NFQWS2_OPT`.
 
 After every config change `chgcheck.sh` tries the sites that opened before it
 again and the Service page names one that stopped opening.
+
+
+### Comparing Telegram releases
+
+On an isolated Linux amd64 test host with the OpenWrt 25.12.5 test rootfs, stunnel4 and OpenSSL, run
+`bash contrib/test/relay-compare.sh /path/to/rootfs /path/to/old /path/to/new`
+as root, using trusted release directories only. It alternates the two clients and Go servers three times, checks WSS echo and certificate rejection and reports medians for elapsed time and client peak RSS. Local loopback timings include deliberate pauses. They do not measure a hosting provider.

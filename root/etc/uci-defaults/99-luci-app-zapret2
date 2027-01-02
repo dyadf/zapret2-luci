@@ -5,6 +5,13 @@ ZAPRET_BASE=/opt/zapret2
 
 [ -f "$LUCI_DIR/comfunc.sh" ] || exit 0
 
+mkdir -p /tmp/zapret2.d || exit 0
+
+# The manager still holds its lock while running package installation hooks.
+if [ ! -s /etc/config/zapret2 ] && [ -x "$LUCI_DIR/dnsmasq-full.sh" ]; then
+	"$LUCI_DIR/dnsmasq-full.sh" </dev/null >/tmp/zapret2.d/dnsmasq-full.log 2>&1 &
+fi
+
 if [ -x "$LUCI_DIR/update-pkg.sh" ]; then
 	mode=-f
 	[ -x "$ZAPRET_BASE/nfq2/nfqws2" ] && mode=-n

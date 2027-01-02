@@ -55,23 +55,39 @@ prepare_root()
 	fi
 	mount_root "$DIR"
 	mkdir -p "$DIR/tmp/lock" "$DIR/tmp/run" "$DIR/tmp/state"
+	mkdir -p "$DIR/etc/zapret2-luci"
+	echo 'CURLH3_AUTO_INSTALL=0' > "$DIR/etc/zapret2-luci/curlh3.test"
 	rm -f "$DIR/etc/resolv.conf"; cp /etc/resolv.conf "$DIR/etc/resolv.conf"
-	[ -s "$PREP" ] && return 0
+	[ -s "$PREP" ] && chroot "$DIR" /bin/sh -c 'command -v stunnel && test -s /etc/ssl/certs/ca-certificates.crt' && return 0
 
-	for f in "$DIR"/etc/apk/repositories.d/* "$DIR"/etc/opkg/distfeeds.conf; do
-		[ -f "$f" ] && sed -i 's#https://#http://#g' "$f"
-	done
-	mkdir -p "$DIR/etc/zapret2-luci" && : > "$DIR/etc/zapret2-luci/fastfail.byhand"
+	# Both release rootfs images include a CA bundle. Keep the signed HTTPS feeds.
+	mkdir -p "$DIR/etc/zapret2-luci" "$DIR/tmp/apk-cache"
+	: > "$DIR/etc/zapret2-luci/fastfail.byhand"
+	local try ready= log="$WORK/dependencies.$VER.log"
 	for try in 1 2 3 4 5 6; do
-		if [ "$PM" = apk ]; then
-			chroot "$DIR" /bin/sh -c 'apk update >/dev/null 2>&1; apk add curl unzip jshn kmod-nft-queue >/dev/null 2>&1'
-		else
-			chroot "$DIR" /bin/sh -c 'opkg update >/dev/null 2>&1; opkg install curl unzip jshn kmod-nft-queue >/dev/null 2>&1'
+		# Run the installer in a conditional so errexit cannot bypass the retry.
+		if chroot "$DIR" /bin/sh -c '
+			if [ "$1" = apk ]; then
+				apk --wait 120 update &&
+				apk --wait 120 --cache-dir /tmp/apk-cache --cache-packages --cache-predownload add curl unzip jshn kmod-nft-queue stunnel ca-bundle &&
+				apk info -e kmod-nft-queue
+			else
+				opkg update && opkg install curl unzip jshn kmod-nft-queue stunnel ca-bundle &&
+				opkg status kmod-nft-queue | grep -q installed
+			fi && command -v stunnel && test -s /etc/ssl/certs/ca-certificates.crt &&
+				command -v curl && command -v unzip && test -f /usr/share/libubox/jshn.sh
+		' sh "$PM" > "$log" 2>&1; then
+			ready=1
+			break
 		fi
-		chroot "$DIR" /bin/sh -c 'command -v curl && command -v unzip && [ -f /usr/share/libubox/jshn.sh ] && { apk info -e kmod-nft-queue || opkg status kmod-nft-queue | grep -q installed; }' >/dev/null 2>&1 && break
-		echo ">>> dependency install failed (try $try), retrying"
-		sleep 5
+		echo ">>> $VER dependency installation failed (attempt $try of 6)"
+		tail -12 "$log"
+		[ "$try" = 6 ] || sleep 5
 	done
+	if [ -z "$ready" ]; then
+		umount_all "$DIR" || true
+		return 1
+	fi
 	tar czf "$PREP.part" -C "$DIR" --exclude=./proc --exclude=./sys --exclude=./dev --exclude=./tmp . &&
 		mv -f "$PREP.part" "$PREP"
 	mkdir -p "$DIR/proc" "$DIR/sys" "$DIR/dev" "$DIR/tmp"
@@ -120,7 +136,7 @@ fi
 
 FAILED=0
 if [ -n "$1" ]; then
-	run_one "$1" "$2" || FAILED=1
+	run_one "$1" "$2"
 else
 	mkdir -p "$WORK"
 	run_one 25.12.5 apk  > "$WORK/suite.25.log" 2>&1 &

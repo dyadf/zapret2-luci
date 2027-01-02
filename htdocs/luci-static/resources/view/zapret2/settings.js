@@ -28,7 +28,9 @@ return view.extend({
                 L.resolveDefault(fs.exec(tools.hostlistExtPath, [ 'status' ]), null),
                 L.resolveDefault(fs.exec(tools.devicesPath, [ 'hosts' ]), null),
                 L.resolveDefault(fs.exec(tools.podkopKillPath, [ 'status' ]), null),
-            ]).then(([ res, hl, dv, pk ]) => {
+                L.resolveDefault(fs.exec(tools.statusInfoPath, [ 'dns-platform' ]), null),
+            ]).then(([ res, hl, dv, pk, platform ]) => {
+                data.dnsPlatform = platform && platform.code == 0 ? (platform.stdout || '').trim() : '';
                 data.pkill = ((pk && pk.code == 0 && pk.stdout) || '').split(String.fromCharCode(10)).filter(l => l).map(l => l.split('|'));
                 data.hosts = ((dv && dv.code == 0 && dv.stdout) || '').split('\n')
                     .filter(l => l.startsWith('host|')).map(l => l.split('|'))
@@ -120,7 +122,7 @@ return view.extend({
             o = s.taboption(tabname, form.Flag, 'PODKOP_KILL', _('Podkop kill switch'),
                 tipHtml(parts.join(' '), _('The names Podkop sends through its proxy must never leave the router any other way. A device that reaches such a name at its real address (its own DNS in the browser, an address remembered from before, Podkop stopped) has the connection ended at the first packet that carries the name: a reset to the device, nothing goes out - neither directly nor through the zapret2 bypass. HTTPS and QUIC on port 443, by the name in the request; plain HTTP, requests with a hidden name (ECH) and devices excluded from zapret2 are not covered. The connections of the proxy itself and of the router are left alone.')));
             o.rmempty = false;
-            o.default = 0;
+            o.default = 1;
         }
 
         o = s.taboption(tabname, form.Flag, 'FILTER_TTL_EXPIRED_ICMP', 'FILTER_TTL_EXPIRED_ICMP');
@@ -168,6 +170,34 @@ return view.extend({
             }
             return true;
         };
+
+        if (data.dnsPlatform == 'stock' || data.dnsPlatform == 'lite') {
+            s.tab('dns', 'DNS');
+            const dns = s.taboption('dns', form.DummyValue, '_encrypted_dns');
+            dns.render = function() {
+                const panel = E('div', { 'class': 'z2-dns', 'aria-label': _('Encrypted DNS') });
+                if (data.dnsPlatform == 'lite') {
+                    panel.textContent = _('Install luci-app-zapret2-tools to configure encrypted DNS.');
+                    return Promise.resolve(panel);
+                }
+                let loaded = false;
+                const mount = async () => {
+                    if (loaded || !tools.shown(panel)) return;
+                    loaded = true;
+                    panel.textContent = _('Loading DNS settings…');
+                    try {
+                        const picker = await L.require('view.zapret2.encrypted_dns');
+                        await picker.open(null, panel);
+                    } catch (e) {
+                        loaded = false;
+                        panel.textContent = e.message;
+                    }
+                };
+                tools.onShow(panel, mount);
+                requestAnimationFrame(mount);
+                return Promise.resolve(panel);
+            };
+        }
 
         tabname = 'nfqws_params';
         s.tab(tabname, _('NFQWS2 options'));
@@ -954,10 +984,27 @@ return view.extend({
 
     handleSaveApply: function(ev, mode)
     {
-        return this.handleSave(ev).then(() => {
+        let before = Object.fromEntries(uci.sections('zapret2').map(s => [s['.name'], { ...s }]));
+        return this.handleSave(ev).then(async () => {
             if (tools.checkUnsavedChanges()) {
-                ui.changes.apply(mode == '0');
-                tools.setDefferedAction('auto');
+                let pending = await uci.changes();
+                let rows = pending && pending.zapret2;
+                let apply = () => {
+                    ui.changes.apply(mode == '0');
+                    tools.setDefferedAction('auto');
+                };
+                if (!Array.isArray(rows) || !rows.length) return apply();
+                let preview = rows.map(([op, section, option, value]) => {
+                    let old = before[section]?.[option];
+                    let hide = /key|password|token|secret/i.test(option || '');
+                    return section + '.' + (option || '') + '  ' + (hide ? '•••' :
+                        String(old ?? '—') + ' → ' + (op == 'delete' ? '—' : String(value ?? op)));
+                });
+                ui.showModal(_('Review changes'), [
+                    E('pre', {style:'white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto'},preview.join(String.fromCharCode(10))),
+                    tools.btnRow(E('button',{class:tools.BTN.neutral,click:()=>ui.hideModal()},_('Cancel')),
+                        E('button',{class:tools.BTN.action,click:()=>{ui.hideModal(); apply();}},_('Apply')))
+                ]);
             } else {
                 tools.serviceActionEx('auto');
             }
